@@ -109,8 +109,7 @@ public class CloudinaryService {
                 throw new IOException("Cloudinary no retornó URL segura");
             }
 
-            // Cache en Redis (opcional, pero útil)
-            redisTemplate.opsForValue().set(fileName, imageUrl);
+            cacheImageUrl(fileName, imageUrl);
 
             log.info("✅ Imagen subida correctamente a Cloudinary: {} → {}", fileName, imageUrl);
             return imageUrl;
@@ -137,8 +136,7 @@ public class CloudinaryService {
             return "/img/default.jpg";  // Devuelve una imagen por defecto si no hay publicId.
         }
 
-        // Primero intentamos obtener la URL desde Redis
-        String cachedUrl = redisTemplate.opsForValue().get(publicId);
+        String cachedUrl = getCachedImageUrl(publicId);
 
         if (cachedUrl != null) {
             log.info("URL encontrada en Redis para el publicId: {}", publicId);
@@ -162,7 +160,7 @@ public class CloudinaryService {
                 return "/img/default.jpg";
             }
 
-            redisTemplate.opsForValue().set(publicId, publicId);
+            cacheImageUrl(publicId, publicId);
             log.info("URL retornada directamente: " + publicId);
 
             return publicId;
@@ -214,8 +212,7 @@ public class CloudinaryService {
             return "/img/default.jpg";  // Devuelve una imagen por defecto si no hay publicId.
         }
 
-        // Primero intentamos obtener la URL desde Redis
-        String cachedUrl = redisTemplate.opsForValue().get(publicId);
+        String cachedUrl = getCachedImageUrl(publicId);
 
         if (cachedUrl != null) {
             log.info("URL encontrada en Redis para el publicId: {}", publicId);
@@ -242,6 +239,23 @@ public class CloudinaryService {
         } catch (Exception e) {
             log.error("Error al generar credenciales de Cloudinary: {}", e.getMessage(), e);
             return new HashMap<>();
+        }
+    }
+
+    private String getCachedImageUrl(String key) {
+        try {
+            return redisTemplate.opsForValue().get(key);
+        } catch (Exception e) {
+            log.warn("No se pudo leer cache Redis para {}: {}", key, e.getMessage());
+            return null;
+        }
+    }
+
+    private void cacheImageUrl(String key, String imageUrl) {
+        try {
+            redisTemplate.opsForValue().set(key, imageUrl);
+        } catch (Exception e) {
+            log.warn("No se pudo guardar cache Redis para {}: {}", key, e.getMessage());
         }
     }
 

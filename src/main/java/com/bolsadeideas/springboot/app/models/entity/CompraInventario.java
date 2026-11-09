@@ -63,6 +63,9 @@ public class CompraInventario implements Serializable {
     /** Usuario que registró la compra */
     private String usuarioRegistro;
 
+    /** Se marca únicamente después de que la documentación trimestral se haya enviado. */
+    private boolean enviadoGestor;
+
     // ─── EXTENSIÓN JOYERÍA Paso 1 ─────────────────────────────────────────────
 
     /**

@@ -32,7 +32,7 @@ public class FacturaDto {
     private Double ivaTotal;
     private String foto;
     private String tipoPedido;
-    private String npedido;
+    private Long npedido;
     private Proveedor nproveedor;
     private String dfechaAlbaran;
     private String fechavencimiento;

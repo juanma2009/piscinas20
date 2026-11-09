@@ -78,6 +78,7 @@
     </div>
     <h3>Registro de Empresa</h3>
     <p class="text-muted">Crea una cuenta para tu taller</p>
+    <p class="text-muted">La empresa quedará pendiente de aprobación y de un contrato vigente por parte del administrador de la aplicación.</p>
 
     <div class="alert alert-danger" id="error-message" role="alert" th:if="${errorMessage}">
       <span th:text="${errorMessage}"></span>
@@ -90,6 +91,14 @@
         <i class="fas fa-building form-control-icon"></i>
         <input class="form-control" id="nombreEmpresa" name="nombreEmpresa" placeholder="Ej: Joyería Pérez" required type="text"/>
       </div>
+
+      <div class="form-group"><label for="nombreFiscal">Nombre o razón social fiscal</label><input class="form-control" id="nombreFiscal" name="nombreFiscal" required maxlength="255" type="text"/></div>
+      <div class="form-group"><label for="nif">NIF del emisor</label><input class="form-control" id="nif" name="nif" required maxlength="30" type="text"/></div>
+      <div class="form-group"><label for="direccion">Domicilio fiscal</label><input class="form-control" id="direccion" name="direccion" required maxlength="255" type="text"/></div>
+      <div class="form-group"><label for="codigoPostal">Código postal</label><input class="form-control" id="codigoPostal" name="codigoPostal" maxlength="20" type="text"/></div>
+      <div class="form-group"><label for="ciudad">Ciudad</label><input class="form-control" id="ciudad" name="ciudad" maxlength="100" type="text"/></div>
+      <div class="form-group"><label for="provincia">Provincia</label><input class="form-control" id="provincia" name="provincia" maxlength="100" type="text"/></div>
+      <div class="form-group"><label for="telefono">Teléfono de empresa</label><input class="form-control" id="telefono" name="telefono" maxlength="30" type="tel"/></div>
 
       <div class="form-group">
         <label for="licencia">Clave de Licencia</label>

@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface IncidenciaAppRepository extends CrudRepository<IncidenciaApp, Long> {
     List<IncidenciaApp> findByEstado(String estado);
+    List<IncidenciaApp> findByEmpresaId(Long empresaId);
 }

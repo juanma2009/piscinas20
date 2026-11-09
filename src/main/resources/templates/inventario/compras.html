@@ -44,6 +44,12 @@
         </div>
 
         <div class="card-body">
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#lotes" role="tab"><i class="fas fa-gem mr-1"></i>Lotes</a></li>
+                <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#gastos" role="tab"><i class="fas fa-receipt mr-1"></i>Gastos</a></li>
+            </ul>
+            <div class="tab-content">
+            <div class="tab-pane fade show active" id="lotes" role="tabpanel">
             <div class="table-responsive">
                 <table class="table table-bordered table-hover datatable w-100" data-dt="auto">
                     <thead class="table-dark">
@@ -131,6 +137,22 @@
                     </tr>
                     </tbody>
                 </table>
+            </div>
+            </div>
+            <div class="tab-pane fade" id="gastos" role="tabpanel">
+                <form th:action="@{/inventario/gastos/guardar}" method="post" class="bg-light border p-3 mb-3">
+                    <div class="row align-items-end">
+                        <div class="col-12 col-md-4 form-group mb-md-0"><label>Concepto</label><input name="concepto" class="form-control" required placeholder="Herramienta, maquinaria, taller..."></div>
+                        <div class="col-6 col-md-2 form-group mb-md-0"><label>Importe</label><input name="importe" type="number" min="0" step="0.01" class="form-control" required></div>
+                        <div class="col-6 col-md-2 form-group mb-md-0"><label>Factura</label><input name="referenciaFactura" class="form-control"></div>
+                        <div class="col-12 col-md-2 form-group mb-md-0"><label>Proveedor</label><select name="proveedorId" class="form-control"><option value="">Sin proveedor</option><option th:each="p : ${proveedores}" th:value="${p.nproveedor}" th:text="${p.vnombre}"></option></select></div>
+                        <div class="col-12 col-md-2 form-group mb-0"><button class="btn btn-primary btn-block" type="submit"><i class="fas fa-plus mr-1"></i>Añadir gasto</button></div>
+                    </div>
+                </form>
+                <div class="table-responsive"><table class="table table-bordered table-hover datatable w-100" data-dt="auto"><thead class="table-dark"><tr><th>Fecha</th><th>Concepto</th><th>Proveedor</th><th>Factura</th><th class="text-right">Importe</th><th>Estado</th></tr></thead><tbody>
+                    <tr th:each="g : ${gastos}"><td th:text="${#temporals.format(g.fecha, 'dd/MM/yy')}"></td><td th:text="${g.concepto}"></td><td th:text="${g.proveedor?.vnombre ?: '—'}"></td><td th:text="${g.referenciaFactura ?: '—'}"></td><td class="text-right" th:text="${#numbers.formatDecimal(g.importe,1,2)+' €'}"></td><td><span class="badge" th:classappend="${g.enviadoGestor ? 'badge-success' : 'badge-warning'}" th:text="${g.enviadoGestor ? 'Enviado' : 'Pendiente'}"></span></td></tr>
+                </tbody></table></div>
+            </div>
             </div>
         </div>
     </div>

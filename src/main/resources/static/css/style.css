@@ -143,6 +143,30 @@ table.dataTable, .table {
     white-space: nowrap;
 }
 
+/* Acciones de empresas: todas las opciones permanecen dentro de la tabla. */
+.empresa-tabla-contenedor {
+    overflow-x: auto !important;
+}
+
+.empresa-tabla {
+    table-layout: fixed;
+    min-width: 1320px;
+}
+
+.empresa-tabla th,
+.empresa-tabla td {
+    overflow-wrap: anywhere;
+}
+
+.empresa-tabla th:nth-child(1) { width: 48px; }
+.empresa-tabla th:nth-child(9) { width: 145px; }
+.empresa-tabla th:nth-child(10) { width: 95px; }
+.empresa-tabla .empresa-acciones {
+    width: 150px !important;
+    min-width: 150px !important;
+    max-width: 150px !important;
+}
+
 /* Icono de acción rápida (ojo, editar) */
 .btn-quick-icon {
     display: inline-flex;

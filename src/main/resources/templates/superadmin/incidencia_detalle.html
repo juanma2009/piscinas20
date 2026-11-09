@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="admin/admin_layout.html">
+<head><title>Incidencia</title></head><body><div layout:fragment="content" class="container-fluid px-2 px-md-3 pt-3"><div class="card">
+<div class="card-header bg-primary text-white" th:text="${titulo}"></div><div class="card-body"><div th:if="${success}" class="alert alert-success" th:text="${success}"></div><div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+<p><strong>Empresa:</strong> <span th:text="${incidencia.empresa.nombre}"></span> · <strong>Prioridad:</strong> <span th:text="${incidencia.prioridad}"></span> · <strong>Fecha:</strong> <span th:text="${#dates.format(incidencia.fecha, 'dd/MM/yyyy HH:mm')}"></span></p>
+<h2 class="h5" th:text="${incidencia.asunto}"></h2><p style="white-space:pre-wrap" th:text="${incidencia.descripcion}"></p>
+<form th:action="@{/superadmin/incidencias/{id}(id=${incidencia.id})}" method="post"><div class="form-group"><label for="estado">Estado</label><select id="estado" name="estado" class="form-control"><option value="PENDIENTE" th:selected="${incidencia.estado == 'PENDIENTE'}">Pendiente</option><option value="PROCESO" th:selected="${incidencia.estado == 'PROCESO'}">En proceso</option><option value="CERRADO" th:selected="${incidencia.estado == 'CERRADO'}">Cerrado</option></select></div>
+<div class="form-group"><label for="respuesta">Respuesta visible para la empresa</label><textarea id="respuesta" name="respuesta" rows="5" maxlength="4000" class="form-control" th:text="${incidencia.respuesta}"></textarea></div><button type="submit" class="btn btn-primary">Guardar respuesta</button> <a th:href="@{/superadmin/incidencias}" class="btn btn-outline-secondary">Volver</a></form>
+</div></div></div></body></html>

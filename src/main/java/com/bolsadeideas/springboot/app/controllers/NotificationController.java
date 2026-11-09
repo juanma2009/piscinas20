@@ -4,8 +4,6 @@ import com.bolsadeideas.springboot.app.models.service.NotificacionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.event.ContextRefreshedEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -67,10 +65,4 @@ public class NotificationController {
         return "redirect:/notifications/notifications";
     }
 
-    @EventListener(ContextRefreshedEvent.class)
-    public void init() {
-        log.info("Inicializando la aplicación y verificando total de notificaciones.");
-        Long total = notificacionService.totalNotificaciones();
-        log.info("Total de notificaciones al inicio: " + total);
-    }
 }

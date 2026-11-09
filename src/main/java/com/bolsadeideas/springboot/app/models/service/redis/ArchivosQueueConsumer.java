@@ -5,6 +5,7 @@ import com.bolsadeideas.springboot.app.models.service.CloudinaryService;
 import com.bolsadeideas.springboot.app.models.service.PedidoService;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 @Log4j2
 @Component
+@ConditionalOnProperty(name = "app.redis.queue.enabled", havingValue = "true")
 public class ArchivosQueueConsumer {
 
     @Autowired

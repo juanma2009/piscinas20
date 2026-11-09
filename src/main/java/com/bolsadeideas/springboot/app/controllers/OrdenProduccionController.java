@@ -8,6 +8,7 @@ import com.bolsadeideas.springboot.app.models.entity.OrdenProduccion;
 import com.bolsadeideas.springboot.app.models.entity.Pedido;
 import com.bolsadeideas.springboot.app.models.entity.Producto;
 import com.bolsadeideas.springboot.app.models.service.InventarioJoyeriaService;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.annotation.Secured;
 import org.springframework.stereotype.Controller;
@@ -41,9 +42,9 @@ public class OrdenProduccionController {
     @GetMapping
     public String listar(Model model) {
         model.addAttribute("ordenesEnProceso",
-                ordenRepo.findByEstadoOrderByFechaInicioDesc(OrdenProduccion.EstadoOrden.EN_PROCESO));
+                ordenRepo.findByEmpresaIdAndEstadoOrderByFechaInicioDesc(TenantContext.requireTenant(), OrdenProduccion.EstadoOrden.EN_PROCESO));
         model.addAttribute("ordenesTerminadas",
-                ordenRepo.findTop20ByOrderByFechaInicioDesc().stream()
+                ordenRepo.findTop20ByEmpresaIdOrderByFechaInicioDesc(TenantContext.requireTenant()).stream()
                         .filter(o -> o.getEstado() == OrdenProduccion.EstadoOrden.TERMINADO)
                         .collect(Collectors.toList()));
         model.addAttribute("titulo", "Órdenes de Producción");
@@ -60,7 +61,7 @@ public class OrdenProduccionController {
             Model model) {
 
         // Solo lotes con peso disponible
-        List<CompraInventario> lotesDisponibles = compraRepo.findTop50ByOrderByFechaCompraDesc()
+        List<CompraInventario> lotesDisponibles = compraRepo.findTop50ByEmpresaIdOrderByFechaCompraDesc(TenantContext.requireTenant())
                 .stream()
                 .filter(c -> c.getCodigoLote() != null
                           && c.getPesoActualGr() != null
@@ -69,14 +70,43 @@ public class OrdenProduccionController {
 
         model.addAttribute("lotesDisponibles", lotesDisponibles);
         
+        Pedido pedido = null;
         if (pedidoId != null) {
-            Pedido pedido = pedidoDao.findById(pedidoId).orElse(null);
+            pedido = pedidoDao.findByNpedidoAndEmpresaId(pedidoId, TenantContext.requireTenant()).orElse(null);
             model.addAttribute("pedido", pedido);
         }
         
-        model.addAttribute("pedidoIdParam", pedidoId);
+        model.addAttribute("pedidoIdParam", pedido != null ? pedidoId : null);
+        model.addAttribute("descripcionSugerida", crearDescripcionSugerida(pedido));
         model.addAttribute("titulo", "Abrir Orden de Producción");
         return "produccion/formOrden";
+    }
+
+    private String crearDescripcionSugerida(Pedido pedido) {
+        if (pedido == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (pedido.getPieza() != null && !pedido.getPieza().trim().isEmpty()) {
+            sb.append(pedido.getPieza().trim());
+        }
+        if (pedido.getTipo() != null && !pedido.getTipo().trim().isEmpty()) {
+            if (sb.length() > 0) sb.append(" ");
+            sb.append(pedido.getTipo().trim());
+        }
+        if (pedido.getRef() != null && !pedido.getRef().trim().isEmpty()) {
+            if (sb.length() > 0) sb.append(" ");
+            sb.append("[Ref: ").append(pedido.getRef().trim()).append("]");
+        }
+        String obs = (pedido.getObservaciones() != null && !pedido.getObservaciones().trim().isEmpty())
+                ? pedido.getObservaciones().trim()
+                : ((pedido.getObservacion() != null && !pedido.getObservacion().trim().isEmpty())
+                    ? pedido.getObservacion().trim() : null);
+        if (obs != null) {
+            if (sb.length() > 0) sb.append(" - ");
+            sb.append(obs);
+        }
+        return sb.toString();
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -131,7 +161,7 @@ public class OrdenProduccionController {
 
     @GetMapping("/{id}/cerrar")
     public String cerrarOrdenForm(@PathVariable Long id, Model model) {
-        OrdenProduccion orden = ordenRepo.findById(id)
+        OrdenProduccion orden = ordenRepo.findByIdAndEmpresaId(id, TenantContext.requireTenant())
                 .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada: " + id));
 
         if (orden.getEstado() == OrdenProduccion.EstadoOrden.TERMINADO) {
@@ -139,7 +169,7 @@ public class OrdenProduccionController {
         }
 
         // Productos de chatarra para reciclaje GENERAL
-        List<Producto> productosChatarra = ((List<Producto>) productoDao.findAll())
+        List<Producto> productosChatarra = productoDao.findByEmpresaId(TenantContext.requireTenant())
                 .stream()
                 .filter(p -> p.getNombre() != null && (
                         p.getNombre().toLowerCase().contains("chatarra") ||
@@ -192,7 +222,7 @@ public class OrdenProduccionController {
 
     @GetMapping("/lote/{compraId}")
     public String historialLote(@PathVariable Long compraId, Model model) {
-        CompraInventario lote = compraRepo.findById(compraId)
+        CompraInventario lote = compraRepo.findByIdAndEmpresaId(compraId, TenantContext.requireTenant())
                 .orElseThrow(() -> new IllegalArgumentException("Lote no encontrado: " + compraId));
 
         model.addAttribute("lote", lote);

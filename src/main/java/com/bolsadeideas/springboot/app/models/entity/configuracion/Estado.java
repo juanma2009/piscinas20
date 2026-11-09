@@ -18,6 +18,11 @@ import javax.persistence.Id;
 @NoArgsConstructor
 public class Estado {
 
+    @javax.persistence.ManyToOne(fetch = javax.persistence.FetchType.LAZY)
+    @javax.persistence.JoinColumn(name = "empresa_id")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private com.bolsadeideas.springboot.app.models.entity.Empresa empresa;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

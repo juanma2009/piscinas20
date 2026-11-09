@@ -1,0 +1,44 @@
+package com.bolsadeideas.springboot.app.util;
+
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import javax.servlet.FilterChain;
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
+/** Restricts the two web instances to their own routes. */
+public class AccessModeFilter extends OncePerRequestFilter {
+    private final String mode;
+
+    public AccessModeFilter(String mode) {
+        this.mode = mode;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if ("company".equals(mode) && (path.startsWith("/superadmin/") || path.equals("/superadmin")
+                || path.startsWith("/admin/roles"))) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        if ("superadmin".equals(mode) && !isSuperadminPath(path)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        chain.doFilter(request, response);
+    }
+
+    private boolean isSuperadminPath(String path) {
+        return path.equals("/login") || path.equals("/logout") || path.equals("/verify_2fa")
+                || path.equals("/error") || path.equals("/favicon.ico")
+                || path.equals("/style.css") || path.equals("/sw.js")
+                || path.equals("/superadmin") || path.startsWith("/superadmin/")
+                || path.startsWith("/css/") || path.startsWith("/js/")
+                || path.startsWith("/images/") || path.startsWith("/admin/dist/")
+                || path.startsWith("/admin/plugins/");
+    }
+}

@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 import javax.persistence.*;
 import java.io.Serializable;
 import java.util.Date;
+import java.time.LocalDate;
+import java.math.BigDecimal;
+import org.springframework.format.annotation.DateTimeFormat;
 
 import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.ParamDef;
@@ -29,6 +32,19 @@ public class Empresa implements Serializable {
 
     private String cif;
 
+    private String nombreFiscal;
+
+    private String codigoPostal;
+
+    private String ciudad;
+
+    private String provincia;
+
+    @Lob
+    private byte[] logo;
+
+    private String logoContentType;
+
     private String direccion;
 
     private String telefono;
@@ -37,8 +53,25 @@ public class Empresa implements Serializable {
 
     private String licencia; // Código de licencia vendido
 
+    private String tipoContrato;
+
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate inicioContrato;
+
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate vencimientoContrato;
+
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate pagoCubiertoHasta;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal importeContrato;
+
     @Column(nullable = true)
     private boolean activo = true; // Para poder suspender empresas si no pagan
+
+    @Column(length = 500)
+    private String motivoDesactivacion;
 
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "create_at")

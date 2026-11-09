@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import javax.mail.MessagingException;
 import javax.mail.internet.MimeMessage;
+import javax.mail.util.ByteArrayDataSource;
 import java.time.format.DateTimeFormatter;
 
 @Service
@@ -19,6 +20,12 @@ public class EmailService { // Force recompile
 
     @Value("${spring.mail.username}")
     private String fromEmail;
+
+    @Value("${spring.mail.password:}")
+    private String smtpPassword;
+
+    @Value("${app.base-url:http://localhost:8080}")
+    private String appBaseUrl;
 
     public void enviarNotificacionCita(Cita cita) {
         if (cita.getCliente() == null || cita.getCliente().getEmail() == null || cita.getCliente().getEmail().isEmpty()) {
@@ -100,7 +107,8 @@ public class EmailService { // Force recompile
                 "</html>";
     }
 
-    public void enviarEmailActivacion(String emailDestino, String nombre, String plainToken) {
+    public void enviarEmailActivacion(String emailDestino, String nombre, String plainToken) throws MessagingException {
+        verificarConfiguracionInvitaciones();
         try {
             MimeMessage msg = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(msg, true, "UTF-8");
@@ -109,12 +117,10 @@ public class EmailService { // Force recompile
             helper.setTo(emailDestino);
             helper.setSubject("Activación de tu cuenta en el CRM");
 
-            // URL absoluta asumiendo despliegue local o dominio desde un property si estuviera disponible. 
-            // Para asegurar funcionamiento, usamos hardcode localhost en desarrollo, se puede externalizar
-            String appUrl = "http://localhost:8080"; 
+            String appUrl = appBaseUrl.replaceAll("/+$", "");
             String link = appUrl + "/activar-cuenta?token=" + plainToken;
 
-            String htmlBody = "<h3>Hola " + nombre + "</h3>" +
+            String htmlBody = "<h3>Hola " + org.springframework.web.util.HtmlUtils.htmlEscape(nombre) + "</h3>" +
                     "<p>Te informamos que se ha creado un perfil interactivo para ti en nuestro sistema CRM corporativo.</p>" +
                     "<p>Por motivos de seguridad, para poder establecer tu contraseña personal y habilitar el acceso a la plataforma, debes hacer clic en el siguiente enlace:</p>" +
                     "<br>" +
@@ -125,7 +131,29 @@ public class EmailService { // Force recompile
             helper.setText(htmlBody, true);
             mailSender.send(msg);
         } catch (MessagingException e) {
-            System.err.println("Error enviando email de activación: " + e.getMessage());
+            throw e;
         }
+    }
+
+    public void verificarConfiguracionInvitaciones() {
+        if (fromEmail == null || fromEmail.isBlank() || smtpPassword == null || smtpPassword.isBlank()) {
+            throw new IllegalStateException("El correo de activación no está configurado en el servidor. " +
+                    "Define MAIL_USER y MAIL_PASS en el entorno del proceso y reinicia la aplicación.");
+        }
+    }
+
+    /** Envía el archivo tributario solo cuando ya se ha construido correctamente. */
+    public void enviarDocumentacionGestor(String destino, String asunto, String texto, byte[] zip, String nombreZip) throws MessagingException {
+        if (fromEmail == null || fromEmail.isBlank() || smtpPassword == null || smtpPassword.isBlank()) {
+            throw new IllegalStateException("Configura MAIL_USER y MAIL_PASS antes de enviar al gestor; la factura sigue pendiente.");
+        }
+        MimeMessage mensaje = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
+        helper.setFrom(fromEmail);
+        helper.setTo(destino);
+        helper.setSubject(asunto);
+        helper.setText(texto, false);
+        helper.addAttachment(nombreZip, new ByteArrayDataSource(zip, "application/zip"));
+        mailSender.send(mensaje);
     }
 }

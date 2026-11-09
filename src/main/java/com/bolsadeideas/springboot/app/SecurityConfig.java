@@ -1,6 +1,9 @@
 package com.bolsadeideas.springboot.app;
 import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorAuthenticationFilter;
 import com.bolsadeideas.springboot.app.util.TenantFilter;
+import com.bolsadeideas.springboot.app.util.AccessModeFilter;
+import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
+import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,36 +15,47 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.*;
 import org.springframework.security.web.firewall.HttpFirewall;
 import org.springframework.security.web.firewall.StrictHttpFirewall;
+import java.time.LocalDateTime;
+import com.bolsadeideas.springboot.app.models.entity.User;
+import org.springframework.beans.factory.annotation.Value;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, EmpresaRepository empresas, UserRepository usuarios,
+            @Value("${app.access-mode:combined}") String accessMode) throws Exception {
 
         http
                 .csrf().ignoringAntMatchers("/api/**")
                 .and()
                 .authorizeRequests()
-                .antMatchers("/css/**", "/js/**", "/images/**", "/admin/**", "/style.css", "/sw.js", "/favicon.ico").permitAll()
+                .antMatchers("/css/**", "/js/**", "/images/**", "/admin/dist/**", "/admin/plugins/**", "/style.css", "/sw.js", "/favicon.ico").permitAll()
                 .antMatchers("/login", "/logout", "/signup", "/activar-cuenta**").permitAll()
-                .antMatchers("/workshop/**").permitAll()
-                .antMatchers("/pedidos/**").permitAll()
-                .antMatchers("/api/**").permitAll() // Permitir acceso temporal a la API
-                .antMatchers("/verify_2fa").permitAll()
+                .antMatchers("/suscripcion/**").authenticated()
+                .antMatchers("/empresa/perfil/**").hasRole("ADMIN")
+                .antMatchers("/admin/dashboard-gestion/**").hasAnyRole("ADMIN", "USER")
+                .antMatchers("/api/users/crear-pendiente").hasRole("ADMIN")
                 .antMatchers("/superadmin/**").hasRole("SUPER_ADMIN")
-                .antMatchers("/roles/**").hasRole("ADMIN")
+                .antMatchers("/admin/roles/**").hasRole("SUPER_ADMIN")
+                .antMatchers("/users/**", "/register", "/roles/**").hasRole("ADMIN")
+                .antMatchers("/workshop/**", "/pedidos/**").access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
+                .antMatchers("/api/auth/**").permitAll()
+                .antMatchers("/api/**").access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
+                .antMatchers("/verify_2fa").permitAll()
                 .antMatchers(HttpMethod.GET, "/api/google/drive/preview/**").authenticated()
-                .antMatchers("/inventario/**").authenticated()
-                .anyRequest().authenticated()
+                .antMatchers("/inventario/**").hasRole("ADMIN")
+                .antMatchers("/produccion/**").hasRole("ADMIN")
+                .antMatchers("/citas/**").hasRole("ADMIN")
+                .anyRequest().access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
                 .and()
                 .formLogin()
                 .loginPage("/login")
                 .defaultSuccessUrl("/listar", true)
                 .failureUrl("/login?error=true")
                 .permitAll()
-                .successHandler(successHandler())
+                .successHandler(successHandler(usuarios))
                 .failureHandler(failureHandler())
                 .and()
                 .logout()
@@ -71,7 +85,8 @@ public class SecurityConfig {
                 })
                 .and()
                 .addFilterBefore(twoFactorAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(new TenantFilter(), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new AccessModeFilter(accessMode), UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new TenantFilter(empresas, usuarios), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
@@ -82,10 +97,18 @@ public class SecurityConfig {
     }
 
 
-    private AuthenticationSuccessHandler successHandler() {
-        SimpleUrlAuthenticationSuccessHandler handler = new SimpleUrlAuthenticationSuccessHandler();
-        handler.setDefaultTargetUrl("/listar");
-        return handler;
+    private AuthenticationSuccessHandler successHandler(UserRepository usuarios) {
+        return (request, response, authentication) -> {
+            User usuario = usuarios.findByUsername(authentication.getName());
+            if (usuario != null) {
+                usuario.setUltimaIpAcceso(request.getRemoteAddr());
+                usuario.setUltimoAcceso(LocalDateTime.now());
+                usuarios.save(usuario);
+            }
+            boolean superAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(authority -> "ROLE_SUPER_ADMIN".equals(authority.getAuthority()));
+            response.sendRedirect(request.getContextPath() + (superAdmin ? "/superadmin/dashboard" : "/listar"));
+        };
     }
 
     @Bean

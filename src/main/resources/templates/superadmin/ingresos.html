@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
-      layout:decorator="/admin/admin_layout">
+      layout:decorator="admin/admin_layout">
 <head>
     <meta charset="UTF-8">
     <title th:text="${titulo}">Control de Ingresos</title>
@@ -40,6 +40,7 @@
                             <label>Concepto</label>
                             <input type="text" name="concepto" class="form-control" placeholder="Ej. Cuota Mensual" required/>
                         </div>
+                        <div class="col-md-2"><label>Cubre hasta</label><input type="date" name="coberturaHasta" class="form-control" required/></div>
                         <div class="col-md-2">
                             <label>&nbsp;</label>
                             <button type="submit" class="btn btn-primary btn-block">Registrar Pago</button>
@@ -60,6 +61,7 @@
                                 <th>Empresa</th>
                                 <th>Concepto</th>
                                 <th>Importe</th>
+                                <th>Cobertura hasta</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -68,6 +70,7 @@
                                 <td th:text="${ingreso.empresa.nombre}"></td>
                                 <td th:text="${ingreso.concepto}"></td>
                                 <td th:text="${#numbers.formatDecimal(ingreso.importe, 0, 'COMMA', 2, 'POINT')} + '€'"></td>
+                                <td th:text="${ingreso.coberturaHasta ?: 'Sin dato'}"></td>
                             </tr>
                         </tbody>
                     </table>

@@ -235,8 +235,12 @@ public class ArchivoSubidaService {
             return;
         }
 
-        redisTemplate.opsForValue().set(cacheKey, cloudinaryUrl, Duration.ofDays(30));
-        log.info("📦 URL cacheada en Redis: {}", cacheKey);
+        try {
+            redisTemplate.opsForValue().set(cacheKey, cloudinaryUrl, Duration.ofDays(30));
+            log.info("📦 URL cacheada en Redis: {}", cacheKey);
+        } catch (Exception e) {
+            log.warn("No se pudo cachear URL en Redis para {}: {}", cacheKey, e.getMessage());
+        }
 
         ArchivoAdjunto adjunto = new ArchivoAdjunto(npedido, nombreDisplay, cloudinaryUrl, tamano);
         if (driveFileId != null) {

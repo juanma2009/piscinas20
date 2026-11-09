@@ -20,6 +20,11 @@ import javax.persistence.Id;
 @NoArgsConstructor
 public class Metal {
 
+    @javax.persistence.ManyToOne(fetch = javax.persistence.FetchType.LAZY)
+    @javax.persistence.JoinColumn(name = "empresa_id")
+    @JsonIgnore
+    private com.bolsadeideas.springboot.app.models.entity.Empresa empresa;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

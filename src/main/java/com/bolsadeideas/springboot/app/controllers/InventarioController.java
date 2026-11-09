@@ -8,6 +8,9 @@ import com.bolsadeideas.springboot.app.models.entity.CompraInventario;
 import com.bolsadeideas.springboot.app.models.entity.MovimientoStock;
 import com.bolsadeideas.springboot.app.models.entity.OrdenProduccion;
 import com.bolsadeideas.springboot.app.models.entity.Producto;
+import com.bolsadeideas.springboot.app.models.entity.GastoTaller;
+import com.bolsadeideas.springboot.app.models.dao.GastoTallerRepository;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import com.bolsadeideas.springboot.app.models.service.IDashboardService;
 import com.bolsadeideas.springboot.app.models.service.InventarioJoyeriaService;
 import com.bolsadeideas.springboot.app.models.service.PedidoService;
@@ -56,11 +59,15 @@ public class InventarioController {
     @Autowired
     private IDashboardService dashboardService;
 
+    @Autowired
+    private GastoTallerRepository gastoTallerRepo;
+
     // ─────────────────────────────────────────────
     //  DASHBOARD PRINCIPAL
     // ─────────────────────────────────────────────
     @GetMapping
     public String dashboard(Model model) {
+        Long empresaId = empresaActual();
         LocalDateTime ahora = LocalDateTime.now();
 
         // Períodos
@@ -70,33 +77,33 @@ public class InventarioController {
         LocalDateTime inicioAnio   = ahora.toLocalDate().withDayOfYear(1).atStartOfDay();
 
         // KPIs — Compras
-        model.addAttribute("comprasHoy",   compraRepo.totalGastadoEnPeriodo(inicioDia, ahora));
-        model.addAttribute("comprasSemana",compraRepo.totalGastadoEnPeriodo(inicioSemana, ahora));
-        model.addAttribute("comprasMes",   compraRepo.totalGastadoEnPeriodo(inicioMes, ahora));
-        model.addAttribute("comprasAnio",  compraRepo.totalGastadoEnPeriodo(inicioAnio, ahora));
+        model.addAttribute("comprasHoy",   compraRepo.totalGastadoDeEmpresa(empresaId, inicioDia, ahora));
+        model.addAttribute("comprasSemana",compraRepo.totalGastadoDeEmpresa(empresaId, inicioSemana, ahora));
+        model.addAttribute("comprasMes",   compraRepo.totalGastadoDeEmpresa(empresaId, inicioMes, ahora));
+        model.addAttribute("comprasAnio",  compraRepo.totalGastadoDeEmpresa(empresaId, inicioAnio, ahora));
 
         // KPIs — Consumo/Salidas
-        model.addAttribute("consumoHoy",   movimientoRepo.totalSalidasEnPeriodo(inicioDia, ahora));
-        model.addAttribute("consumoSemana",movimientoRepo.totalSalidasEnPeriodo(inicioSemana, ahora));
-        model.addAttribute("consumoMes",   movimientoRepo.totalSalidasEnPeriodo(inicioMes, ahora));
-        model.addAttribute("consumoAnio",  movimientoRepo.totalSalidasEnPeriodo(inicioAnio, ahora));
+        model.addAttribute("consumoHoy",   movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioDia, ahora));
+        model.addAttribute("consumoSemana",movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioSemana, ahora));
+        model.addAttribute("consumoMes",   movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioMes, ahora));
+        model.addAttribute("consumoAnio",  movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioAnio, ahora));
 
         // Productos con stock bajo (< 5 unidades)
-        List<Producto> stockBajo = ((List<Producto>) productoDao.findByCantidadLessThan(5.0));
+        List<Producto> stockBajo = productoDao.findByEmpresaIdAndCantidadLessThan(empresaId, 5.0);
         model.addAttribute("stockBajo", stockBajo);
 
         // Últimas compras (Top 5)
-        model.addAttribute("ultimasCompras", compraRepo.findTop5ByOrderByFechaCompraDesc());
+        model.addAttribute("ultimasCompras", compraRepo.findTop5ByEmpresaIdOrderByFechaCompraDesc(empresaId));
 
         // Últimos movimientos (Top 5)
-        model.addAttribute("ultimosMovimientos", movimientoRepo.findTop5ByOrderByFechaDesc());
+        model.addAttribute("ultimosMovimientos", movimientoRepo.findTop5ByEmpresaIdOrderByFechaDesc(empresaId));
 
         // Top materiales más consumidos este mes
-        List<Object[]> topConsumo = movimientoRepo.topProductosConsumidos(inicioMes, ahora);
+        List<Object[]> topConsumo = movimientoRepo.topProductosDeEmpresa(empresaId, inicioMes, ahora);
         model.addAttribute("topConsumo", topConsumo);
 
         // Total productos en inventario
-        model.addAttribute("totalProductos", productoDao.count());
+        model.addAttribute("totalProductos", productoDao.countByEmpresaId(empresaId));
 
         // Datos para gráfico semanal de consumo (últimos 7 días)
         List<String> labels7d = new ArrayList<>();
@@ -104,7 +111,7 @@ public class InventarioController {
         for (int i = 6; i >= 0; i--) {
             LocalDate dia = LocalDate.now().minusDays(i);
             labels7d.add(dia.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, new Locale("es")));
-            Double consumo = movimientoRepo.totalSalidasEnPeriodo(
+            Double consumo = movimientoRepo.totalSalidasDeEmpresa(empresaId,
                     dia.atStartOfDay(), dia.atTime(LocalTime.MAX));
             data7d.add(consumo != null ? consumo : 0.0);
         }
@@ -112,11 +119,11 @@ public class InventarioController {
         model.addAttribute("data7d", data7d);
 
         // Listas para formularios rápidos
-        model.addAttribute("productos", productoDao.findAll());
+        model.addAttribute("productos", productoDao.findByEmpresaId(empresaId));
         model.addAttribute("proveedores", proveedorService.findAll());
 
         // Lotes activos (con peso_actual_gr > 0) — para sección "Saldo por Lote"
-        List<CompraInventario> lotesActivos = compraRepo.findTop50ByOrderByFechaCompraDesc()
+        List<CompraInventario> lotesActivos = compraRepo.findTop50ByEmpresaIdOrderByFechaCompraDesc(empresaId)
                 .stream()
                 .filter(c -> c.getCodigoLote() != null
                           && c.getPesoActualGr() != null
@@ -127,7 +134,7 @@ public class InventarioController {
 
         // Órdenes de producción en proceso
         model.addAttribute("ordenesEnProceso",
-                ordenRepo.findByEstadoOrderByFechaInicioDesc(OrdenProduccion.EstadoOrden.EN_PROCESO));
+                ordenRepo.findByEmpresaIdAndEstadoOrderByFechaInicioDesc(empresaId, OrdenProduccion.EstadoOrden.EN_PROCESO));
 
         // Pedidos para asignar consumo
         model.addAttribute("pedidos", pedidoService.findAllPedidos());
@@ -142,9 +149,27 @@ public class InventarioController {
     // ─────────────────────────────────────────────
     @GetMapping("/compras")
     public String listarCompras(Model model) {
-        model.addAttribute("compras", compraRepo.findTop50ByOrderByFechaCompraDesc());
+        model.addAttribute("compras", compraRepo.findTop50ByEmpresaIdOrderByFechaCompraDesc(empresaActual()));
+        Long empresaId = TenantContext.getCurrentTenant();
+        model.addAttribute("gastos", empresaId == null ? Collections.emptyList() : gastoTallerRepo.findByEmpresaIdOrderByFechaDesc(empresaId));
+        model.addAttribute("gasto", new GastoTaller());
+        model.addAttribute("proveedores", proveedorService.findAll());
         model.addAttribute("titulo", "Historial de Compras");
         return "inventario/compras";
+    }
+
+    @PostMapping("/gastos/guardar")
+    public String guardarGasto(@RequestParam String concepto, @RequestParam java.math.BigDecimal importe,
+                               @RequestParam(required=false) String referenciaFactura, @RequestParam(required=false) String observaciones,
+                               @RequestParam(required=false) Long proveedorId, RedirectAttributes flash) {
+        if (importe.signum() < 0 || concepto.trim().isEmpty()) { flash.addFlashAttribute("error", "Indique concepto e importe válido."); return "redirect:/inventario/compras"; }
+        GastoTaller gasto=new GastoTaller(); gasto.setConcepto(concepto.trim()); gasto.setImporte(importe); gasto.setReferenciaFactura(referenciaFactura); gasto.setObservaciones(observaciones);
+        if (proveedorId != null && proveedorService.findOne(proveedorId) == null) {
+            flash.addFlashAttribute("error", "Proveedor no encontrado en esta empresa.");
+            return "redirect:/inventario/compras";
+        }
+        if(proveedorId!=null) gasto.setProveedor(proveedorService.findOne(proveedorId));
+        gastoTallerRepo.save(gasto); flash.addFlashAttribute("success", "Gasto de taller registrado."); return "redirect:/inventario/compras";
     }
 
     // ─────────────────────────────────────────────
@@ -153,7 +178,7 @@ public class InventarioController {
     @GetMapping("/compras/nueva")
     public String nuevaCompraForm(Model model) {
         model.addAttribute("compra", new CompraInventario());
-        model.addAttribute("productos", productoDao.findAll());
+        model.addAttribute("productos", productoDao.findByEmpresaId(empresaActual()));
         model.addAttribute("proveedores", proveedorService.findAll());
         model.addAttribute("titulo", "Registrar Compra");
         return "inventario/formCompra";
@@ -177,9 +202,13 @@ public class InventarioController {
             Principal principal,
             RedirectAttributes flash) {
 
-        Producto producto = productoDao.findById(productoId).orElse(null);
+        Producto producto = productoDao.findByIdAndEmpresaId(productoId, empresaActual()).orElse(null);
         if (producto == null) {
             flash.addFlashAttribute("error", "Producto no encontrado");
+            return "redirect:/inventario/compras/nueva";
+        }
+        if (proveedorId != null && proveedorId > 0 && proveedorService.findOne(proveedorId) == null) {
+            flash.addFlashAttribute("error", "Proveedor no encontrado en esta empresa.");
             return "redirect:/inventario/compras/nueva";
         }
 
@@ -250,7 +279,7 @@ public class InventarioController {
             Principal principal,
             RedirectAttributes flash) {
 
-        Producto producto = productoDao.findById(productoId).orElse(null);
+        Producto producto = productoDao.findByIdAndEmpresaId(productoId, empresaActual()).orElse(null);
         if (producto == null) {
             flash.addFlashAttribute("error", "Producto no encontrado");
             return "redirect:/inventario";
@@ -284,6 +313,7 @@ public class InventarioController {
     @GetMapping("/api/kpi")
     @ResponseBody
     public ResponseEntity<Map<String, Object>> kpiJson() {
+        Long empresaId = empresaActual();
         LocalDateTime ahora = LocalDateTime.now();
         LocalDateTime inicioDia    = ahora.toLocalDate().atStartOfDay();
         LocalDateTime inicioSemana = ahora.toLocalDate().with(java.time.DayOfWeek.MONDAY).atStartOfDay();
@@ -291,15 +321,15 @@ public class InventarioController {
         LocalDateTime inicioAnio   = ahora.toLocalDate().withDayOfYear(1).atStartOfDay();
 
         Map<String, Object> kpi = new LinkedHashMap<>();
-        kpi.put("comprasHoy",    compraRepo.totalGastadoEnPeriodo(inicioDia, ahora));
-        kpi.put("comprasSemana", compraRepo.totalGastadoEnPeriodo(inicioSemana, ahora));
-        kpi.put("comprasMes",    compraRepo.totalGastadoEnPeriodo(inicioMes, ahora));
-        kpi.put("comprasAnio",   compraRepo.totalGastadoEnPeriodo(inicioAnio, ahora));
-        kpi.put("consumoHoy",    movimientoRepo.totalSalidasEnPeriodo(inicioDia, ahora));
-        kpi.put("consumoSemana", movimientoRepo.totalSalidasEnPeriodo(inicioSemana, ahora));
-        kpi.put("consumoMes",    movimientoRepo.totalSalidasEnPeriodo(inicioMes, ahora));
-        kpi.put("consumoAnio",   movimientoRepo.totalSalidasEnPeriodo(inicioAnio, ahora));
-        kpi.put("stockBajoCount", ((List<?>) productoDao.findByCantidadLessThan(5.0)).size());
+        kpi.put("comprasHoy",    compraRepo.totalGastadoDeEmpresa(empresaId, inicioDia, ahora));
+        kpi.put("comprasSemana", compraRepo.totalGastadoDeEmpresa(empresaId, inicioSemana, ahora));
+        kpi.put("comprasMes",    compraRepo.totalGastadoDeEmpresa(empresaId, inicioMes, ahora));
+        kpi.put("comprasAnio",   compraRepo.totalGastadoDeEmpresa(empresaId, inicioAnio, ahora));
+        kpi.put("consumoHoy",    movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioDia, ahora));
+        kpi.put("consumoSemana", movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioSemana, ahora));
+        kpi.put("consumoMes",    movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioMes, ahora));
+        kpi.put("consumoAnio",   movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioAnio, ahora));
+        kpi.put("stockBajoCount", productoDao.findByEmpresaIdAndCantidadLessThan(empresaId, 5.0).size());
         kpi.put("timestamp", ahora.toString());
         return ResponseEntity.ok(kpi);
     }
@@ -310,6 +340,7 @@ public class InventarioController {
     @GetMapping("/api/grafico7d")
     @ResponseBody
     public ResponseEntity<Map<String, Object>> grafico7d() {
+        Long empresaId = empresaActual();
         List<String> labels = new ArrayList<>();
         List<Double> compras = new ArrayList<>();
         List<Double> consumo = new ArrayList<>();
@@ -317,8 +348,8 @@ public class InventarioController {
         for (int i = 6; i >= 0; i--) {
             LocalDate dia = LocalDate.now().minusDays(i);
             labels.add(dia.toString());
-            Double c = compraRepo.totalGastadoEnPeriodo(dia.atStartOfDay(), dia.atTime(LocalTime.MAX));
-            Double s = movimientoRepo.totalSalidasEnPeriodo(dia.atStartOfDay(), dia.atTime(LocalTime.MAX));
+            Double c = compraRepo.totalGastadoDeEmpresa(empresaId, dia.atStartOfDay(), dia.atTime(LocalTime.MAX));
+            Double s = movimientoRepo.totalSalidasDeEmpresa(empresaId, dia.atStartOfDay(), dia.atTime(LocalTime.MAX));
             compras.add(c != null ? c : 0.0);
             consumo.add(s != null ? s : 0.0);
         }
@@ -338,5 +369,11 @@ public class InventarioController {
     public ResponseEntity<String> metalsJson(@RequestParam(defaultValue = "EUR") String currency,
                                            @RequestParam(defaultValue = "XAU") String symbol) {
         return ResponseEntity.ok(dashboardService.getExternalMetalsData(currency, symbol));
+    }
+
+    private Long empresaActual() {
+        Long id = TenantContext.getCurrentTenant();
+        if (id == null) throw new org.springframework.security.access.AccessDeniedException("Empresa no identificada");
+        return id;
     }
 }

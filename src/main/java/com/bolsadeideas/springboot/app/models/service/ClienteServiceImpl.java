@@ -8,6 +8,7 @@ import javax.persistence.EntityManager;
 
 import com.bolsadeideas.springboot.app.models.dao.*;
 import com.bolsadeideas.springboot.app.models.entity.*;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import net.sf.jasperreports.engine.*;
 import net.sf.jasperreports.engine.data.JRBeanCollectionDataSource;
 import org.slf4j.Logger;
@@ -24,6 +25,9 @@ public class ClienteServiceImpl implements IClienteService {
 
     @Autowired
     private IClienteDao clienteDao;
+
+    @Autowired
+    private NumeracionRegistroService numeracionRegistroService;
 
     @Autowired
     private IProductoDao productoDao;
@@ -54,12 +58,22 @@ public class ClienteServiceImpl implements IClienteService {
     @Transactional(readOnly = true)
     public List<Cliente> findAll() {
         // TODO Auto-generated method stub
-        return (List<Cliente>) clienteDao.findAll();
+        return clienteDao.findByEmpresaId(empresaActual());
     }
 
     @Override
     @Transactional
     public Cliente save(Cliente cliente) {
+        Long empresaId = empresaActual();
+        if (cliente.getId() != null) {
+            Cliente existente = clienteDao.findByIdAndEmpresaId(cliente.getId(), empresaId)
+                    .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Cliente ajeno a esta empresa"));
+            cliente.setNumeroEmpresa(existente.getNumeroEmpresa());
+        } else cliente.setNumeroEmpresa(null);
+        Empresa empresa = new Empresa();
+        empresa.setId(empresaId);
+        cliente.setEmpresa(empresa);
+        numeracionRegistroService.cliente(cliente, empresaId);
         clienteDao.save(cliente);
 
         return cliente;
@@ -69,36 +83,46 @@ public class ClienteServiceImpl implements IClienteService {
     @Transactional(readOnly = true)
     public Cliente findOne(Long id) {
         // TODO Auto-generated method stub
-        return clienteDao.findById(id).orElse(null);
+        return clienteDao.findByIdAndEmpresaId(id, empresaActual()).orElse(null);
     }
 
     @Override
     @Transactional
     public void delete(Long id) {
-        clienteDao.deleteById(id);
+        Cliente cliente = findOne(id);
+        if (cliente != null) clienteDao.delete(cliente);
 
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<Cliente> findAll(Pageable pageable) {
-        return clienteDao.findAll(pageable);
+        return clienteDao.findByEmpresaId(empresaActual(), pageable);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Producto> findByNombre(String term) {
-        return productoDao.findByCodigoLikeIgnoreCase("%" + term + "%");
+        return productoDao.findByEmpresaIdAndCodigoContainingIgnoreCase(empresaActual(), term);
     }
 
     @Override
     public List<Producto> findAllProducto() {
-        return (List<Producto>) productoDao.findAll();
+        return productoDao.findByEmpresaId(empresaActual());
     }
 
     @Override
     @Transactional
     public void saveFactura(Factura factura) {
+        if (factura.getId() != null) {
+            throw new IllegalStateException("La factura emitida no se puede modificar.");
+        }
+        Long empresaId = empresaActual();
+        if (factura.getCliente() == null || clienteDao.findByIdAndEmpresaId(factura.getCliente().getId(), empresaId).isEmpty())
+            throw new org.springframework.security.access.AccessDeniedException("Cliente ajeno a esta empresa");
+        Empresa empresa = new Empresa();
+        empresa.setId(empresaId);
+        factura.setEmpresa(empresa);
         facturaDao.save(factura);
     }
 
@@ -106,35 +130,51 @@ public class ClienteServiceImpl implements IClienteService {
     @Transactional(readOnly = true)
     public Producto findProductoById(Long id) {
         // TODO Auto-generated method stub
-        return productoDao.findById(id).orElse(null);
+        return productoDao.findByIdAndEmpresaId(id, empresaActual()).orElse(null);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Factura findFacturaById(Long id) {
-
-        return facturaDao.findById(id).orElse(null);
+        Factura factura = facturaDao.findDetalleById(id).orElse(null);
+        return factura != null && factura.getEmpresa() != null && empresaActual().equals(factura.getEmpresa().getId()) ? factura : null;
     }
 
     @Override
     public Page<Factura> findFacturaByIdPage(Long id, Pageable pageRequestFactura) {
-        return facturaDao.findFacturaByClientid(id, pageRequestFactura);
+        return facturaDao.findByEmpresaIdAndClienteId(empresaActual(), id, pageRequestFactura);
     }
 
     @Override
     @Transactional
     public void deleteFactura(Long id) {
-        facturaDao.deleteById(id);
+        Factura factura = facturaDao.findByIdAndEmpresaId(id, empresaActual()).orElse(null);
+        if (factura != null && (factura.getNfactura() != null || factura.getSerieFactura() != null)) {
+            throw new IllegalStateException("La factura emitida no se puede eliminar.");
+        }
+        if (factura != null) facturaDao.delete(factura);
+    }
+
+    private Long empresaActual() {
+        Long id = TenantContext.getCurrentTenant();
+        if (id == null) throw new org.springframework.security.access.AccessDeniedException("Empresa no identificada");
+        return id;
     }
 
     @Override
     public void deletePedido(Long id) {
-        pedidoDao.deleteById(id);
+        pedidoDao.findByNpedidoAndEmpresaId(id, empresaActual()).ifPresent(pedidoDao::delete);
     }
 
 
     @Override
     public void saveAlbaran(Albaran albaran) {
+        Long empresaId = empresaActual();
+        if (albaran.getId() != null && albaranDAO.findByIdAndEmpresaId(albaran.getId(), empresaId).isEmpty())
+            throw new org.springframework.security.access.AccessDeniedException("Albarán ajeno a esta empresa");
+        if (albaran.getCliente() == null || findOne(albaran.getCliente().getId()) == null)
+            throw new org.springframework.security.access.AccessDeniedException("Cliente ajeno a esta empresa");
+        Empresa empresa = new Empresa(); empresa.setId(empresaId); albaran.setEmpresa(empresa);
         albaranDAO.save(albaran);
 
     }
@@ -142,13 +182,13 @@ public class ClienteServiceImpl implements IClienteService {
     @Override
     public Albaran findAlbaranById(Long id) {
 
-        return albaranDAO.findById(id).orElse(null);
+        return albaranDAO.findByIdAndEmpresaId(id, empresaActual()).orElse(null);
     }
 
     @Transactional(readOnly = true)
     @Override
     public Pedido findPedidoById(Long id) {
-        Pedido pedido = pedidoDao.findById(id).orElse(null);
+        Pedido pedido = pedidoDao.findByNpedidoAndEmpresaId(id, empresaActual()).orElse(null);
         if (pedido != null) {
             if (pedido.getCliente() != null) {
                 pedido.getCliente().getNombre(); // fuerza la carga dentro de la sesión activa
@@ -163,14 +203,14 @@ public class ClienteServiceImpl implements IClienteService {
 
     @Override
     public void deleteAlbaran(Long id) {
-        albaranDAO.deleteById(id);
+        albaranDAO.findByIdAndEmpresaId(id, empresaActual()).ifPresent(albaranDAO::delete);
 
     }
 
     @Override
     public Page<Cliente> findByNombreListar(String cliente, Pageable pageable) {
 
-        return clienteDao.findByNombreListar(cliente, pageable);
+        return clienteDao.findByEmpresaIdAndNombreContainingIgnoreCase(empresaActual(), cliente, pageable);
     }
 
     public Object count() {
@@ -180,54 +220,51 @@ public class ClienteServiceImpl implements IClienteService {
 
     @Override
     public Page<Factura> findByvenviadoagestor(Pageable pageRequest) {
-
-        return facturaDao.findByvenviadoagestor(pageRequest);
+        return facturaDao.pendientesDeEmpresa(empresaActual(), pageRequest);
     }
 
     @Override
     public Page<Factura> findByvenviadoagestorS(Pageable pageRequest) {
-
-        return facturaDao.findByvenviadoagestorS(pageRequest);
+        return facturaDao.contabilizadasDeEmpresa(empresaActual(), pageRequest);
     }
 
     @Override
     public Optional<Factura> findOneBy(Long id) {
-        // TODO Auto-generated method stub
-        return facturaDao.findById(id);
+        return facturaDao.findByIdAndEmpresaId(id, empresaActual());
     }
 
     @Override
-    public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoS(String desde, String hasta, String cliente, String proveedor, String lugar, Pageable pageable) {
+    public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoS(String desde, String hasta, String cliente, Pageable pageable) {
         log.info("serv S");
-        return clienteDao.findByClienteAndProveedorAndLugarAndEnviadoS(desde, hasta, cliente, proveedor, lugar, pageable);
+        return clienteDao.findByClienteAndProveedorAndLugarAndEnviadoS(empresaActual(), desde, hasta, cliente, pageable);
     }
 
     @Override
-    public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoN(String desde, String hasta, String cliente, String proveedor, String lugar, Pageable pageable) {
+    public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoN(String desde, String hasta, String cliente, Pageable pageable) {
         log.info("serv N");
-        return clienteDao.findByClienteAndProveedorAndLugarAndEnviadoN(desde, hasta, cliente, proveedor, lugar, pageable);
+        return clienteDao.findByClienteAndProveedorAndLugarAndEnviadoN(empresaActual(), desde, hasta, cliente, pageable);
     }
 
     @Override
     public Page<Factura> findByClienteAndProveedorAndTipo(String cliente, String tipo, Pageable pageable) {
-        return clienteDao.findByClienteAndProveedorAndTipos(cliente, tipo, pageable);
+        return clienteDao.findByClienteAndProveedorAndTipos(empresaActual(), cliente, tipo, pageable);
     }
 
     @Override
     public Factura listarFactuaByNumero(String numero) {
 
-        return clienteDao.listarFactuaByNumero(numero);
+        return clienteDao.listarFactuaByNumero(empresaActual(), numero);
     }
 
     @Override
     public Page<Factura> findAllByCliente(Long id, Pageable pageable) {
-        return clienteDao.findByCliente(id, pageable);
+        return clienteDao.findByCliente(empresaActual(), id, pageable);
     }
 
 
     @Override
     public Page<Factura> findFacturaAll(Pageable pageable) {
-        return facturaDao.findAll(pageable);
+        return facturaDao.findByEmpresaId(empresaActual(), pageable);
     }
 
 
@@ -263,7 +300,7 @@ public class ClienteServiceImpl implements IClienteService {
     }
 
     private Iterable<Factura> findAllByClienteAndTipo(String cliente, String tipo) {
-        return clienteDao.findByClienteAndProveedorAndTipo(cliente, tipo);
+        return clienteDao.findByClienteAndProveedorAndTipo(empresaActual(), cliente, tipo);
     }
 
 
@@ -274,6 +311,11 @@ public class ClienteServiceImpl implements IClienteService {
         }*/
     @Override
     public Factura modificarContbilizar(Factura factura) {
+        Long empresaId = empresaActual();
+        if (factura.getId() != null && facturaDao.findByIdAndEmpresaId(factura.getId(), empresaId).isEmpty())
+            throw new org.springframework.security.access.AccessDeniedException("Factura ajena a esta empresa");
+        com.bolsadeideas.springboot.app.models.entity.Empresa empresa = new com.bolsadeideas.springboot.app.models.entity.Empresa();
+        empresa.setId(empresaId); factura.setEmpresa(empresa);
         if (factura.getId() == null) {
             em.persist(factura);
             return factura;

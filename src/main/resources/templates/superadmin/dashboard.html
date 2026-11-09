@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
-      layout:decorator="/admin/admin_layout">
+      layout:decorator="admin/admin_layout">
 <head>
     <meta charset="UTF-8">
     <title th:text="${titulo}">Dashboard Super Admin</title>
@@ -16,11 +16,17 @@
                     <h1 class="m-0 text-dark">Panel de Control: Super Administrador</h1>
                 </div>
             </div>
+            <div class="row">
+                <div class="col-md-4"><div class="small-box bg-danger"><div class="inner"><h3 th:text="${contratosVencidos}">0</h3><p>Contratos vencidos</p></div><a th:href="@{/superadmin/empresas}" class="small-box-footer">Revisar empresas</a></div></div>
+                <div class="col-md-4"><div class="small-box bg-warning"><div class="inner"><h3 th:text="${contratosPorVencer}">0</h3><p>Vencen en 30 días</p></div><a th:href="@{/superadmin/empresas}" class="small-box-footer">Revisar contratos</a></div></div>
+                <div class="col-md-4"><div class="small-box bg-info"><div class="inner"><h3 th:text="${pagosSinCobertura}">0</h3><p>Sin pago vigente registrado</p></div><a th:href="@{/superadmin/ingresos}" class="small-box-footer">Revisar pagos</a></div></div>
+            </div>
         </div>
     </div>
 
     <section class="content">
         <div class="container-fluid">
+            <div th:if="${contratosSinPlazo > 0}" class="alert alert-warning"><strong th:text="${contratosSinPlazo}">0</strong> empresas anteriores aún no tienen un plazo de contrato configurado. <a th:href="@{/superadmin/empresas}">Revisar empresas</a>.</div>
             <!-- Small boxes (Stat box) -->
             <div class="row">
                 <div class="col-lg-3 col-6">

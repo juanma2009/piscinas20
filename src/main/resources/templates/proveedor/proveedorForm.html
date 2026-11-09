@@ -45,6 +45,13 @@
                                        th:errorclass="'is-invalid'" placeholder="Ej: 912345678" />
                                 <div class="invalid-feedback" th:if="${#fields.hasErrors('ntelefono')}" th:errors="*{ntelefono}"></div>
                             </div>
+                            <div class="col-12 col-md-4 mb-3">
+                                <label for="clasificacionFiscal" class="form-label font-weight-bold">Clasificación para gestoría</label>
+                                <select id="clasificacionFiscal" th:field="*{clasificacionFiscal}" class="form-control">
+                                    <option value="LOTE">Lote / compra de material</option>
+                                    <option value="GASTO">Gasto de taller</option>
+                                </select>
+                            </div>
 
                             <div class="col-12 col-md-8 mb-3">
                                 <label for="vemail" class="form-label font-weight-bold">Email</label>

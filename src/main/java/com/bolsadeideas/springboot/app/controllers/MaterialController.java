@@ -148,9 +148,13 @@ public class MaterialController {
 	public String eliminar(@PathVariable(value="id") Long id,RedirectAttributes flash) {
 		
 		if(id > 0) {
+			if (materialService.tieneFacturas(id)) {
+				flash.addFlashAttribute("error", "No se puede eliminar el material porque aparece en una factura. Se conserva para mantener el historial contable.");
+				return "redirect:/materiales/listarMaterial";
+			}
 			materialService.delete(id);
+			flash.addFlashAttribute("success", "Eliminado el material con exito");
 		}
-		flash.addFlashAttribute("success", "Eliminado el material con exito");
 
 		return "redirect:/materiales/listarMaterial";
 	}

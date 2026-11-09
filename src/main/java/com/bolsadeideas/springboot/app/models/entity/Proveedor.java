@@ -16,6 +16,8 @@ import javax.persistence.*;
 @Filter(name = "tenantFilter", condition = "empresa_id = :tenantId")
 public class Proveedor implements Serializable{
 
+	public enum ClasificacionFiscal { LOTE, GASTO }
+
 
 	/**
 	 *
@@ -26,6 +28,9 @@ public class Proveedor implements Serializable{
 	@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "IDENTIFICADOR")
     @SequenceGenerator(sequenceName = "proveedor_seq", allocationSize = 1, name = "IDENTIFICADOR")
 	private Long nproveedor;
+
+	@Column(name = "numero_empresa")
+	private Long numeroEmpresa;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "empresa_id")
@@ -39,6 +44,8 @@ public class Proveedor implements Serializable{
 	private String 	ntelefono;
 	private String vemail;
 	private String cif;
+	@Enumerated(EnumType.STRING)
+	private ClasificacionFiscal clasificacionFiscal = ClasificacionFiscal.LOTE;
 	@Temporal(TemporalType.DATE)	
 	private Date dfecha_alta;
 	
@@ -48,6 +55,7 @@ public class Proveedor implements Serializable{
 	@PrePersist
 	public void prePersit() {
 		dfecha_alta =new Date();
+		if (clasificacionFiscal == null) clasificacionFiscal = ClasificacionFiscal.LOTE;
 		if (this.empresa == null && com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant() != null) {
 			Empresa e = new Empresa();
 			e.setId(com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant());

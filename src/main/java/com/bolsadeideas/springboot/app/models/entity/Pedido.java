@@ -28,6 +28,9 @@ public class Pedido implements Serializable {
     @SequenceGenerator(sequenceName = "pedido_seq", allocationSize = 1, name = "IDENTIFICADOR")
     private Long npedido;
 
+    @Column(name = "numero_empresa")
+    private Long numeroEmpresa;
+
     @ManyToOne(fetch = FetchType.EAGER)
     private Cliente cliente;
 

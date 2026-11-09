@@ -24,6 +24,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
+    @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.empresa LEFT JOIN FETCH u.roles WHERE u.empresa.id = :empresaId")
+    List<User> findByEmpresaId(@Param("empresaId") Long empresaId);
+    java.util.Optional<User> findByIdAndEmpresaId(Long id, Long empresaId);
+
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.empresa WHERE u.username = :username")
+    User findByUsernameWithEmpresa(@Param("username") String username);
+
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.empresa WHERE u.id = :id")
+    Optional<User> findByIdWithEmpresa(@Param("id") Long id);
+
     @Query("SELECT u FROM User u WHERE u.active = true")
     Page<User> findActiveUsers(Pageable pageable);
 

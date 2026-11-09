@@ -11,6 +11,12 @@ public class TenantContext {
         return currentTenant.get();
     }
 
+    public static Long requireTenant() {
+        Long id = currentTenant.get();
+        if (id == null) throw new org.springframework.security.access.AccessDeniedException("Empresa no identificada");
+        return id;
+    }
+
     public static void clear() {
         currentTenant.remove();
     }

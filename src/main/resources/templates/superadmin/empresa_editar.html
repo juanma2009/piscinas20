@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="admin/admin_layout.html">
+<head><meta charset="UTF-8"><title>Editar empresa</title></head>
+<body><div layout:fragment="content" class="container-fluid px-2 px-md-3"><section class="content-header pt-3"><div class="card shadow-sm">
+  <div class="card-header text-white bg-primary"><i class="fas fa-building mr-2"></i><strong>Editar datos de empresa</strong></div>
+  <form th:action="@{/superadmin/empresas/{id}/editar(id=${empresa.id})}" method="post" class="card-body">
+    <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+    <p class="text-muted">Modifica los datos de registro y fiscales de la empresa.</p>
+    <div class="row">
+      <div class="col-12 col-md-6 form-group"><label for="nombre">Nombre comercial *</label><input id="nombre" name="nombre" class="form-control" th:value="${empresa.nombre}" required maxlength="255"></div>
+      <div class="col-12 col-md-6 form-group"><label for="nombreFiscal">Razón social fiscal *</label><input id="nombreFiscal" name="nombreFiscal" class="form-control" th:value="${empresa.nombreFiscal}" required maxlength="255"></div>
+      <div class="col-12 col-md-4 form-group"><label for="nif">NIF *</label><input id="nif" name="nif" class="form-control" th:value="${empresa.cif}" required maxlength="30"></div>
+      <div class="col-12 col-md-8 form-group"><label for="direccion">Domicilio fiscal *</label><input id="direccion" name="direccion" class="form-control" th:value="${empresa.direccion}" required maxlength="255"></div>
+      <div class="col-12 col-md-3 form-group"><label for="codigoPostal">Código postal</label><input id="codigoPostal" name="codigoPostal" class="form-control" th:value="${empresa.codigoPostal}" maxlength="20"></div>
+      <div class="col-12 col-md-5 form-group"><label for="ciudad">Ciudad</label><input id="ciudad" name="ciudad" class="form-control" th:value="${empresa.ciudad}" maxlength="100"></div>
+      <div class="col-12 col-md-4 form-group"><label for="provincia">Provincia</label><input id="provincia" name="provincia" class="form-control" th:value="${empresa.provincia}" maxlength="100"></div>
+      <div class="col-12 col-md-6 form-group"><label for="telefono">Teléfono</label><input id="telefono" name="telefono" type="tel" class="form-control" th:value="${empresa.telefono}" maxlength="30"></div>
+      <div class="col-12 col-md-6 form-group"><label for="email">Correo del administrador *</label><input id="email" name="email" type="email" class="form-control" th:value="${empresa.email}" required maxlength="255"></div>
+      <div class="col-12" th:if="${administrador == null}"><div class="alert alert-warning">Esta empresa no tiene administrador asignado. Sus datos de acceso se gestionan por separado.</div></div>
+      <div class="col-12 col-md-6 form-group" th:if="${administrador != null}"><label for="administradorNombre">Nombre del administrador *</label><input id="administradorNombre" name="administradorNombre" class="form-control" th:value="${administrador.nombre}" required maxlength="255"></div>
+      <div class="col-12 col-md-6 form-group" th:if="${administrador != null}"><label for="administradorTelefono">Teléfono del administrador</label><input id="administradorTelefono" name="administradorTelefono" type="tel" class="form-control" th:value="${administrador.telefono}" maxlength="30"></div>
+      <div class="col-12 col-md-6 form-group" th:if="${administrador != null}"><label for="administradorUsername">Usuario de acceso *</label><input id="administradorUsername" name="administradorUsername" class="form-control" th:value="${administrador.username}" required maxlength="30"></div>
+      <div class="col-12 col-md-4 form-group"><label for="tipoContrato">Tipo de contrato *</label><select id="tipoContrato" name="tipoContrato" class="form-control" required><option value="">Selecciona</option><option value="SUSCRIPCION" th:selected="${empresa.tipoContrato == 'SUSCRIPCION'}">Suscripción</option><option value="COMPRA_TEMPORAL" th:selected="${empresa.tipoContrato == 'COMPRA_TEMPORAL'}">Compra con plazo</option></select></div>
+      <div class="col-12 col-md-3 form-group"><label for="inicioContrato">Inicio *</label><input id="inicioContrato" name="inicioContrato" type="date" class="form-control" th:value="${empresa.inicioContrato}" required></div>
+      <div class="col-12 col-md-3 form-group"><label for="vencimientoContrato">Vencimiento *</label><input id="vencimientoContrato" name="vencimientoContrato" type="date" class="form-control" th:value="${empresa.vencimientoContrato}" required></div>
+      <div class="col-12 col-md-2 form-group"><label for="importeContrato">Importe € *</label><input id="importeContrato" name="importeContrato" type="number" min="0" step="0.01" class="form-control" th:value="${empresa.importeContrato}" required></div>
+    </div>
+    <div class="d-flex justify-content-between border-top pt-3"><a th:href="@{/superadmin/empresas/{id}(id=${empresa.id})}" class="btn btn-outline-secondary">Cancelar</a><button type="submit" class="btn btn-primary">Guardar cambios</button></div>
+  </form>
+</div></section></div></body></html>

@@ -3,6 +3,7 @@ package com.bolsadeideas.springboot.app.models.service.redis;
 import com.bolsadeideas.springboot.app.models.service.ArchivoSubidaService;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,6 +13,9 @@ import org.springframework.stereotype.Service;
 public class RedisQueueProducer {
 
         private final StringRedisTemplate redisTemplate;
+    @Value("${app.redis.queue.enabled:false}")
+    private boolean redisQueueEnabled;
+
     @Lazy
     @Autowired
     private ArchivoSubidaService archivoSubidaService;
@@ -29,6 +33,10 @@ public class RedisQueueProducer {
 
     @Scheduled(fixedDelay = 5000)
     public void procesarCola() {
+        if (!redisQueueEnabled) {
+            return;
+        }
+
         String tarea = redisTemplate.opsForList().rightPop("cola:procesar-archivos");
 
         if (tarea == null) return;

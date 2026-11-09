@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="admin/admin_layout.html">
+<head><title>Estado del sistema</title></head><body><div layout:fragment="content" class="container-fluid px-2 px-md-3 pt-3"><div class="card"><div class="card-header bg-primary text-white">Estado del sistema</div><div class="card-body">
+<p><strong>URL configurada:</strong> <span th:text="${urlAplicacion}"></span></p><p><strong>Puerto de la aplicación:</strong> <span th:text="${puerto}"></span></p>
+<p><strong>Inicio del proceso:</strong> <span th:text="${inicioProceso}"></span></p>
+<h2 class="h5">Direcciones IPv4 del servidor</h2><ul><li th:each="ip : ${direcciones}" th:text="${ip}"></li></ul>
+<p class="text-muted">Estas son las IP del servidor. La última IP de acceso de cada empresa se muestra en su ficha. Si hay un proxy, puede aparecer la IP del proxy. El acceso se bloquea por estado, contrato y cobertura de pago; la IP no controla la desactivación.</p>
+</div></div></div></body></html>

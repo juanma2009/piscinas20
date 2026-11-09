@@ -6,6 +6,7 @@ import com.bolsadeideas.springboot.app.models.entity.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -19,6 +20,9 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Autowired
     private UserRepository userRepository; // Usa tu repositorio o servicio para obtener el usuario
+
+    @Value("${app.access-mode:combined}")
+    private String accessMode;
 
 
     /**
@@ -44,6 +48,11 @@ public class CustomUserDetailsService implements UserDetailsService {
         }
         User user = userRepository.findByUsernameWithRoles(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+        boolean superAdmin = user.getRoles().stream().anyMatch(role -> "ROLE_SUPER_ADMIN".equals(role.getNombre()));
+        if (("superadmin".equals(accessMode) && !superAdmin)
+                || ("company".equals(accessMode) && superAdmin)) {
+            throw new UsernameNotFoundException("Usuario no autorizado en este acceso");
+        }
         
         Long empresaId = (user.getEmpresa() != null) ? user.getEmpresa().getId() : null;
         String empresaNombre = (user.getEmpresa() != null) ? user.getEmpresa().getNombre() : "Sin Empresa";

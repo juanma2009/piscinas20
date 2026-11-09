@@ -11,6 +11,7 @@ import javax.persistence.*;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 
 @Entity
@@ -38,6 +39,13 @@ public class User {
 
     @Column
     private String email;
+
+    private String telefono;
+
+    @Column(length = 45)
+    private String ultimaIpAcceso;
+
+    private LocalDateTime ultimoAcceso;
 
     private String puesto;
 
@@ -69,7 +77,6 @@ public class User {
 
     @PrePersist
     public void prePersist() {
-        this.active = true;
         this.intentos = 0;
         if (this.empresa == null && com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant() != null) {
             Empresa e = new Empresa();

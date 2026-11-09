@@ -1,6 +1,7 @@
 package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.models.service.GoogleDriveApiService;
+import com.bolsadeideas.springboot.app.models.service.ArchivoAdjuntoService;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,13 +14,16 @@ import java.util.concurrent.TimeUnit;
 public class GoogleDriveController {
 
     private final GoogleDriveApiService driveApi;
+    private final ArchivoAdjuntoService archivos;
 
-    public GoogleDriveController(GoogleDriveApiService driveApi) {
+    public GoogleDriveController(GoogleDriveApiService driveApi, ArchivoAdjuntoService archivos) {
         this.driveApi = driveApi;
+        this.archivos = archivos;
     }
 
     @GetMapping("/preview/{fileId}")
     public ResponseEntity<byte[]> preview(@PathVariable String fileId, Principal principal) {
+        if (!archivos.puedeVerDrive(fileId)) return ResponseEntity.notFound().build();
         String userId = principal.getName();
 
         // 1) metadata (mimeType/size)

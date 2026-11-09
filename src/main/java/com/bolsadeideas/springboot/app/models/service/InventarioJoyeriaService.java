@@ -3,6 +3,7 @@ package com.bolsadeideas.springboot.app.models.service;
 import com.bolsadeideas.springboot.app.models.dao.*;
 import com.bolsadeideas.springboot.app.models.entity.*;
 import com.bolsadeideas.springboot.app.models.entity.MovimientoStock.TipoMovimiento;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,7 +55,7 @@ public class InventarioJoyeriaService {
         String pureStr = pureza != null
                 ? pureza.toUpperCase().replace(" ", "").replace(".", "")
                 : "XX";
-        long seq = compraRepo.count() + 1;
+        long seq = compraRepo.countByEmpresaId(TenantContext.requireTenant()) + 1;
         return String.format("%s-%s-%s-%03d", tipo, pureStr, fecha, seq);
     }
 
@@ -95,7 +96,7 @@ public class InventarioJoyeriaService {
                                    Long pedidoId, Long ordenProduccionId,
                                    String motivo, String usuario) {
 
-        CompraInventario lote = compraRepo.findById(compraId)
+        CompraInventario lote = compraRepo.findByIdAndEmpresaId(compraId, TenantContext.requireTenant())
                 .orElseThrow(() -> new IllegalArgumentException("Lote no encontrado: " + compraId));
 
         // Validar peso disponible
@@ -122,7 +123,8 @@ public class InventarioJoyeriaService {
         uso.setCompra(lote);
         uso.setPesoUsadoGr(pesoGr);
         if (pedidoId != null) {
-            uso.setPedido(pedidoDao.findById(pedidoId).orElse(null));
+            uso.setPedido(pedidoDao.findByNpedidoAndEmpresaId(pedidoId, TenantContext.requireTenant())
+                    .orElseThrow(() -> new IllegalArgumentException("Pedido no encontrado")));
         }
         uso.setOrdenProduccionId(ordenProduccionId);
         uso.setMotivo(motivo);
@@ -168,7 +170,7 @@ public class InventarioJoyeriaService {
                                                   Long productoMermaId,
                                                   String usuario) {
 
-        OrdenProduccion orden = ordenRepo.findById(ordenId)
+        OrdenProduccion orden = ordenRepo.findByIdAndEmpresaId(ordenId, TenantContext.requireTenant())
                 .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada: " + ordenId));
 
         if (orden.getEstado() == OrdenProduccion.EstadoOrden.TERMINADO) {
@@ -231,6 +233,7 @@ public class InventarioJoyeriaService {
                     }
 
                     CompraInventario loteReciclado = new CompraInventario();
+                    loteReciclado.setEmpresa(empresaActual());
                     loteReciclado.setProducto(loteBase.getProducto());
                     loteReciclado.setProveedor(null); // no tiene proveedor, es reciclaje
                     loteReciclado.setCodigoLote(generarCodigoLoteReciclaje(
@@ -265,11 +268,12 @@ public class InventarioJoyeriaService {
                         throw new IllegalArgumentException(
                             "Para tipoReciclaje=GENERAL se requiere productoMermaId");
                     }
-                    Producto prodChatarra = productoDao.findById(productoMermaId)
+                    Producto prodChatarra = productoDao.findByIdAndEmpresaId(productoMermaId, TenantContext.requireTenant())
                             .orElseThrow(() -> new IllegalArgumentException(
                                 "Producto de chatarra no encontrado: " + productoMermaId));
 
                     CompraInventario entradaChatarra = new CompraInventario();
+                    entradaChatarra.setEmpresa(empresaActual());
                     entradaChatarra.setProducto(prodChatarra);
                     entradaChatarra.setCodigoLote(generarCodigoMermaGeneral());
                     entradaChatarra.setPesoInicialGr(pesoReciclajeGr);
@@ -326,12 +330,14 @@ public class InventarioJoyeriaService {
 
         OrdenProduccion orden = new OrdenProduccion();
         if (pedidoId != null) {
-            Pedido p = pedidoDao.findById(pedidoId).orElse(null);
+            Pedido p = pedidoDao.findByNpedidoAndEmpresaId(pedidoId, TenantContext.requireTenant())
+                    .orElseThrow(() -> new IllegalArgumentException("Pedido no encontrado"));
             orden.setPedido(p);
         }
         orden.setDescripcion(descripcion);
         orden.setPesoEntradaGr(totalEntrada);
         orden.setUsuarioRegistro(usuario);
+        Empresa empresa = new Empresa(); empresa.setId(TenantContext.requireTenant()); orden.setEmpresa(empresa);
         ordenRepo.save(orden);
 
         // Consumir cada lote y registrar OrdenProduccionLote
@@ -344,7 +350,7 @@ public class InventarioJoyeriaService {
                 "Orden de producción: " + descripcion, usuario);
 
             // Registrar relación orden ↔ lote
-            CompraInventario lote = compraRepo.findById(compraId).orElseThrow();
+            CompraInventario lote = compraRepo.findByIdAndEmpresaId(compraId, TenantContext.requireTenant()).orElseThrow();
             OrdenProduccionLote opl = new OrdenProduccionLote();
             opl.setOrdenProduccion(orden);
             opl.setCompra(lote);
@@ -362,12 +368,14 @@ public class InventarioJoyeriaService {
     /** ¿En qué órdenes se usó un lote? */
     @Transactional(readOnly = true)
     public List<OrdenProduccion> trazabilidadLote(Long compraId) {
+        compraRepo.findByIdAndEmpresaId(compraId, TenantContext.requireTenant()).orElseThrow();
         return ordenRepo.findOrdenesPorLote(compraId);
     }
 
     /** ¿Qué lotes se usaron en un pedido? */
     @Transactional(readOnly = true)
     public List<LoteUso> lotesUsadosEnPedido(Long pedidoId) {
+        pedidoDao.findByNpedidoAndEmpresaId(pedidoId, TenantContext.requireTenant()).orElseThrow();
         return loteUsoRepo.findByPedidoId(pedidoId);
     }
 
@@ -379,6 +387,7 @@ public class InventarioJoyeriaService {
                                       Double cantidad, String motivo,
                                       String usuario, Double stockResultante) {
         MovimientoStock mov = new MovimientoStock();
+        mov.setEmpresa(empresaActual());
         mov.setProducto(producto);
         mov.setTipo(tipo);
         mov.setCantidad(cantidad);
@@ -398,5 +407,11 @@ public class InventarioJoyeriaService {
     private Producto obtenerProductoPrincipal(OrdenProduccion orden) {
         CompraInventario lote = obtenerLotePrincipal(orden);
         return lote != null ? lote.getProducto() : null;
+    }
+
+    private Empresa empresaActual() {
+        Empresa empresa = new Empresa();
+        empresa.setId(TenantContext.requireTenant());
+        return empresa;
     }
 }

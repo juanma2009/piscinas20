@@ -150,6 +150,16 @@
 			<artifactId>jasperreports</artifactId>
 			<version>7.0.4</version>
 		</dependency>
+		<dependency>
+			<groupId>net.sf.jasperreports</groupId>
+			<artifactId>jasperreports-pdf</artifactId>
+			<version>7.0.4</version>
+		</dependency>
+		<dependency>
+			<groupId>com.github.librepdf</groupId>
+			<artifactId>openpdf</artifactId>
+			<version>1.3.43</version>
+		</dependency>
 
 		<dependency>
 			<groupId>org.projectlombok</groupId>

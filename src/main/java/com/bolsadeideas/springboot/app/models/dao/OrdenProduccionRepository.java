@@ -8,6 +8,9 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface OrdenProduccionRepository extends JpaRepository<OrdenProduccion, Long> {
+    java.util.Optional<OrdenProduccion> findByIdAndEmpresaId(Long id, Long empresaId);
+    java.util.List<OrdenProduccion> findByEmpresaIdAndEstadoOrderByFechaInicioDesc(Long empresaId, OrdenProduccion.EstadoOrden estado);
+    java.util.List<OrdenProduccion> findTop20ByEmpresaIdOrderByFechaInicioDesc(Long empresaId);
 
     /** Órdenes de un pedido concreto */
     @Query("SELECT o FROM OrdenProduccion o WHERE o.pedido.npedido = :npedido ORDER BY o.fechaInicio DESC")

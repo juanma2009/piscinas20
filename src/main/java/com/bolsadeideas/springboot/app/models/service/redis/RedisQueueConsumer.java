@@ -4,6 +4,7 @@ import com.bolsadeideas.springboot.app.models.entity.ArchivoAdjunto;
 import com.bolsadeideas.springboot.app.models.service.ArchivoAdjuntoService;
 import com.bolsadeideas.springboot.app.models.service.CloudinaryService;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import java.io.IOException;
 
 @Service
 @Log4j2
+@ConditionalOnProperty(name = "app.redis.queue.enabled", havingValue = "true")
 public class RedisQueueConsumer {
 
     private final ArchivoAdjuntoService archivoAdjuntoRepository;

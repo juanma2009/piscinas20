@@ -20,6 +20,10 @@ public class ItemFactura implements Serializable {
 	private Long id;
 
 	private Integer cantidad;
+	private String nombreEmitido;
+	private String codigoEmitido;
+	private Double precioEmitido;
+	private Double descuentoEmitido;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "producto_id")
@@ -42,24 +46,29 @@ public class ItemFactura implements Serializable {
 	}
 
 	public Double calcularImporte() {
-		
-		
-		
-		Double descuento= producto.getPrecio().doubleValue() * producto.getDescuento()/100;
-		 Double precios = (producto.getPrecio().doubleValue()-descuento.doubleValue());
-		
-		 System.out.print("descuento  "+descuento.toString());
-		 System.out.print("preciocondescuento  "+descuento.toString());
-		 System.out.print("total  "+	cantidad.doubleValue() * precios.doubleValue());
-
-		return cantidad.doubleValue() * precios.doubleValue();
-		
-		
+		if (precioEmitido != null && cantidad != null) {
+			double descuento = descuentoEmitido == null ? 0 : descuentoEmitido;
+			return cantidad.doubleValue() * precioEmitido * (1 - descuento / 100);
+		}
+		if (producto == null || producto.getPrecio() == null || cantidad == null) {
+			return 0.0;
+		}
+		Double descuento = producto.getPrecio() * producto.getDescuento() / 100;
+		Double precioConDescuento = producto.getPrecio() - descuento;
+		return cantidad.doubleValue() * precioConDescuento;
 	}
 
 	public Producto getProducto() {
 		return producto;
 	}
+	public String getNombreEmitido() { return nombreEmitido; }
+	public void setNombreEmitido(String valor) { nombreEmitido = valor; }
+	public String getCodigoEmitido() { return codigoEmitido; }
+	public void setCodigoEmitido(String valor) { codigoEmitido = valor; }
+	public Double getPrecioEmitido() { return precioEmitido; }
+	public void setPrecioEmitido(Double valor) { precioEmitido = valor; }
+	public Double getDescuentoEmitido() { return descuentoEmitido; }
+	public void setDescuentoEmitido(Double valor) { descuentoEmitido = valor; }
 
 	public void setProducto(Producto producto) {
 		this.producto = producto;

@@ -7,6 +7,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface SubgrupoDao extends PagingAndSortingRepository<Subgrupo, Long> {
+    java.util.List<Subgrupo> findByEmpresaId(Long empresaId);
+    java.util.Optional<Subgrupo> findByIdAndEmpresaId(Long id, Long empresaId);
 
 
 }

@@ -9,6 +9,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface CompraInventarioRepository extends JpaRepository<CompraInventario, Long> {
+    java.util.Optional<CompraInventario> findByIdAndEmpresaId(Long id, Long empresaId);
+    long countByEmpresaId(Long empresaId);
+
+    List<CompraInventario> findTop5ByEmpresaIdOrderByFechaCompraDesc(Long empresaId);
+    List<CompraInventario> findTop50ByEmpresaIdOrderByFechaCompraDesc(Long empresaId);
+    @Query("SELECT COALESCE(SUM(c.precioTotal), 0) FROM CompraInventario c WHERE c.empresa.id = :empresaId AND c.fechaCompra BETWEEN :desde AND :hasta")
+    Double totalGastadoDeEmpresa(@Param("empresaId") Long empresaId, @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
 
     /** Compras entre dos fechas */
     @Query("SELECT c FROM CompraInventario c WHERE c.fechaCompra BETWEEN :desde AND :hasta ORDER BY c.fechaCompra DESC")
@@ -33,4 +40,6 @@ public interface CompraInventarioRepository extends JpaRepository<CompraInventar
 
     /** Últimas 50 compras — para el listado */
     List<CompraInventario> findTop50ByOrderByFechaCompraDesc();
+
+    List<CompraInventario> findByEmpresaIdAndFechaCompraBetweenAndEnviadoGestorFalse(Long empresaId, LocalDateTime desde, LocalDateTime hasta);
 }

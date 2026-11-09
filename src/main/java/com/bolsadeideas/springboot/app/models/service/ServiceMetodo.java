@@ -20,13 +20,13 @@ public class ServiceMetodo implements IMetodo {
 	@Override
 	public List<MetodoPago> findAll() {
 		// TODO Auto-generated method stub
-		return (List<MetodoPago>) metodo.findAll();
+		return metodo.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
 	}
 
 	@Override
 	public Page<MetodoPago> findAll(Pageable pageable) {
 		// TODO Auto-generated method stub
-		return metodo.findAll(pageable);
+		return metodo.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant(), pageable);
 	}
 
 
@@ -35,16 +35,22 @@ public class ServiceMetodo implements IMetodo {
 	@Override
 	public MetodoPago findOne(Long id) {
 		// TODO Auto-generated method stub
-		return metodo.findById(id).orElse(null);
+		return metodo.findByIdAndEmpresaId(id, com.bolsadeideas.springboot.app.util.TenantContext.requireTenant()).orElse(null);
 	}
 
 	@Override
 	public void delete(Long id) {
-		metodo.deleteById(id);		
+		MetodoPago existente = findOne(id);
+		if (existente != null) metodo.delete(existente);
 	}
 
 	@Override
 	public MetodoPago save(MetodoPago metodos) {
+		if (metodos.getId() != null && findOne(metodos.getId()) == null)
+			throw new org.springframework.security.access.AccessDeniedException("Método ajeno a esta empresa");
+		com.bolsadeideas.springboot.app.models.entity.Empresa empresa = new com.bolsadeideas.springboot.app.models.entity.Empresa();
+		empresa.setId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
+		metodos.setEmpresa(empresa);
 		return metodo.save(metodos);
 	}
 

@@ -29,12 +29,13 @@
     <!-- Main Sidebar Container -->
     <aside class="main-sidebar sidebar-dark-primary elevation-4">
         <!-- Brand Logo -->
-        <a th:href="@{/listar}" class="brand-link">
+        <a th:href="@{/listar}" class="brand-link" sec:authorize="!hasRole('SUPER_ADMIN')">
 
             <img src="/admin/dist/img/logoTallerJoyeria.png" alt="AdminLTE Logo" class="brand-image elevation-3"
                 style="opacity: .9">
             <span class="brand-text font-weight-light">Taller de Joyeria</span>
         </a>
+        <a th:href="@{/superadmin/dashboard}" class="brand-link" sec:authorize="hasRole('SUPER_ADMIN')"><span class="brand-text font-weight-light">Panel de administración</span></a>
 
         <!-- Sidebar -->
         <div class="sidebar">
@@ -44,7 +45,7 @@
                     data-accordion="false">
                     <!-- Add icons to the links using the .nav-icon class with font-awesome or any other icon font library -->
                     <!-- 1. Dashboard -->
-                    <li class="nav-item">
+                    <li class="nav-item" sec:authorize="!hasRole('SUPER_ADMIN')">
                         <a class="nav-link active" th:href="@{/admin/dashboard-gestion}">
                             <i class="nav-icon fas fa-tachometer-alt" style="color:#667eea"></i>
                             <p>Dashboard</p>
@@ -52,7 +53,7 @@
                     </li>
 
                     <!-- 2. Clientes -->
-                    <li class="nav-item">
+                    <li class="nav-item" sec:authorize="!hasRole('SUPER_ADMIN')">
                         <a class="nav-link">
                             <i class="nav-icon fas fa-folder"></i>
                             <p>
@@ -77,7 +78,7 @@
                     </li>
 
                     <!-- 3. Pedidos -->
-                    <li class="nav-item">
+                    <li class="nav-item" sec:authorize="!hasRole('SUPER_ADMIN')">
                         <a class="nav-link">
                             <i class="nav-icon fas fa-copy"></i>
                             <p>
@@ -105,7 +106,7 @@
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link" th:href="@{'/albaranes/listarAlbaranes'}">
+                                <a class="nav-link" th:href="@{'/facturas/listarFacturasSinContabilizar'}">
                                     <i class="fas fa-file-invoice nav-icon"></i>
                                     <p>Facturas</p>
                                 </a>
@@ -114,7 +115,7 @@
                     </li>
 
                     <!-- 4. Taller / Citas -->
-                    <li class="nav-item">
+                    <li class="nav-item" sec:authorize="!hasRole('SUPER_ADMIN')">
                         <a class="nav-link" th:href="@{'/citas/listar'}">
                             <i class="nav-icon fas fa-wrench"></i>
                             <p>Taller / Citas</p>
@@ -122,7 +123,7 @@
                     </li>
 
                     <!-- 5. Compras / Joyería -->
-                    <li class="nav-item" sec:authorize="hasRole('ADMIN')">
+                    <li class="nav-item" sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')">
                         <a class="nav-link">
                             <i class="nav-icon fas fa-gem"></i>
                             <p>
@@ -183,7 +184,7 @@
 
 
                     <!-- 7. Administración -->
-                    <li class="nav-item" sec:authorize="hasRole('ADMIN')">
+                    <li class="nav-item" sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')">
                         <a class="nav-link">
                             <i class="nav-icon fas fa-cog"></i>
                             <p>
@@ -216,24 +217,40 @@
                                     <p>Personalizar Opciones</p>
                                 </a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link" th:href="@{'/gestor'}">
+                                    <i class="fas fa-user-tie nav-icon"></i>
+                                    <p>Gestor</p>
+                                </a>
+                            </li>
                         </ul>
                     </li>
 
                     <!-- 8. Mi Perfil -->
-                    <li class="nav-item">
+                    <li class="nav-item" sec:authorize="!hasRole('SUPER_ADMIN')">
                         <a class="nav-link" th:href="@{/user/profile}">
                             <i class="nav-icon fas fa-user-circle"></i>
                             <p>Mi perfil</p>
                         </a>
                     </li>
 
+                    <li class="nav-item" sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')"><a class="nav-link" th:href="@{/empresa/perfil}"><i class="fas fa-building nav-icon"></i><p>Perfil fiscal de empresa</p></a></li>
+                    <li class="nav-item" sec:authorize="!hasRole('SUPER_ADMIN')"><a class="nav-link" th:href="@{/soporte}"><i class="fas fa-life-ring nav-icon"></i><p>Soporte e incidencias</p></a></li>
                     <!-- Super Admin Menu (Hidden for normal users) -->
                     <li class="nav-item" sec:authorize="hasRole('SUPER_ADMIN')">
                         <hr class="border-secondary mx-3">
-                        <a class="nav-link" th:href="@{'/superadmin/dashboard'}">
+                        <a class="nav-link" href="#">
                             <i class="nav-icon fas fa-user-shield text-warning"></i>
-                            <p>Super Admin</p>
+                            <p>Administración <i class="right fas fa-angle-left"></i></p>
                         </a>
+                        <ul class="nav nav-treeview">
+                            <li class="nav-item"><a class="nav-link" th:href="@{/superadmin/dashboard}"><i class="fas fa-tachometer-alt nav-icon"></i><p>Resumen</p></a></li>
+                            <li class="nav-item"><a class="nav-link" th:href="@{/superadmin/empresas}"><i class="fas fa-building nav-icon"></i><p>Empresas</p></a></li>
+                            <li class="nav-item"><a class="nav-link" th:href="@{/superadmin/empresas/nueva}"><i class="fas fa-plus nav-icon"></i><p>Dar de alta empresa</p></a></li>
+                            <li class="nav-item"><a class="nav-link" th:href="@{/superadmin/incidencias}"><i class="fas fa-life-ring nav-icon"></i><p>Incidencias</p></a></li>
+                            <li class="nav-item"><a class="nav-link" th:href="@{/superadmin/ingresos}"><i class="fas fa-credit-card nav-icon"></i><p>Pagos</p></a></li>
+                            <li class="nav-item"><a class="nav-link" th:href="@{/superadmin/sistema}"><i class="fas fa-server nav-icon"></i><p>Sistema e IP</p></a></li>
+                        </ul>
                     </li>
                 </ul>
             </nav>

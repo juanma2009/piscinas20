@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "citas")
+@org.hibernate.annotations.Filter(name = "tenantFilter", condition = "empresa_id = :tenantId")
 @Data
 @ToString(exclude = {"cliente", "pedido"})
 @EqualsAndHashCode(exclude = {"cliente", "pedido"})

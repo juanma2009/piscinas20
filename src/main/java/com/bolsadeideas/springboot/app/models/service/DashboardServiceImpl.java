@@ -5,6 +5,7 @@ import com.bolsadeideas.springboot.app.models.entity.Cita;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.OrdenProduccion;
 import com.bolsadeideas.springboot.app.models.entity.Pedido;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -29,72 +30,72 @@ public class DashboardServiceImpl implements IDashboardService {
     @Override
     @Transactional(readOnly = true)
     public Double getFacturacionTotal() {
-        Double total = facturaDao.findTotalFacturas();
+        Double total = facturaDao.totalDeEmpresa(empresaActual());
         return total != null ? total : 0.0;
     }
 
     @Override
     @Transactional(readOnly = true)
     public long getPedidosActivosCount() {
-        return pedidoDao.countActivePedidos();
+        return pedidoDao.countActivosDeEmpresa(empresaActual());
     }
 
     @Override
     @Transactional(readOnly = true)
     public long getClientesNuevosMesCount(Date inicio, Date fin) {
-        return clienteDao.countNewClientsInPeriod(inicio, fin);
+        return clienteDao.nuevosDeEmpresaEnPeriodo(empresaActual(), inicio, fin);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Double getComprasMesTotal(LocalDateTime inicio, LocalDateTime fin) {
-        Double total = compraRepo.totalGastadoEnPeriodo(inicio, fin);
+        Double total = compraRepo.totalGastadoDeEmpresa(empresaActual(), inicio, fin);
         return total != null ? total : 0.0;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<OrdenProduccion> getOrdenesRecientes() {
-        return ordenRepo.findTop20ByOrderByFechaInicioDesc()
+        return ordenRepo.findTop20ByEmpresaIdOrderByFechaInicioDesc(empresaActual())
                 .stream().limit(5).collect(Collectors.toList());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Pedido> getPedidosRecientes() {
-        return pedidoDao.findTop5RecentOrderByNpedidoDesc(PageRequest.of(0, 5));
+        return pedidoDao.recientesDeEmpresa(empresaActual(), PageRequest.of(0, 5));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Cliente> getClientesRecientes() {
-        return clienteDao.findTop5ByOrderByCreateAtDesc(PageRequest.of(0, 5));
+        return clienteDao.recientesDeEmpresa(empresaActual(), PageRequest.of(0, 5));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Cita> getCitasProximas() {
-        return citaRepo.findUpcomingAppointments(LocalDateTime.now(), PageRequest.of(0, 5));
+        return citaRepo.proximasDeEmpresa(empresaActual(), LocalDateTime.now(), PageRequest.of(0, 5));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Double getIngresosDia(LocalDateTime inicio, LocalDateTime fin) {
-        Double total = compraRepo.totalGastadoEnPeriodo(inicio, fin);
+        Double total = compraRepo.totalGastadoDeEmpresa(empresaActual(), inicio, fin);
         return total != null ? total : 0.0;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Double getFacturacionDia(Date inicio, Date fin) {
-        Double total = facturaDao.findTotalFacturasEnPeriodo(inicio, fin);
+        Double total = facturaDao.totalDeEmpresaEnPeriodo(empresaActual(), inicio, fin);
         return total != null ? total : 0.0;
     }
 
     @Override
     @Transactional(readOnly = true)
     public  Map<String, Long> getPedidosPorStatus() {
-        return pedidoDao.countOrdersByStatus().stream()
+        return pedidoDao.estadosDeEmpresa(empresaActual()).stream()
                 .collect(java.util.stream.Collectors.toMap(
                         row -> (String) row[0],
                         row -> (Long) row[1],
@@ -105,7 +106,7 @@ public class DashboardServiceImpl implements IDashboardService {
     @Override
     @Transactional(readOnly = true)
     public Double getFacturacionMesTotal(Date inicio, Date fin) {
-        Double total = facturaDao.findTotalFacturasEnPeriodo(inicio, fin);
+        Double total = facturaDao.totalDeEmpresaEnPeriodo(empresaActual(), inicio, fin);
         return total != null ? total : 0.0;
     }
 
@@ -136,5 +137,11 @@ public class DashboardServiceImpl implements IDashboardService {
             System.err.println("API Gem Logic ERROR: " + e.getMessage());
             return "{\"success\": false, \"error\": \"" + e.getMessage() + "\"}";
         }
+    }
+
+    private Long empresaActual() {
+        Long id = TenantContext.getCurrentTenant();
+        if (id == null) throw new org.springframework.security.access.AccessDeniedException("Empresa no identificada");
+        return id;
     }
 }

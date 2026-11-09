@@ -54,13 +54,13 @@ public interface IClienteService {
 
 	public Page<Factura> findByvenviadoagestorS(Pageable pageRequest);
 	
-	public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoS(String desde,String hasta,String cliente,String proveedor,String lugar, Pageable pageable);
+	public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoS(String desde,String hasta,String cliente, Pageable pageable);
 
 	public Page<Factura> findByClienteAndProveedorAndLugarAndEnviadoSS(String cliente,String proveedor,String lugar, Pageable pageable);
 
 	
 	
-	public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoN(String desde,String hasta,String cliente,String proveedor,String lugar,Pageable pageable);
+	public Page<Factura> findByClienteAndProveedorAndLugarAndEmviadoN(String desde,String hasta,String cliente,Pageable pageable);
 
 	public Page<Factura> findByClienteAndProveedorAndTipo(String cliente,String tipo,Pageable pageable);
 

@@ -70,6 +70,17 @@
     .alert {
       margin-bottom: 20px; /* Espacio debajo del mensaje de error */
     }
+    .register-company {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid #e9ecef;
+      color: #6c757d;
+    }
+    .register-company a {
+      display: inline-block;
+      margin-top: 6px;
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
@@ -78,12 +89,14 @@
     <div class="logo-container">
       <img src="/images/logoTallerJoyeria.png" alt="Logo" width="150" height="150">
     </div>
-    <h2>Gestión Taller Artesanal Joyería </h2>
+    <h2 th:text="${accessMode == 'superadmin'} ? 'Panel de superadministración' : 'Gestión Taller Artesanal Joyería'">Gestión Taller Artesanal Joyería</h2>
 
     <!-- Mensaje de error -->
     <div class="alert alert-danger" id="error-message" role="alert" th:if="${errorMessage}">
       <span th:text="${errorMessage}"></span>
     </div>
+    <div class="alert alert-info" th:if="${param.pending}">Empresa registrada. El acceso queda pendiente de aprobación y de un contrato vigente.</div>
+    <div class="alert alert-warning" th:if="${param.disabled}">Tu usuario ha sido desactivado. Contacta con el administrador de tu empresa.</div>
     <form th:action="@{/login}" method="post">
 
       <div class="form-group">
@@ -96,6 +109,12 @@
       </div>
       <button type="submit" class="btn btn-primary">Login</button>
     </form>
+
+    <div class="register-company" th:unless="${accessMode == 'superadmin'}">
+      <div>¿Necesitas registrar una nueva empresa?</div>
+      <a th:href="@{/signup}"><i class="fas fa-building mr-1"></i> Registro de Empresa</a>
+      <small class="d-block mt-2">Si ya tienes una empresa, inicia sesión con tu usuario.</small>
+    </div>
 
   </div>
 </div>

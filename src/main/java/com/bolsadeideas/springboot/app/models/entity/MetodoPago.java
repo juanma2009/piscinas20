@@ -21,6 +21,12 @@ public class MetodoPago implements Serializable{
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
+	@javax.persistence.ManyToOne(fetch = javax.persistence.FetchType.LAZY)
+	@javax.persistence.JoinColumn(name = "empresa_id")
+	private Empresa empresa;
+
+	public Empresa getEmpresa() { return empresa; }
+	public void setEmpresa(Empresa empresa) { this.empresa = empresa; }
 	
 	private String nombre;
 

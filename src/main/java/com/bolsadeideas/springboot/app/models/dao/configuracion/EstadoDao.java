@@ -6,4 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface EstadoDao extends PagingAndSortingRepository<Estado,Long> {
+    java.util.List<Estado> findByEmpresaId(Long empresaId);
+    java.util.Optional<Estado> findByIdAndEmpresaId(Long id, Long empresaId);
 }

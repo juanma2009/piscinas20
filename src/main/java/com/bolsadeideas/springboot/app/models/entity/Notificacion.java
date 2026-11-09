@@ -32,4 +32,7 @@ public class Notificacion implements Serializable {
     @OneToOne
     private Producto materialAfectado;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Empresa empresa;
+
 }

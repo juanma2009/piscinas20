@@ -67,6 +67,7 @@ public Map<String, Object> listar(@RequestParam(name = "page", defaultValue = "0
     List<Map<String, Object>> pedidosData = pedidos.getContent().stream().map(p -> {
         Map<String, Object> pedidoData = new HashMap<>();
         pedidoData.put("npedido", p.getNpedido());
+        pedidoData.put("numeroEmpresa", p.getNumeroEmpresa());
         pedidoData.put("ref", p.getRef());
         pedidoData.put("cliente", p.getCliente() != null ? p.getCliente().getNombre() : "Cliente no disponible");
         pedidoData.put("tipoPedido", p.getTipoPedido());
@@ -77,6 +78,7 @@ public Map<String, Object> listar(@RequestParam(name = "page", defaultValue = "0
         pedidoData.put("pieza", p.getPieza());
         pedidoData.put("tipo", p.getTipo());
         pedidoData.put("cobrado", p.getCobrado());
+        pedidoData.put("facturado", p.getFacturado());
         return pedidoData;
     }).collect(Collectors.toList());
 
@@ -100,6 +102,7 @@ public Map<String, Object> listar(@RequestParam(name = "page", defaultValue = "0
         List<Map<String, Object>> pedidosData = pedidos.getContent().stream().map(p -> {
             Map<String, Object> pedidoData = new HashMap<>();
             pedidoData.put("npedido", p.getNpedido());
+            pedidoData.put("numeroEmpresa", p.getNumeroEmpresa());
             pedidoData.put("ref", p.getRef());
             pedidoData.put("cliente", p.getCliente().getNombre());
             pedidoData.put("tipoPedido", p.getTipoPedido());
@@ -146,6 +149,7 @@ public Map<String, Object> listar(@RequestParam(name = "page", defaultValue = "0
         List<Map<String, Object>> pedidosData = pedidos.getContent().stream().map(p -> {
             Map<String, Object> pedidoData = new HashMap<>();
             pedidoData.put("npedido", p.getNpedido());
+            pedidoData.put("numeroEmpresa", p.getNumeroEmpresa());
             pedidoData.put("cliente", p.getCliente().getNombre());
             pedidoData.put("tipoPedido", p.getTipoPedido());
             pedidoData.put("estado", p.getEstado());

@@ -21,13 +21,19 @@ public class IncidenciaApp {
     private Empresa empresa;
 
     private String asunto;
+    @Column(length = 4000)
     private String descripcion;
+    @Column(length = 4000)
+    private String respuesta;
     private String estado; // Pendiente, En Proceso, Cerrado
     private String prioridad; // Alta, Media, Baja
 
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     @Temporal(TemporalType.TIMESTAMP)
     private Date fecha;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date actualizadaEn;
 
     @PrePersist
     public void prePersist() {

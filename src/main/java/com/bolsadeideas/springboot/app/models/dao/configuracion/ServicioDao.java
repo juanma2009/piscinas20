@@ -10,6 +10,8 @@ import java.util.Optional;
 
 @Repository
 public interface ServicioDao extends PagingAndSortingRepository<Servicio, Long> {
+    java.util.List<Servicio> findByEmpresaId(Long empresaId);
+    Optional<Servicio> findByIdAndEmpresaId(Long id, Long empresaId);
 
     //crea el query para buscar el servicio por id
     @Query(value = "SELECT s FROM Servicio s WHERE s.id = ?1")

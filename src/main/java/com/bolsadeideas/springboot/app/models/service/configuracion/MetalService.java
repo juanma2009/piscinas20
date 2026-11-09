@@ -21,14 +21,14 @@ public class MetalService implements MetalRepository {
     public Optional<Metal> findById(Long id) {
         // This method should return an Optional of Metal entity by its ID
         // You can use the repository to fetch the entity from the database
-        return repository.findById(id);
+        return repository.findByIdAndEmpresaId(id, com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
     }
 
     @Override
     public void deleteById(Long id) {
         // This method should delete the Metal entity by its ID
         // You can use the repository to delete the entity
-        repository.deleteById(id);
+        findById(id).ifPresent(repository::delete);
         // No need to return anything as the method is void
 
     }
@@ -38,6 +38,10 @@ public class MetalService implements MetalRepository {
         // This method should save the Metal entity to the database
         // You can use the repository to save the entity
         // and return the saved entity
+        if (Metal.getId() != null && findById(Metal.getId()).isEmpty()) throw new org.springframework.security.access.AccessDeniedException("Metal ajeno");
+        com.bolsadeideas.springboot.app.models.entity.Empresa empresa = new com.bolsadeideas.springboot.app.models.entity.Empresa();
+        empresa.setId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
+        Metal.setEmpresa(empresa);
         return repository.save(Metal);
     }
 
@@ -47,7 +51,7 @@ public class MetalService implements MetalRepository {
         // This method should return a list of all Metal entities
         // You can use the repository to fetch all records from the database
         // and return them as a list
-        List<Metal> metales = (List<Metal>) repository.findAll();
+        List<Metal> metales = repository.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
         if (metales != null && !metales.isEmpty()) {
             return metales;
         }
@@ -60,7 +64,7 @@ public class MetalService implements MetalRepository {
 
     @Override
     public Optional<Metal> actualizar(Long id, Metal metal) {
-        Optional<Metal> metaloExistente = repository.findById(id);
+        Optional<Metal> metaloExistente = findById(id);
         if (metaloExistente.isPresent()) {
             Metal estadoActualizado = metaloExistente.get();
             estadoActualizado.setNombre(metal.getNombre());

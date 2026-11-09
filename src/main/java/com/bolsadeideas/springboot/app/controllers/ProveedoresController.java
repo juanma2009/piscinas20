@@ -100,6 +100,7 @@ public class ProveedoresController {
 		
 		if(id > 0) {
 			proveedor = proveedorService.findOne(id);
+			if (proveedor == null) return "redirect:/proveedor/listarProveedor";
 		} else {
 			return "redirect:/listarProveedor";
 		}

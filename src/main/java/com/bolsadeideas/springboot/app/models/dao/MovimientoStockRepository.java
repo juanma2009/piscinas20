@@ -10,6 +10,12 @@ import java.util.List;
 
 public interface MovimientoStockRepository extends JpaRepository<MovimientoStock, Long> {
 
+    List<MovimientoStock> findTop5ByEmpresaIdOrderByFechaDesc(Long empresaId);
+    @Query("SELECT COALESCE(SUM(m.cantidad), 0) FROM MovimientoStock m WHERE m.empresa.id = :empresaId AND m.tipo = 'SALIDA' AND m.fecha BETWEEN :desde AND :hasta")
+    Double totalSalidasDeEmpresa(@Param("empresaId") Long empresaId, @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+    @Query("SELECT m.producto.id, m.producto.nombre, SUM(m.cantidad) as total FROM MovimientoStock m WHERE m.empresa.id = :empresaId AND m.tipo = 'SALIDA' AND m.fecha BETWEEN :desde AND :hasta GROUP BY m.producto.id, m.producto.nombre ORDER BY total DESC")
+    List<Object[]> topProductosDeEmpresa(@Param("empresaId") Long empresaId, @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
     /** Movimientos de un producto ordenados por fecha desc */
     List<MovimientoStock> findByProductoIdOrderByFechaDesc(Long productoId);
 

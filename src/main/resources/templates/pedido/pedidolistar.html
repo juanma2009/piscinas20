@@ -384,6 +384,7 @@
 
                 // ---------- columnas base (las reales) ----------
                 const baseColumns = [
+                    { data: "numeroEmpresa", title: "Nº Pedido", defaultContent: "—" },
                     { data: "ref",        title: "N° Referencia" },
                     { data: "cliente",    title: "Cliente" },
                     { data: "tipoPedido", title: "T.Pedido" },
@@ -442,6 +443,8 @@
                                             <i class="fas fa-file-invoice-dollar"></i>
                                         </a>
                                     `;
+                                } else {
+                                    menuHtml += `<span class="btn btn-sm btn-link text-muted d-inline-block p-0 mr-1 disabled" title="Pedido ya facturado" aria-label="Pedido ya facturado"><i class="fas fa-file-invoice-dollar"></i></span>`;
                                 }
                             }
 
@@ -458,6 +461,7 @@
 
                             if (isActivo) {
                                 menuHtml += `
+                                    <a class="dropdown-item" href="/produccion/nueva?pedidoId=${npedido}"><i class="fas fa-fire mr-2 text-danger"></i> Crear Orden</a>
                                     <a class="dropdown-item" href="/pedidos/formEditar/${npedido}"><i class="fas fa-pencil-alt mr-2 text-warning"></i> Editar</a>
                                     <a class="dropdown-item" href="/citas/form/pedido/${npedido}"><i class="far fa-calendar-plus mr-2 text-info"></i> Programar Cita</a>
                                 `;

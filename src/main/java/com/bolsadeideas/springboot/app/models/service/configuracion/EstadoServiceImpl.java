@@ -21,14 +21,14 @@ public class EstadoServiceImpl implements EstadoRepository {
         // Por ejemplo, usando un repositorio JPA o cualquier otra tecnología de persistencia
         // Retorna el estado encontrado, o un Optional vacío si no se encuentra
         // Puedes usar el repositorio para buscar el estado por ID
-            return repository.findById(id);
+            return repository.findByIdAndEmpresaId(id, com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
     }
 
     @Override
     public void deleteById(Long id) {
         // Aquí puedes implementar la lógica para eliminar el estado de la base de datos
         // Por ejemplo, usando un repositorio JPA o cualquier otra tecnología de persistencia
-        repository.deleteById(id);
+        findById(id).ifPresent(repository::delete);
         // No es necesario retornar nada, ya que el método es void
 
     }
@@ -37,6 +37,10 @@ public class EstadoServiceImpl implements EstadoRepository {
     public Estado save(Estado Metal) {
         // Aquí puedes implementar la lógica para guardar el estado en la base de datos
         // Por ejemplo, usando un repositorio JPA o cualquier otra tecnología de persistencia
+         if (Metal.getId() != null && findById(Metal.getId()).isEmpty()) throw new org.springframework.security.access.AccessDeniedException("Estado ajeno");
+         com.bolsadeideas.springboot.app.models.entity.Empresa empresa = new com.bolsadeideas.springboot.app.models.entity.Empresa();
+         empresa.setId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
+         Metal.setEmpresa(empresa);
          repository.save(Metal);
         // Retorna el estado guardado
         return Metal;
@@ -48,7 +52,7 @@ public class EstadoServiceImpl implements EstadoRepository {
         // Aquí puedes implementar la lógica para obtener todos los estados de la base de datos
         // Por ejemplo, usando un repositorio JPA o cualquier otra tecnología de persistencia
         // Retorna la lista de estados
-         List<Estado> estados = (List<Estado>) repository.findAll();
+         List<Estado> estados = repository.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
          if (estados != null) {
              return estados;
          }
@@ -61,7 +65,7 @@ public class EstadoServiceImpl implements EstadoRepository {
         // Aquí puedes implementar la lógica para actualizar el estado en la base de datos
         // Por ejemplo, usando un repositorio JPA o cualquier otra tecnología de persistencia
         // Retorna el estado actualizado
-        Optional<Estado> estadoExistente = repository.findById(id);
+        Optional<Estado> estadoExistente = findById(id);
         if (estadoExistente.isPresent()) {
             Estado estadoActualizado = estadoExistente.get();
             estadoActualizado.setNombre(estado.getNombre());

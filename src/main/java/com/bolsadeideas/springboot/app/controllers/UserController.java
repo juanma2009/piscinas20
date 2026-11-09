@@ -56,7 +56,8 @@ public class UserController {
     @GetMapping("/users/new")
     public String createUserForm(Model model) {
         User user = new User();
-        Set<Role> rolesSet = new HashSet<>(roleRepository.findAll()); // Convertir a Set
+        Set<Role> rolesSet = new HashSet<>(roleRepository.findAll());
+        rolesSet.removeIf(role -> "ROLE_SUPER_ADMIN".equals(role.getNombre()));
         log.info("Roles: " + rolesSet);
         model.addAttribute("titulo", "Crear Usuarios");
         model.addAttribute("user", user);
@@ -91,6 +92,12 @@ public class UserController {
         }
 
         Set<Role> userRoles = new HashSet<>(roleRepository.findAllById(roles));
+        if (userRoles.stream().anyMatch(role -> "ROLE_SUPER_ADMIN".equals(role.getNombre()))) {
+            model.addAttribute("errorMessage", "No se puede asignar el rol de superadministrador desde una empresa.");
+            model.addAttribute("rolesList", roleRepository.findAll().stream()
+                    .filter(role -> !"ROLE_SUPER_ADMIN".equals(role.getNombre())).collect(java.util.stream.Collectors.toList()));
+            return "user/create_user_with_role";
+        }
         user.setRoles(userRoles); 
 
         // Registrar el usuario
@@ -141,8 +148,9 @@ public class UserController {
 
     @PostMapping("/users/deactivate/{id}")
     public String deactivateUser(@PathVariable Long id) {
+        usuarioDeEmpresa(id);
         userService.deactivateUser(id);
-        return "user/list_users"; // Redirige a la lista de usuarios
+        return "redirect:/users";
     }
 
     @GetMapping("/user/profile")
@@ -158,7 +166,8 @@ public class UserController {
                 .anyMatch(role -> role.getNombre().toUpperCase().contains("ADMIN"));
 
         if (userId != null) {
-            userToEdit = userRepository.findById(userId).orElse(null);
+            if (!isAdmin) throw new org.springframework.security.access.AccessDeniedException("Solo el administrador puede editar otros usuarios");
+            userToEdit = usuarioDeEmpresa(userId);
             if (userToEdit == null) {
                 model.addAttribute("errorMessage", "Usuario no encontrado.");
                 return "redirect:/users";
@@ -188,7 +197,8 @@ public class UserController {
 
         User userToEdit;
         if (userId != null) {
-            userToEdit = userRepository.findById(userId).orElse(null);
+            if (!isAdmin) throw new org.springframework.security.access.AccessDeniedException("Solo el administrador puede editar otros usuarios");
+            userToEdit = usuarioDeEmpresa(userId);
             if (userToEdit == null) {
                 model.addAttribute("errorMessage", "Usuario no encontrado.");
                 return "redirect:/users";
@@ -225,7 +235,12 @@ public class UserController {
         userToEdit.setNombre(updatedUser.getNombre());
         userToEdit.setApellido(updatedUser.getApellido());
         if (isAdmin) {
-            userToEdit.setRoles(updatedUser.getRoles());
+            Set<Role> rolesSolicitados = updatedUser.getRoles() == null ? Set.of()
+                    : new HashSet<>(roleRepository.findAllById(updatedUser.getRoles().stream()
+                    .map(Role::getId).collect(java.util.stream.Collectors.toSet())));
+            if (rolesSolicitados.stream().anyMatch(role -> "ROLE_SUPER_ADMIN".equals(role.getNombre())))
+                throw new org.springframework.security.access.AccessDeniedException("Rol no permitido");
+            userToEdit.setRoles(rolesSolicitados);
             userToEdit.setTwoFactorEnabled(updatedUser.isTwoFactorEnabled());
         }
 
@@ -268,7 +283,7 @@ public class UserController {
 
         User userToChange;
         if (userId != null && isAdmin) {
-            userToChange = userRepository.findById(userId).orElse(null);
+            userToChange = usuarioDeEmpresa(userId);
             if (userToChange == null) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                         .body(Map.of("status", "error", "message", "Usuario no encontrado"));
@@ -343,7 +358,7 @@ public class UserController {
                 .anyMatch(role -> "ADMIN".equals(role.getNombre()) || "ROLE_ADMIN".equals(role.getNombre()));
 
         User userToChange = (userId != null && isAdmin) ?
-                userService.findByUsername(userRepository.findById(userId).orElseThrow(() -> new RuntimeException("Usuario no encontrado")).getUsername()) :
+                usuarioDeEmpresa(userId) :
                 currentUser;
 
         // Validar contraseña actual solo si el propio usuario cambia
@@ -372,8 +387,11 @@ public class UserController {
         return "redirect:/users"; // o redirigir al perfil según prefieras
     }
 
-
-
-
+    private User usuarioDeEmpresa(Long id) {
+        Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        if (empresaId == null) throw new org.springframework.security.access.AccessDeniedException("Empresa no identificada");
+        return userRepository.findByIdAndEmpresaId(id, empresaId)
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Usuario ajeno a esta empresa"));
+    }
 }
 

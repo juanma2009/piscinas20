@@ -14,6 +14,7 @@ import com.bolsadeideas.springboot.app.util.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -44,7 +45,12 @@ public class UserRegistrationRestController {
 
     @PostMapping("/crear-pendiente")
     @Transactional
-    public ResponseEntity<?> createUserPending(@RequestBody UserCreationDTO dto) {
+    public ResponseEntity<?> createUserPending(@RequestBody UserCreationDTO dto, Authentication authentication) throws javax.mail.MessagingException {
+
+        User administrador = authentication == null ? null : userService.findByUsername(authentication.getName());
+        if (administrador == null || administrador.getEmpresa() == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "El administrador no tiene una empresa asignada."));
+        }
 
         if (userService.findByUsername(dto.getUsername()) != null) {
             return ResponseEntity.badRequest().body(Map.of("message", "El nombre de usuario ya está registrado en el sistema."));
@@ -54,6 +60,7 @@ public class UserRegistrationRestController {
 
         User newUser = new User();
         newUser.setUsername(dto.getUsername());
+        newUser.setEmpresa(administrador.getEmpresa());
         newUser.setEmail(dto.getEmail());
         newUser.setNombre(dto.getNombre());
         newUser.setApellido(dto.getApellido());
@@ -70,6 +77,9 @@ public class UserRegistrationRestController {
         if (dto.getRoles() != null && !dto.getRoles().isEmpty()) {
             Iterable<Role> roles = roleRepository.findAllById(dto.getRoles());
             for(Role role : roles) {
+               if (!"ROLE_USER".equals(role.getNombre()) && !"ROLE_ADMIN".equals(role.getNombre())) {
+                   return ResponseEntity.badRequest().body(Map.of("message", "Rol no permitido para un usuario de empresa."));
+               }
                newUser.addRole(role);
             }
         }

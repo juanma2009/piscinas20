@@ -7,6 +7,7 @@ import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
 import com.bolsadeideas.springboot.app.models.entity.Role;
 import com.bolsadeideas.springboot.app.models.entity.User;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -32,15 +33,25 @@ public class UserService {
     private PasswordEncoder passwordEncoder;
 
     @Transactional
-    public void registerUserWithEmpresa(User user, String nombreEmpresa, String licencia) {
-        // 1. Crear o buscar Empresa
-        Empresa empresa = empresaRepository.findByNombre(nombreEmpresa)
-                .orElseGet(() -> {
-                    Empresa nueva = new Empresa();
-                    nueva.setNombre(nombreEmpresa);
-                    nueva.setLicencia(licencia); // Guardar licencia
-                    return empresaRepository.save(nueva);
-                });
+    public void registerUserWithEmpresa(User user, String nombreEmpresa, String licencia,
+                                         String nombreFiscal, String nif, String direccion,
+                                         String codigoPostal, String ciudad, String provincia, String telefono) {
+        if (empresaRepository.findByNombre(nombreEmpresa).isPresent()) {
+            throw new IllegalArgumentException("Ya existe una empresa con ese nombre.");
+        }
+        Empresa empresa = new Empresa();
+        empresa.setNombre(nombreEmpresa);
+        empresa.setLicencia(licencia);
+        empresa.setActivo(false); // El superadministrador asigna contrato y habilita el acceso.
+        empresa.setNombreFiscal(nombreFiscal);
+        empresa.setCif(nif);
+        empresa.setDireccion(direccion);
+        empresa.setCodigoPostal(codigoPostal);
+        empresa.setCiudad(ciudad);
+        empresa.setProvincia(provincia);
+        empresa.setTelefono(telefono);
+        empresa.setEmail(user.getEmail());
+        empresa = empresaRepository.save(empresa);
 
         // 2. Configurar Usuario
         user.setEmpresa(empresa);
@@ -93,15 +104,14 @@ public class UserService {
 
 
     public void deleteUserById(Long id) {
-        if (userRepository.existsById(id)) {
-            userRepository.deleteById(id); // Elimina el usuario por su ID
-        } else {
-            throw new RuntimeException("Usuario no encontrado");
-        }
+        User user = userRepository.findByIdAndEmpresaId(id, TenantContext.requireTenant())
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Usuario ajeno a esta empresa"));
+        userRepository.delete(user);
     }
 
     public void deactivateUser(Long userId) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+        User user = userRepository.findByIdAndEmpresaId(userId, TenantContext.requireTenant())
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Usuario ajeno a esta empresa"));
         user.setActive(false); // Cambia el estado a inactivo
         userRepository.save(user); // Guarda los cambios
     }
@@ -135,7 +145,4 @@ public class UserService {
     public User save(User user) {
         return userRepository.save(user);
     }}
-
-
-
 

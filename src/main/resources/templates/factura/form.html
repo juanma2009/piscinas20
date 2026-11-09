@@ -4,185 +4,558 @@
       layout:decorate="~{admin/admin_layout}">
 <head>
     <meta charset="utf-8"/>
-    <title th:text="${titulo}"></title>
+    <title th:text="${titulo} ?: 'Factura de Ventas'"></title>
     <style>
-        .nav-tabs {
-            padding: 0 20px;
-            border-bottom: 1px solid #dee2e6;
+        .invoice-card {
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            overflow: hidden;
+            background: #ffffff;
+            margin-bottom: 2rem;
         }
-        .nav-link {
-            color: #495057;
-            border: none !important;
-            padding: 10px 15px;
+        .invoice-header {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            color: #ffffff;
+            padding: 1.25rem 1.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1rem;
         }
-        .nav-link.active {
-            color: #007bff !important;
-            border-bottom: 2px solid #007bff !important;
-            background: transparent !important;
+        .invoice-info-panel {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
         }
-        .form-group label {
+        .info-label {
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #64748b;
             font-weight: 700;
-            margin-bottom: 5px;
-            font-size: 0.9rem;
+            margin-bottom: 0.25rem;
         }
-        .btn-action-central {
-            display: flex;
-            justify-content: center;
-            margin: 20px 0;
+        .info-value {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #1e293b;
         }
-        .footer-buttons {
-            padding: 20px;
+        .table-invoice th {
+            background-color: #1e293b;
+            color: #ffffff;
+            font-size: 0.85rem;
+            font-weight: 600;
+            border: none;
+            vertical-align: middle;
+        }
+        .table-invoice td {
+            vertical-align: middle;
+            border-color: #e2e8f0;
+        }
+        .totals-card {
+            background: linear-gradient(135deg, #f8fafc 0%, #edf2f7 100%);
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 1.25rem 1.5rem;
+            min-width: 280px;
+        }
+        .totals-row {
             display: flex;
-            gap: 10px;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+            font-size: 0.92rem;
+            color: #475569;
+        }
+        .totals-row.total-final {
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 2px dashed #94a3b8;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .btn-add-material {
+            background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+            border: none;
+            color: #ffffff;
+            font-weight: 600;
+            padding: 0.6rem 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+            transition: all 0.2s ease;
+        }
+        .btn-add-material:hover {
+            background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+            color: #ffffff;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 15px rgba(2, 132, 199, 0.35);
+        }
+        .modal-header-modern {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            color: #ffffff;
+            border-bottom: none;
+            padding: 1.2rem 1.5rem;
+        }
+        .modal-header-modern .close {
+            color: #ffffff;
+            opacity: 0.85;
+            text-shadow: none;
+        }
+        .modal-header-modern .close:hover {
+            opacity: 1;
+        }
+        .material-table-modal th {
+            background-color: #0f172a;
+            color: #ffffff;
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            border: none;
+        }
+        .material-modal-dialog {
+            width: calc(100% - 2rem);
+            max-width: 1100px;
+        }
+        .material-modal-content {
+            height: 760px;
+            max-height: calc(100vh - 2rem);
+            display: flex;
+            flex-direction: column;
+        }
+        .material-modal-body {
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .material-results {
+            min-height: 0;
+            flex: 1 1 auto;
+            overflow-y: auto;
+        }
+        .material-table-modal {
+            table-layout: fixed;
+        }
+        .material-table-modal th:nth-child(1) { width: 70px; }
+        .material-table-modal th:nth-child(3) { width: 140px; }
+        .material-table-modal th:nth-child(4) { width: 130px; }
+        .material-table-modal th:nth-child(5) { width: 110px; }
+        .material-cell-name { overflow-wrap: anywhere; }
+        .material-match {
+            background: #fff3cd;
+            border-radius: 3px;
+            box-shadow: 0 0 0 2px #fff3cd;
+        }
+        @media (max-width: 575.98px) {
+            .material-modal-dialog {
+                width: calc(100% - 1rem);
+                max-width: none;
+                margin: .5rem;
+            }
+            .material-modal-content {
+                height: calc(100vh - 1rem);
+                height: calc(100dvh - 1rem);
+                max-height: calc(100vh - 1rem);
+                max-height: calc(100dvh - 1rem);
+            }
+            .material-modal-body { padding: 1rem !important; }
+            .material-search { font-size: 16px; }
+            .material-table-modal,
+            .material-table-modal tbody { display: block; width: 100%; }
+            .material-table-modal thead { display: none; }
+            .material-table-modal tr {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: .25rem .75rem;
+                padding: .85rem;
+                border-bottom: 1px solid #e2e8f0;
+            }
+            .material-table-modal td { display: block; border: 0; padding: 0; }
+            .material-cell-name { grid-column: 1; grid-row: 1; }
+            .material-cell-id { grid-column: 2; grid-row: 1; align-self: start; }
+            .material-cell-price { grid-column: 1; grid-row: 2; text-align: left !important; }
+            .material-cell-stock { grid-column: 1; grid-row: 3; text-align: left !important; }
+            .material-cell-action { grid-column: 2; grid-row: 2 / 4; align-self: center; }
+            .material-state-row { display: block !important; }
+            .material-state-row td { padding: 1rem !important; }
+            .material-modal-footer { gap: .5rem; }
         }
     </style>
 </head>
 <body>
 
 <div layout:fragment="content">
-    <div id="messege"></div>
+    <div class="container-fluid pt-3 px-3">
 
-    <section class="content">
-        <div class="container-fluid pt-3">
-            <div class="card">
-                <div class="card-header">
-                    <i class="fas fa-edit mr-2"></i> <span th:text="${titulo}"></span>
+        <!-- Notificaciones Dinámicas -->
+        <div id="message" class="alert alert-success shadow-sm" style="display:none; border-radius: 8px;"></div>
+
+        <div class="invoice-card">
+            <!-- Cabecera de la Factura -->
+            <div class="invoice-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-file-invoice-dollar fa-2x text-warning mr-3"></i>
+                    <div>
+                        <h4 class="mb-0 font-weight-bold" th:text="${titulo} ?: 'Factura de Venta'">Factura de Venta</h4>
+                        <small class="text-white-50">Generación y desglose de materiales para taller de joyería</small>
+                    </div>
                 </div>
-
-                <div class="toolbar">
-                    <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-list mr-1"></i> Listado
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge badge-warning text-dark font-weight-bold px-3 py-2 shadow-sm mr-2" style="font-size: 0.9rem;">
+                        <i class="fas fa-tag mr-1"></i> Pedido #<span th:text="${factura.numeroPedidoEmitido != null ? factura.numeroPedidoEmitido : factura.npedido}"></span>
+                    </span>
+                    <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-light btn-sm mr-1">
+                        <i class="fas fa-arrow-left mr-1"></i> Pedidos
                     </a>
-                    <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-images mr-1"></i> Galería
+                    <a th:href="@{/facturas/listarFacturasSinContabilizar}" class="btn btn-outline-light btn-sm mr-1">
+                        <i class="fas fa-list-alt mr-1"></i> Facturas
                     </a>
-                    <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-user mr-1"></i> Clientes
+                    <a th:href="@{/listar}" class="btn btn-outline-light btn-sm">
+                        <i class="fas fa-users mr-1"></i> Clientes
                     </a>
                 </div>
+            </div>
 
-                <ul class="nav nav-tabs" role="tablist">
-                    <li class="nav-item">
-                        <a class="nav-link active" data-toggle="tab" href="#general" role="tab">Informacion General</a>
-                    </li>
-                </ul>
+            <!-- Cuerpo del Formulario -->
+            <div class="card-body p-4">
+                <form th:action="@{/facturas/form}" enctype="multipart/form-data" th:object="${factura}" method="post" id="formFactura" novalidate>
+                    <div class="alert alert-info" th:if="${modoVista}">Factura emitida — Solo lectura. El documento fiscal está protegido.</div>
+                    <fieldset th:disabled="${modoVista == true}">
+                    <div class="alert alert-danger" role="alert" th:if="${#fields.hasAnyErrors() or error != null}">
+                        <div th:each="mensaje : ${#fields.errors('*')}" th:text="${mensaje}"></div>
+                        <div th:if="${error != null}" th:text="${error}"></div>
+                    </div>
+                    <div class="alert alert-danger" role="alert" th:if="${erroresFiscales != null}">
+                        <div th:each="mensaje : ${erroresFiscales}" th:text="${mensaje}"></div>
+                    </div>
 
-                <form th:action="@{/facturas/form/}" enctype="multipart/form-data" th:object="${factura}" method="post">
-                    <div class="tab-content p-4">
-                        <div class="tab-pane fade show active" id="general" role="tabpanel">
-                            <div class="row">
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>Cliente</label>
-                                        <input th:value="${factura.cliente.nombre} + ' ' + ${factura.cliente.apellido}" class="form-control" disabled/>
-                                    </div>
+                    <!-- Panel de Información de Cliente y Pedido -->
+                    <div class="invoice-info-panel">
+                        <div class="row">
+                            <div class="col-md-4 mb-3 mb-md-0 border-right">
+                                <div class="info-label"><i class="fas fa-user-circle mr-1 text-primary"></i> Cliente Asociado</div>
+                                <div class="info-value mt-1">
+                                    <span th:text="${factura.nombreClienteEmitido != null ? factura.nombreClienteEmitido : factura.cliente != null ? factura.cliente.nombre + (clienteEmpresa ? '' : ' ' + factura.cliente.apellido) : 'Sin Cliente'}">Cliente</span>
                                 </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>N° Pedido</label>
-                                        <input type="text" th:value="${factura.npedido}" disabled class="form-control" />
-                                        <input type="hidden" th:field="*{npedido}" />
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>Fecha Pedido</label>
-                                        <input type="text" th:value="${factura.dfechaAlbaran}" disabled class="form-control" />
-                                    </div>
-                                </div>
+                                <small class="badge badge-info" th:text="${clienteEmpresa ? 'Empresa · factura completa' : 'Particular · factura completa'}">Tipo de cliente</small>
+                                <small class="text-muted d-block mt-1"
+                                      th:if="${factura.cliente != null && factura.cliente.apellido != null && #strings.startsWith(factura.cliente.apellido, 'CIF:')}">
+                                    NIF: <strong th:text="${#strings.replace(factura.cliente.apellido,'CIF:','')}"></strong>
+                                </small>
+                                <input type="hidden" th:field="*{cliente.id}" />
                             </div>
 
-                            <div class="row">
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>Tipo de Pedido</label>
-                                        <input type="text" th:value="${factura.tipoPedido}" disabled class="form-control" />
-                                    </div>
+                            <div class="col-md-4 mb-3 mb-md-0 border-right">
+                                <div class="info-label"><i class="fas fa-receipt mr-1 text-info"></i> Datos del Pedido</div>
+                                <div class="info-value mt-1">
+                                    N° Pedido: <span class="badge badge-primary px-2" th:text="${factura.numeroPedidoEmitido != null ? factura.numeroPedidoEmitido : factura.npedido}"></span>
                                 </div>
+                                <small class="text-muted d-block mt-1">
+                                    Fecha Pedido: <strong th:text="${factura.dfechaAlbaran} ?: 'Hoy'"></strong>
+                                </small>
+                                <input type="hidden" th:field="*{npedido}" />
                             </div>
 
-                            <!-- Botón Central Estilo Pedido -->
-                            <div class="btn-action-central">
-                                <button type="button" class="btn btn-info" data-toggle="modal" data-target="#productoModal">
-                                    <i class="fas fa-plus mr-1"></i> Añadir Material
-                                </button>
-                            </div>
-
-                            <div class="table-responsive mt-3">
-                                <table id="cargarItemProductos" class="table table-sm table-striped table-bordered">
-                                    <thead class="bg-light">
-                                    <tr>
-                                        <th>Nombre</th>
-                                        <th>Precio</th>
-                                        <th>Cant.</th>
-                                        <th>Dto.</th>
-                                        <th>Total</th>
-                                        <th width="40"></th>
-                                    </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-
-                            <div class="row mt-3">
-                                <div class="col-md-8">
-                                    <div class="form-group">
-                                        <label>Observaciones</label>
-                                        <textarea th:field="*{observacion}" class="form-control" rows="2"></textarea>
-                                    </div>
+                            <div class="col-md-4">
+                                <div class="info-label"><i class="fas fa-cogs mr-1 text-warning"></i> Tipo de Trabajo</div>
+                                <div class="info-value mt-1">
+                                    <span class="badge badge-secondary px-2 py-1" th:text="${factura.tipoPedido} ?: 'General'">Fabricación</span>
                                 </div>
-                                <div class="col-md-4 d-flex align-items-end justify-content-end">
-                                    <div class="h5 font-weight-bold">TOTAL: <span id="gran_total" class="text-primary">0.00</span></div>
+                                <small class="text-muted d-block mt-1">Estado: <strong>Facturación en proceso</strong></small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info" role="status">
+                        <strong>Datos fiscales del emisor:</strong>
+                        <span th:text="${factura.nombreEmisorEmitido != null ? factura.nombreEmisorEmitido : empresaEmisora != null ? empresaEmisora.nombre : 'Empresa sin configurar'}"></span>
+                        · NIF: <span th:text="${factura.nifEmisorEmitido != null ? factura.nifEmisorEmitido : empresaEmisora != null ? empresaEmisora.cif : 'Pendiente'}"></span>
+                        · Domicilio: <span th:text="${factura.domicilioEmisorEmitido != null ? factura.domicilioEmisorEmitido : empresaEmisora != null ? empresaEmisora.direccion : 'Pendiente'}"></span>
+                        <a th:href="@{/configuracion}" class="ml-2">Revisar configuración</a>
+                    </div>
+                    <div class="row mb-3" th:if="${!clienteEmpresa}">
+                        <div class="col-md-4">
+                            <label>Tipo de factura *</label>
+                            <select th:field="*{tipoFactura}" id="tipoFactura" class="form-control" required>
+                                <option value="COMPLETA">Completa</option><option value="SIMPLIFICADA">Simplificada</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label>Clase de operación *</label>
+                            <select th:field="*{claseOperacion}" class="form-control">
+                                <option value="GENERAL">General (límite 400 €)</option>
+                                <option value="VENTA_MINORISTA">Venta al por menor (límite 3.000 €)</option>
+                                <option value="AMBULANCIA">Venta o servicio en ambulancia (3.000 €)</option>
+                                <option value="SERVICIO_DOMICILIO">Servicio a domicilio (límite 3.000 €)</option>
+                                <option value="TRANSPORTE_PERSONAS">Transporte de personas (3.000 €)</option>
+                                <option value="HOSTELERIA">Hostelería o restauración (3.000 €)</option>
+                                <option value="SALAS_BAILE">Salas de baile o discotecas (3.000 €)</option>
+                                <option value="TELEFONIA_CABINAS">Telefonía de cabinas o tarjetas (3.000 €)</option>
+                                <option value="PELUQUERIA_ESTETICA">Peluquería o belleza (3.000 €)</option>
+                                <option value="INSTALACIONES_DEPORTIVAS">Instalaciones deportivas (3.000 €)</option>
+                                <option value="FOTOGRAFIA">Revelado o estudio fotográfico (3.000 €)</option>
+                                <option value="APARCAMIENTO">Aparcamiento de vehículos (3.000 €)</option>
+                                <option value="ALQUILER_PELICULAS">Alquiler de películas (3.000 €)</option>
+                                <option value="TINTORERIA_LAVANDERIA">Tintorería o lavandería (3.000 €)</option>
+                                <option value="AUTOPISTAS_PEAJE">Autopistas de peaje (3.000 €)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 d-flex align-items-end">
+                            <div class="custom-control custom-checkbox mb-2">
+                                <input type="checkbox" th:field="*{identificacionDestinatarioSolicitada}" class="custom-control-input" id="identificacionDestinatarioSolicitada" />
+                                <label class="custom-control-label" for="identificacionDestinatarioSolicitada">El cliente solicita identificación para ejercer un derecho tributario</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row mb-3" th:if="${!clienteEmpresa}">
+                        <div class="col-md-6"><label>Régimen fiscal del emisor *</label>
+                            <select th:field="*{regimenEmisor}" class="form-control" required>
+                                <option value="">Seleccionar</option><option value="GENERAL">Régimen general de IVA</option><option value="OTRO">Otro régimen (requiere tratamiento específico)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6"><label>Territorio de la operación *</label>
+                            <select th:field="*{territorioOperacion}" class="form-control" required>
+                                <option value="">Seleccionar</option><option value="PENINSULA_BALEARES">Península o Baleares</option><option value="CANARIAS">Canarias</option><option value="CEUTA_MELILLA">Ceuta o Melilla</option><option value="EXTERIOR">Exterior / intracomunitaria</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label th:text="${clienteEmpresa ? 'NIF de la empresa cliente *' : 'DNI/NIE del particular (según factura)'}"></label>
+                            <input type="text" th:field="*{nifCliente}" class="form-control" th:required="${clienteEmpresa}" maxlength="30" />
+                        </div>
+                        <div class="col-md-4"><label>Domicilio fiscal del cliente (según factura)</label><input type="text" th:field="*{domicilioCliente}" class="form-control" th:required="${clienteEmpresa}" /></div>
+                        <div class="col-md-4">
+                            <label>Tipo de IVA aplicable *</label>
+                            <select th:field="*{iva}" id="tipoIva" class="form-control" required>
+                                <option value="">Seleccionar y verificar</option>
+                                <option value="21">21 %</option><option value="10">10 %</option><option value="4">4 %</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-3"><label>Fecha de realización de la operación</label><input type="date" th:field="*{fechaOperacion}" class="form-control" th:required="${!clienteEmpresa}" /></div>
+                        <div class="col-md-3"><label>Fecha de vencimiento</label><input type="date" th:field="*{fechaVencimiento}" class="form-control" /></div>
+                        <div class="col-md-3" th:if="${clienteEmpresa}"><label>IRPF % (solo si procede)</label><input type="number" th:field="*{retencionIrpf}" id="retencionIrpf" class="form-control" min="0" max="100" step="0.01" placeholder="Sin retención" /></div>
+                        <div class="col-md-3"><label>Estado del pago</label><select th:field="*{npagadaFactura}" class="form-control"><option value="PENDIENTE">Pendiente</option><option value="PAGADO">Pagado</option><option value="PARCIAL">Parcialmente pagado</option></select></div>
+                    </div>
+                    <div id="avisoPlazoExpedicion" class="alert alert-warning d-none" role="alert">La fecha de emisión es posterior a la operación. Comprueba si se ha incumplido el plazo de expedición para este particular.</div>
+                    <div class="row mb-3">
+                        <div class="col-md-6"><label>IBAN (si se paga por transferencia)</label><input type="text" th:field="*{iban}" class="form-control" maxlength="34" /></div>
+                        <div class="col-md-6"><label th:text="${clienteEmpresa ? 'Condiciones de pago' : 'Plazo de pago'}">Plazo de pago</label><input type="text" th:field="*{condicionesPago}" class="form-control" /></div>
+                    </div>
+                    <p class="small text-muted" th:if="${clienteEmpresa}">Confirma el tipo de IVA y, si corresponde, la retención IRPF según la operación. Esta pantalla emite una factura completa con IVA 21 %, 10 % o 4 %. Las operaciones exentas y los regímenes especiales requieren un tratamiento específico.</p>
+                    <p class="small text-muted" th:if="${!clienteEmpresa}">La factura simplificada ordinaria se limita a 400 € IVA incluido. Para venta al por menor o servicio a domicilio puede llegar a 3.000 € si se cumplen los requisitos. Otros regímenes o territorios requieren un tratamiento específico.</p>
+
+                    <!-- Parámetros Generales de Factura -->
+                    <div class="row mb-4">
+                        <div class="col-md-6 mb-3 mb-md-0">
+                            <label class="font-weight-bold text-secondary small text-uppercase">
+                                <i class="fas fa-pencil-alt mr-1"></i> Descripción del Trabajo / Concepto Facturado
+                            </label>
+                             <input type="text" th:field="*{descripcion}" class="form-control" th:classappend="${#fields.hasErrors('descripcion')} ? 'is-invalid'" required
+                                    placeholder="Ej: Confección de anillo solitario oro 18k con brillante central..." />
+                             <div class="invalid-feedback" th:if="${#fields.hasErrors('descripcion')}" th:errors="*{descripcion}"></div>
+                        </div>
+                        <div class="col-md-3 mb-3 mb-md-0">
+                            <label class="font-weight-bold text-secondary small text-uppercase">
+                                    <i class="fas fa-credit-card mr-1"></i> Método de pago
+                            </label>
+                             <select th:field="*{formapago}" class="form-control custom-select" th:classappend="${#fields.hasErrors('formapago')} ? 'is-invalid'" required>
+                                 <option value="">Seleccionar forma de pago</option>
+                                 <option th:each="m : ${metodos}" th:value="${m}" th:text="${m}"></option>
+                             </select>
+                             <div class="invalid-feedback" th:if="${#fields.hasErrors('formapago')}" th:errors="*{formapago}"></div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="font-weight-bold text-secondary small text-uppercase">
+                                <i class="fas fa-calendar-alt mr-1"></i> Fecha Emisión
+                            </label>
+                             <input type="date" th:field="*{dfechaFactura}" class="form-control" th:classappend="${#fields.hasErrors('dfechaFactura')} ? 'is-invalid'" required />
+                             <div class="invalid-feedback" th:if="${#fields.hasErrors('dfechaFactura')}" th:errors="*{dfechaFactura}"></div>
+                        </div>
+                    </div>
+
+                    <!-- Botón de Acción Central para Añadir Materiales -->
+                    <div class="d-flex justify-content-between align-items-center mb-3 pt-2 border-top">
+                        <div>
+                            <h5 class="font-weight-bold text-dark mb-0">
+                                <i class="fas fa-gem text-primary mr-2"></i>Materiales y Artículos a Facturar
+                            </h5>
+                            <small class="text-muted" id="contador_lineas">0 materiales añadidos</small>
+                        </div>
+                        <button th:unless="${modoVista}" type="button" class="btn btn-add-material" data-toggle="modal" data-target="#productoModal">
+                            <i class="fas fa-plus-circle mr-1"></i> Añadir Material
+                        </button>
+                    </div>
+
+                    <!-- Tabla de Líneas de Factura -->
+                    <div class="table-responsive rounded shadow-sm border mb-4">
+                        <table id="cargarItemProductos" class="table table-hover table-invoice mb-0">
+                            <thead>
+                            <tr>
+                                <th style="min-width: 250px;">Material / Concepto</th>
+                                <th class="text-right" style="width: 140px;" th:text="${clienteEmpresa ? 'Precio Unit. (€)' : 'Precio sin IVA (€)'}">Precio sin IVA (€)</th>
+                                <th class="text-center" style="width: 110px;">Cantidad</th>
+                                <th class="text-center" style="width: 120px;">Descuento</th>
+                                <th class="text-right" style="width: 140px;">Subtotal (€)</th>
+                                <th class="text-center" style="width: 60px;">Acción</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr id="sinLineasMsg" th:unless="${modoVista}">
+                                <td colspan="6" class="text-center py-5 text-muted">
+                                    <i class="fas fa-gem fa-3x text-secondary mb-3 d-block" style="opacity: 0.4;"></i>
+                                    <div class="h6 font-weight-bold mb-1">Aún no hay materiales en esta factura</div>
+                                    <small class="text-muted">Haz clic en <strong>"Añadir Material"</strong> para seleccionar del catálogo de inventario.</small>
+                                </td>
+                            </tr>
+                            <tr th:if="${modoVista}" th:each="linea : ${factura.items}">
+                                <td><strong th:text="${linea.nombreEmitido != null ? linea.nombreEmitido : linea.producto.nombre}"></strong><small class="d-block text-muted" th:text="${linea.codigoEmitido != null ? linea.codigoEmitido : linea.producto.codigo}"></small></td>
+                                <td class="text-right" th:text="${#numbers.formatDecimal(linea.precioEmitido != null ? linea.precioEmitido : linea.producto.precio, 1, 2)}"></td>
+                                <td class="text-center" th:text="${linea.cantidad}"></td>
+                                <td class="text-center" th:text="${linea.descuentoEmitido != null ? linea.descuentoEmitido : linea.producto.descuento} + ' %'"></td>
+                                <td class="text-right" th:text="${#numbers.formatDecimal(linea.calcularImporte(), 1, 2)}"></td>
+                                <td></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Bloque Inferior: Observaciones y Resumen de Totales -->
+                    <div class="row align-items-start pt-2">
+                        <div class="col-md-7 mb-3 mb-md-0">
+                            <div class="form-group mb-0">
+                                <label class="font-weight-bold text-secondary small text-uppercase">
+                                    <i class="fas fa-comment-alt mr-1"></i> Observaciones de la Factura
+                                </label>
+                                <textarea th:field="*{observacion}" class="form-control" rows="4"
+                                          placeholder="Añade aquí condiciones particulares, garantías de joyería, detalles de metales o notas para el cliente..."></textarea>
+                            </div>
+                        </div>
+
+                        <div class="col-md-5 d-flex justify-content-md-end">
+                            <div class="totals-card w-100 shadow-sm">
+                                <h6 class="font-weight-bold text-dark border-bottom pb-2 mb-3">
+                                    <i class="fas fa-calculator mr-1 text-primary"></i> Resumen Económico
+                                </h6>
+                                <div class="totals-row">
+                                    <span>Base Imponible:</span>
+                                    <span class="font-weight-bold"><span id="subtotal_calc" th:text="${modoVista ? #numbers.formatDecimal(factura.total, 1, 2) : '0.00'}">0.00</span> €</span>
+                                </div>
+                                <div class="totals-row">
+                                    <span>Cuota de IVA:</span>
+                                    <span class="font-weight-bold"><span id="iva_calc" th:text="${modoVista ? #numbers.formatDecimal(factura.ivaTotal == null ? 0 : factura.ivaTotal, 1, 2) : '0.00'}">0.00</span> €</span>
+                                </div>
+                                <div class="totals-row" th:if="${clienteEmpresa}">
+                                    <span>Retención IRPF:</span><span><span id="irpf_calc">0.00</span> €</span>
+                                </div>
+                                <div class="totals-row total-final">
+                                    <span>TOTAL:</span>
+                                    <span class="text-primary"><span id="gran_total" th:text="${modoVista ? #numbers.formatDecimal(factura.total + (factura.ivaTotal == null ? 0 : factura.ivaTotal) - (factura.retencionIrpf == null ? 0 : factura.total * factura.retencionIrpf / 100), 1, 2) : '0.00'}">0.00</span> €</span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="footer-buttons">
-                        <button type="submit" class="btn btn-primary px-4">
-                            Guardar Factura
+                    <!-- Botones de Acción de Pie de Formulario -->
+                    <div th:unless="${modoVista}" class="d-flex justify-content-between align-items-center pt-4 mt-4 border-top">
+                        <button type="reset" class="btn btn-outline-secondary px-4 py-2 font-weight-bold">
+                            <i class="fas fa-undo mr-1"></i> Resetear Formulario
                         </button>
-                        <button type="reset" class="btn btn-secondary px-4" style="background-color: #4b545c; border: none;">
-                            Resetear
+                        <button type="submit" class="btn btn-success px-5 py-2 font-weight-bold shadow" style="font-size: 1.05rem;">
+                            <i class="fas fa-check-circle mr-2"></i> Emitir Factura
                         </button>
                     </div>
 
+                    <!-- Inputs Ocultos de Sincronización -->
                     <input type="hidden" id="anticipo" value='0'/>
                     <input type="hidden" th:field="*{total}" id="total_iva"/>
                     <input type="hidden" th:field="*{ivaTotal}" id="ivaprecio"/>
+                    </fieldset>
                 </form>
-            </div>
-        </div>
-    </section>
-
-    <!-- Modal Productos -->
-    <div class="modal fade" id="productoModal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-            <div class="modal-content">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title"><i class="fas fa-search mr-2"></i> Selección de Productos</h5>
-                    <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <table id="tableProducto" class="table table-sm table-striped table-bordered w-100">
-                        <thead class="thead-dark">
-                        <tr>
-                            <th>ID</th>
-                            <th>Nombre</th>
-                            <th>Precio</th>
-                            <th>Añadir</th>
-                        </tr>
-                        </thead>
-                        <tbody id="productosBody"></tbody>
-                    </table>
+                <div th:if="${modoVista}" class="mt-3 d-flex flex-wrap gap-2">
+                    <a th:href="@{'/facturas/pdf/' + ${factura.id}}" class="btn btn-outline-primary mr-2" target="_blank">Ver PDF e imprimir</a>
+                    <a th:href="@{'/facturas/pdf/' + ${factura.id}}" class="btn btn-outline-secondary mr-2" download>Descargar PDF</a>
                 </div>
             </div>
         </div>
     </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════════════
+         MODAL DE SELECCIÓN DE MATERIALES (Catálogo de Taller)
+         ══════════════════════════════════════════════════════════════════════════ -->
+    <div class="modal fade" id="productoModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered material-modal-dialog" role="document">
+            <div class="modal-content material-modal-content shadow-lg border-0" style="border-radius: 12px; overflow: hidden;">
+                <div class="modal-header modal-header-modern">
+                    <h5 class="modal-title font-weight-bold">
+                        <i class="fas fa-gem text-warning mr-2"></i> Selección de Materiales
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">&times;</button>
+                </div>
+                <div class="modal-body material-modal-body p-4">
+                    <!-- Buscador en Vivo de Materiales -->
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="input-group">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text bg-white border-right-0 text-muted">
+                                    <i class="fas fa-search"></i>
+                                </span>
+                            </div>
+                            <input type="search" id="filtroMaterialModal" class="form-control border-left-0 material-search" aria-label="Buscar materiales por nombre o código"
+                                   placeholder="Buscar material por nombre o código (ej: Oro, Plata, Engaste, Brillante)..." />
+                            <div class="input-group-append">
+                                <button class="btn btn-outline-secondary" type="button" id="limpiarFiltroModal" title="Limpiar filtro">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                        <small class="text-muted font-weight-bold text-uppercase">Catálogo Disponible</small>
+                        <small class="text-primary font-weight-bold" id="contadorMaterialesModal" role="status" aria-live="polite">Cargando...</small>
+                    </div>
+
+                    <!-- Tabla del Catálogo con 5 Columnas Perfectamente Alineadas -->
+                    <div class="material-results rounded border">
+                        <table id="tableProducto" class="table table-hover table-striped material-table-modal mb-0">
+                            <thead>
+                            <tr>
+                                <th class="text-center">ID</th>
+                                <th>Material / Artículo</th>
+                                <th class="text-right">Precio Unit.</th>
+                                <th class="text-center">Stock Disp.</th>
+                                <th class="text-center">Acción</th>
+                            </tr>
+                            </thead>
+                            <tbody id="productosBody">
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-muted">
+                                    <i class="fas fa-spinner fa-spin mr-2"></i>Cargando materiales...
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer material-modal-footer bg-light py-2 px-4">
+                    <small class="text-muted mr-auto"><i class="fas fa-info-circle mr-1"></i>Puedes buscar y seleccionar varios materiales para la factura.</small>
+                    <button type="button" class="btn btn-secondary btn-sm px-4" data-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 <div layout:fragment="script">
-    <script th:src="@{/js/factura-items.js}"></script>
+    <script th:unless="${modoVista}" th:src="@{/js/factura-items.js}"></script>
 </div>
 </body>
 </html>

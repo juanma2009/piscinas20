@@ -19,6 +19,8 @@ public interface ProductoService {
 	public Producto findOne(Long id);
 
 	public void delete(Long id);
+
+	public boolean tieneFacturas(Long id);
 	
 	public long count();
 

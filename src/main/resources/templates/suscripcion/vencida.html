@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a la aplicación</title>
+<link rel="stylesheet" th:href="@{/admin/dist/css/adminlte.min.css}"></head>
+<body class="hold-transition login-page"><main class="login-box" style="width:min(95vw,480px)"><div class="card card-outline card-warning"><div class="card-body text-center">
+<h1 class="h4 mb-3">Acceso a la aplicación</h1>
+<p th:if="${estado == 'VENCIDA'}">La suscripción o contrato de tu empresa ha vencido.</p>
+<p th:if="${estado == 'PAGO_VENCIDO'}">La cobertura de pago de tu empresa ha vencido.</p>
+<p th:if="${estado == 'DESACTIVADA'}">La cuenta de tu empresa está desactivada.</p>
+<p th:if="${estado == 'PENDIENTE_INICIO'}">El contrato de tu empresa aún no ha comenzado.</p>
+<p th:if="${estado == 'EMPRESA_NO_ENCONTRADA'}">No se ha encontrado la empresa asociada a tu cuenta.</p>
+<p th:if="${empresa != null}" th:text="${empresa.nombre}"></p>
+<p th:if="${empresa != null and empresa.vencimientoContrato != null}" th:text="'Fecha de vencimiento: ' + ${empresa.vencimientoContrato}"></p>
+<p th:if="${estado == 'PAGO_VENCIDO'}" th:text="'Cobertura de pago hasta: ' + ${empresa.pagoCubiertoHasta}"></p>
+<p>Para renovar el contrato y recuperar el acceso, ponte en contacto con el administrador de la aplicación.</p>
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div><div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+<form th:action="@{/suscripcion/contacto}" method="post"><label for="mensaje">Solicitar renovación o asistencia</label><textarea id="mensaje" name="mensaje" class="form-control mb-2" maxlength="2000" rows="3" required></textarea><button class="btn btn-primary btn-block" type="submit">Contactar con Super Admin</button></form>
+<a th:if="${correoSoporte != null and !#strings.isEmpty(correoSoporte)}" class="btn btn-primary btn-block" th:href="'mailto:' + ${correoSoporte} + '?subject=Renovación%20de%20contrato'">Solicitar renovación</a>
+<a th:href="@{/logout}" class="btn btn-outline-secondary btn-block">Cerrar sesión</a>
+</div></div></main></body></html>

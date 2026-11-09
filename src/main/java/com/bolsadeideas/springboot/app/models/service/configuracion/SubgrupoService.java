@@ -23,14 +23,14 @@ public class SubgrupoService implements SubGrupoRepository {
     public Optional<Subgrupo> findById(Long id) {
         // This method should return an Optional of Subgrupo entity by its ID
         // You can use the repository to fetch the entity from the database
-        return repository.findById(id);
+        return repository.findByIdAndEmpresaId(id, com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
     }
 
     @Override
     public void deleteById(Long id) {
         // This method should delete the Subgrupo entity by its ID
         // You can use the repository to delete the entity
-        repository.deleteById(id);
+        findById(id).ifPresent(repository::delete);
         // No need to return anything as the method is void
 
     }
@@ -39,6 +39,10 @@ public class SubgrupoService implements SubGrupoRepository {
     public Subgrupo save(Subgrupo subgrupo) {
         // This method should save the Subgrupo entity to the database
         // You can use the repository to save the entity
+        if (subgrupo.getId() != null && findById(subgrupo.getId()).isEmpty()) throw new org.springframework.security.access.AccessDeniedException("Subgrupo ajeno");
+        com.bolsadeideas.springboot.app.models.entity.Empresa empresa = new com.bolsadeideas.springboot.app.models.entity.Empresa();
+        empresa.setId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
+        subgrupo.setEmpresa(empresa);
         return repository.save(subgrupo);
     }
 
@@ -47,7 +51,7 @@ public class SubgrupoService implements SubGrupoRepository {
         // This method should return a list of all Subgrupo entities
         // You can use the repository to fetch all records from the database
         // and return them as a list
-         List<Subgrupo> subgrupos = (List<Subgrupo>) repository.findAll();
+         List<Subgrupo> subgrupos = repository.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
          if (subgrupos != null && !subgrupos.isEmpty()) {
              return subgrupos;
          }
@@ -56,7 +60,7 @@ public class SubgrupoService implements SubGrupoRepository {
 
     @Override
     public Optional<Subgrupo> actualizar(Long id, Subgrupo subgrupo) {
-        return repository.findById(id).map(existing -> {
+        return findById(id).map(existing -> {
             existing.setNombre(subgrupo.getNombre());
             existing.setDescription(subgrupo.getDescription());
             return repository.save(existing);

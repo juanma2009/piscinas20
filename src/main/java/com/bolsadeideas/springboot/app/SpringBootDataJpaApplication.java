@@ -7,10 +7,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 import com.bolsadeideas.springboot.app.models.service.IUploadFileService;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
-@EnableScheduling
 @ConfigurationPropertiesScan
 public class SpringBootDataJpaApplication  implements CommandLineRunner {
 
@@ -24,7 +22,6 @@ public class SpringBootDataJpaApplication  implements CommandLineRunner {
 	@Override
 	public void run(String... args) throws Exception {
 		// TODO Auto-generated method stub
-		uploadFileService.deleteAll();
 		uploadFileService.init();
 	}
 

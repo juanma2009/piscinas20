@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.models.service.workshop;
 
 import com.bolsadeideas.springboot.app.models.dao.workshop.*;
 import com.bolsadeideas.springboot.app.models.entity.Pedido;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import com.bolsadeideas.springboot.app.models.entity.workshop.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,8 @@ import java.util.*;
 @Slf4j
 @Service
 public class WorkshopServiceImpl implements WorkshopService {
+
+    @Autowired private com.bolsadeideas.springboot.app.models.dao.PedidoDao pedidoDao;
 
     @Autowired
     private ChecklistTemplateDao templateDao;
@@ -180,6 +183,7 @@ public class WorkshopServiceImpl implements WorkshopService {
     @Override
     @Transactional
     public void instantiateChecklistsForPedido(Pedido pedido) {
+        exigirPedidoPropio(pedido.getNpedido());
         List<String> codes = Arrays.asList("A_RECEPCION", "B_TALLA_MEDIDAS", "C_METALES_CLIENTE", "D_PIEDRAS", "E_DISENO_APROBACION", "F_PRODUCCION", "G_CONTROL_CALIDAD", "H_ENTREGA");
 
         for (String code : codes) {
@@ -237,6 +241,7 @@ public class WorkshopServiceImpl implements WorkshopService {
     @Override
     @Transactional(readOnly = true)
     public List<ChecklistInstance> getChecklistsByPedido(Long npedido) {
+        exigirPedidoPropio(npedido);
         List<ChecklistInstance> instances = instanceDao.findByPedidoNpedido(npedido);
         
         Map<String, ChecklistInstance> uniqueInstances = new LinkedHashMap<>();
@@ -255,6 +260,7 @@ public class WorkshopServiceImpl implements WorkshopService {
     @Override
     @Transactional(readOnly = true)
     public ChecklistInstance getChecklistInstanceByPedidoAndCode(Long npedido, String code) {
+        exigirPedidoPropio(npedido);
         List<ChecklistInstance> instances = instanceDao.findByPedidoNpedido(npedido);
         return instances.stream()
                 .filter(i -> i.getTemplate().getCode().equals(code))
@@ -267,6 +273,7 @@ public class WorkshopServiceImpl implements WorkshopService {
     public ChecklistItemInstance updateChecklistItem(Long itemInstanceId, Map<String, Object> updates, String username) {
         log.info("Updating checklist item {}: {}", itemInstanceId, updates);
         ChecklistItemInstance item = itemInstanceDao.findById(itemInstanceId).orElseThrow(() -> new RuntimeException("Item instance not found"));
+        exigirPedidoPropio(item.getInstance().getPedido().getNpedido());
         
         log.info("Item found - Label: {}, Current checked: {}, Current valueText: {}", 
             item.getLabel(), item.getChecked(), item.getValueText());
@@ -324,6 +331,7 @@ public class WorkshopServiceImpl implements WorkshopService {
     @Override
     @Transactional
     public void removeDuplicateChecklistsForPedido(Long npedido) {
+        exigirPedidoPropio(npedido);
         List<ChecklistInstance> instances = instanceDao.findByPedidoNpedido(npedido);
         
         if (instances.isEmpty()) {
@@ -346,5 +354,9 @@ public class WorkshopServiceImpl implements WorkshopService {
                 }
             }
         }
+    }
+    private void exigirPedidoPropio(Long npedido) {
+        if (npedido == null || pedidoDao.findByNpedidoAndEmpresaId(npedido, TenantContext.requireTenant()).isEmpty())
+            throw new org.springframework.security.access.AccessDeniedException("Pedido ajeno a esta empresa");
     }
 }

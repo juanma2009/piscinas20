@@ -1,273 +1,158 @@
 package com.bolsadeideas.springboot.app.models.entity;
 
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import lombok.Data;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.ParamDef;
+import org.springframework.format.annotation.DateTimeFormat;
+
+import javax.persistence.*;
+import javax.validation.constraints.NotBlank;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import javax.persistence.CascadeType;
-import javax.persistence.Column;
-import javax.persistence.Entity;
-import javax.persistence.FetchType;
-import javax.persistence.GeneratedValue;
-import javax.persistence.GenerationType;
-import javax.persistence.Id;
-import javax.persistence.JoinColumn;
-import javax.persistence.ManyToOne;
-import javax.persistence.OneToMany;
-import javax.persistence.PrePersist;
-import javax.persistence.Table;
-import javax.persistence.Temporal;
-import javax.persistence.TemporalType;
-import javax.validation.constraints.NotEmpty;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import lombok.Data;
-import lombok.Getter;
-import lombok.Setter;
-import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.Filter;
-
-
 @Entity
 @Data
-@Getter
-@Setter
-@Table(name = "facturas")
+@Table(name = "facturas", uniqueConstraints = @UniqueConstraint(columnNames = {"empresa_id", "serie_factura", "ejercicio_serie", "numero_serie"}))
+@FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "tenantId", type = "long"))
 @Filter(name = "tenantFilter", condition = "empresa_id = :tenantId")
 public class Factura implements Serializable {
 
-    private static final long serialVersionUID = 1L;
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long Id;
+	@NotBlank(message = "La descripción del trabajo es obligatoria.")
+	private String descripcion;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "empresa_id")
-    private Empresa empresa;
+	private String observacion;
 
-    private String npersonal;
-  //  private String dfechaFactura;
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private String vdomiciliacion;
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private String vtrimenstre;
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private String enviadoagestor;
-   // private String npagada_factura;
-   // @JsonInclude(JsonInclude.Include.NON_NULL)
-    private Integer iva;
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private String metodoPago;
-    private String vlugar;
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private Double ivaTotal;
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-   // private String foto;
+	@Temporal(TemporalType.DATE)
+	@Column(name = "create_at")
+	private Date createAt;
 
-    private String tipoPedido;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JsonBackReference
+	private Cliente cliente;
+
+	@OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+	@JoinColumn(name = "factura_id")
+	private List<ItemFactura> items;
+
+	private Long npedido;
+	private Long numeroPedidoEmitido;
+
+	private String dfechaAlbaran;
+
+	private String tipoPedido;
+
+	private String nfactura;
+
+	@Column(name = "serie_factura")
+	private String serieFactura;
+
+	@Column(name = "ejercicio_serie")
+	private Integer ejercicioSerie;
+
+	@Column(name = "numero_serie")
+	private Integer numeroSerie;
+
+	private String tipoFactura;
+
+	private String claseOperacion;
+
+	private Boolean identificacionDestinatarioSolicitada;
+
+	private String territorioOperacion;
+
+	private String regimenEmisor;
+
+	private String nifCliente;
+
+	private String domicilioCliente;
+	private String nombreClienteEmitido;
+	private String nombreEmisorEmitido;
+	private String nifEmisorEmitido;
+	private String domicilioEmisorEmitido;
+	@Column(name = "pdf_emitido", columnDefinition = "bytea")
+	private byte[] pdfEmitido;
+
+	private String fechaOperacion;
+
+	private String fechaVencimiento;
+
+	private String iban;
+
+	private String condicionesPago;
+
+	@DateTimeFormat(pattern = "yyyy-MM-dd")
+	@NotBlank(message = "La fecha de emisión es obligatoria.")
+	private String dfechaFactura;
+
+	@NotBlank(message = "La forma de pago es obligatoria.")
+	private String formapago;
+
+	private Double nanticipo;
+
+	private Double iva;
+
+	private Double retencionIrpf;
+
+	private Double total;
+
+	private String foto;
+
+	private String enviadoagestor;
 
 
-    private String npedido ;
+	private String npagadaFactura;
 
-    @JsonIgnore
-    @ManyToOne
-    @JoinColumn(name = "NPROVEEDOR")
-    private Proveedor nproveedor;
+	private Double ivaTotal;
 
-    private String dfechaAlbaran;
+	private String nfacturaCliente;
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private String fechavencimiento;
+	private String npersonal;
 
-    public Double total;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "empresa_id")
+	private Empresa empresa;
 
-    private String observacion;
+	public Factura() {
+		this.items = new ArrayList<ItemFactura>();
+	}
 
-    @Temporal(TemporalType.DATE)
-    @Column(name = "create_at")
-    private Date createAt;
+	@PrePersist
+	public void prePersist() {
+		createAt = new Date();
+		if (this.empresa == null && com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant() != null) {
+			Empresa e = new Empresa();
+			e.setId(com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant());
+			this.empresa = e;
+		}
+	}
 
-    @JsonIgnore
-    @ManyToOne(fetch = FetchType.LAZY)
-    private Cliente cliente;
+	public void addItemFactura(ItemFactura item) {
+		this.items.add(item);
+	}
 
-    @JsonIgnore
-    @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    @JoinColumn(name = "factura_id")
-    private List<ItemFactura> items;
-    public Factura() {
-        this.items = new ArrayList<ItemFactura>();
-    }
-    @PrePersist
-    public void prePersist() {
-        createAt = new Date();
-        if (this.empresa == null && com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant() != null) {
-            Empresa e = new Empresa();
-            e.setId(com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant());
-            this.empresa = e;
-        }
-    }
+	public Double getTotal() {
+		Double total = 0.0;
 
- //   public String getFechavencimiento() {
-  //      return fechavencimiento;
-   // }
-   // public void setFechavencimiento(String fechavencimiento) {
-    //    this.fechavencimiento = fechavencimiento;
-  //  }
-    public Long getId() {
-        return Id;
-    }
+		int size = items.size();
 
-    public void setId(Long id) {
-        Id = id;
-    }
-    public Double getIvaTotal() {
-        return ivaTotal;
-    }
-    public void setIvaTotal(Double ivaTotal) {
-        this.ivaTotal = ivaTotal;
-    }
+		for (int i = 0; i < size; i++) {
+			total += items.get(i).calcularImporte();
+		}
+		return total;
+	}
 
-    public void setTotal(Double total) {
-        this.total = total;
-    }
-    public Integer getIva() {
-        return iva;
-    }
-    public void setIva(Integer iva) {
-        this.iva = iva;
-    }
-    public String getMetodoPago() {
-        return metodoPago;
-    }
-    public void setMetodoPago(String metodoPago) {
-        this.metodoPago = metodoPago;
-    }
-    public String getObservacion() {
-        return observacion;
-    }
-    public void setObservacion(String observacion) {
-        this.observacion = observacion;
-    }
-    public Date getCreateAt() {
-        return createAt;
-    }
-    public void setCreateAt(Date createAt) {
-        this.createAt = createAt;
-    }
+	public Double getSubTotal() {
+		return getTotal();
+	}
 
-    public Cliente getCliente() {
-        return cliente;
-    }
-    public void setCliente(Cliente cliente) {
-        this.cliente = cliente;
-    }
-    public List<ItemFactura> getItems() {
-        return items;
-    }
-    public void setItems(List<ItemFactura> items) {
-        this.items = items;
-    }
-    public void addItemFactura(ItemFactura item) {
-        this.items.add(item);
-    }
+	private static final long serialVersionUID = 1L;
 
-    public Double getTotal() {
-        Double subtotal = getSubTotal();
-        Double ivaPercent = (this.iva != null) ? this.iva.doubleValue() : 21.0;
-        
-        if (!items.isEmpty()) {
-            return subtotal * (1.0 + (ivaPercent / 100.0));
-        }
-
-        return 0.0;
-    }
-
-    public Double getTotalIva() {
-        Double subtotal = getSubTotal();
-        Double ivaPercent = (this.iva != null) ? this.iva.doubleValue() : 21.0;
-
-        if (!items.isEmpty()) {
-            return subtotal * (ivaPercent / 100.0);
-        }
-        return 0.0;
-    }
-
-    public Double getSubTotal() {
-        return items.stream()
-                .mapToDouble(ItemFactura::calcularImporte)
-                .sum();
-    }
-
-    public String getNpersonal() {
-        return npersonal;
-    }
-    public void setNpersonal(String npersonal) {
-        this.npersonal = npersonal;
-    }
-
-    public String getVdomiciliacion() {
-        return vdomiciliacion;
-    }
-    public void setVdomiciliacion(String vdomiciliacion) {
-        this.vdomiciliacion = vdomiciliacion;
-    }
-    public String getVtrimenstre() {
-        return vtrimenstre;
-    }
-    public void setVtrimenstre(String vtrimenstre) {
-        this.vtrimenstre = vtrimenstre;
-    }
-    public String getEnviadoagestor() {
-        return enviadoagestor;
-    }
-    public void setEnviadoagestor(String enviadoagestor) {
-        this.enviadoagestor = enviadoagestor;
-    }
-   // public String getNpagada_factura() {
-   //     return npagada_factura;
-   // }
-   // public void setNpagada_factura(String npagada_factura) {
-    //    this.npagada_factura = npagada_factura;
-   // }
-    //public String getVlugar() {
-   //     return vlugar;
-   // }
-   // public void setVlugar(String vlugar) {
-    //    this.vlugar = vlugar;
-   // }
-    public Proveedor getNproveedor() {
-        return nproveedor;
-    }
-    public void setNproveedor(Proveedor nproveedor) {
-        this.nproveedor = nproveedor;
-    }
-    //public String getDfechaFactura() {
-   //     return dfechaFactura;
-  //  }
-   // public void setDfechaFactura(String dfechaFactura) {
-   //     this.dfechaFactura = dfechaFactura;
-  //  }
-  //  public String getDfechaAlbaran() {
-  //      return dfechaAlbaran;
- //   }
-    public void setDfechaAlbaran(String dfechaAlbaran) {
-        this.dfechaAlbaran = dfechaAlbaran;
-    }
-    public static long getSerialversionuid() {
-        return serialVersionUID;
-    }
-  //  public String getFoto() {
-   //     return foto;
-   // }
-   // public void setFoto(String foto) {
-   //     this.foto = foto;
-  //  }
-  public String getClientes() {
-      return  this.cliente != null ? this.cliente.getNombre():"---";
-
-  }
 }

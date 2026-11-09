@@ -247,7 +247,7 @@
     // 🔘 GLOBAL DYNAMIC FAB GENERATOR PARA MÓVILES
     // ==========================================
     function initDynamicMobileFAB() {
-        const $toolbar = $('.toolbar');
+        const $toolbar = $('.toolbar').not('[data-mobile-fab="static"]');
         if ($toolbar.length === 0) return;
 
         // Limpiar FABs previos inyectados estáticamente para evitar duplicados

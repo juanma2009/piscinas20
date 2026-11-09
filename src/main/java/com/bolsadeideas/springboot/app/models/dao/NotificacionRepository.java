@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public interface NotificacionRepository extends JpaRepository<Notificacion, Long> {
-
-
-
+    long countByEmpresaId(Long empresaId);
+    java.util.List<Notificacion> findByEmpresaId(Long empresaId);
+    void deleteByEmpresaId(Long empresaId);
 }

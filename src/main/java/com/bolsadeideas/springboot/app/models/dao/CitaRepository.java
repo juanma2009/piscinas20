@@ -11,6 +11,18 @@ import java.util.List;
 @Repository
 public interface CitaRepository extends JpaRepository<Cita, Long> {
 
+    List<Cita> findByEmpresaId(Long empresaId);
+    java.util.Optional<Cita> findByIdAndEmpresaId(Long id, Long empresaId);
+    @Query("select c from Cita c left join fetch c.cliente left join fetch c.pedido where c.empresa.id = ?1 order by c.id desc")
+    List<Cita> findDeEmpresaConEntidades(Long empresaId);
+    @Query("select c from Cita c left join fetch c.cliente left join fetch c.pedido where c.id = ?1 and c.empresa.id = ?2")
+    Cita findPorIdYEmpresaConEntidades(Long id, Long empresaId);
+    List<Cita> findByEmpresaIdAndClienteIdOrderByFechaCitaDesc(Long empresaId, Long clienteId);
+    List<Cita> findByEmpresaIdAndPedidoNpedido(Long empresaId, Long pedidoId);
+    List<Cita> findByEmpresaIdAndFechaCitaBetweenOrderByFechaCitaAsc(Long empresaId, LocalDateTime inicio, LocalDateTime fin);
+    @Query("select c from Cita c where c.empresa.id = ?1 and c.estado = 'PROGRAMADA' and c.fechaCita >= ?2 order by c.fechaCita asc")
+    List<Cita> proximasDeEmpresa(Long empresaId, LocalDateTime now, org.springframework.data.domain.Pageable pageable);
+
     @Query("select c from Cita c left join fetch c.cliente left join fetch c.pedido order by c.id desc")
     List<Cita> findAllWithEntities();
 

@@ -1,0 +1,130 @@
+package com.bolsadeideas.springboot.app.models.service;
+
+import com.bolsadeideas.springboot.app.models.entity.*;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FacturaPdfServiceTest {
+    @Test
+    void simplificadaParticularMuestraSeriePrecioSinIvaYCuota() throws Exception {
+        Factura factura = new Factura();
+        factura.setNfactura("S-2026-000001");
+        factura.setTipoFactura("SIMPLIFICADA");
+        factura.setDfechaFactura("2026-11-05");
+        factura.setIva(21.0);
+        factura.setIvaTotal(21.0);
+        factura.setFormapago("Tarjeta");
+        factura.setFechaOperacion("2026-11-05");
+        Producto producto = new Producto();
+        producto.setNombre("Reparación");
+        producto.setPrecio(100.0);
+        ItemFactura item = new ItemFactura();
+        item.setProducto(producto);
+        item.setCantidad(1);
+        factura.setItems(List.of(item));
+        PdfReader lector = new PdfReader(new FacturaPdfService().generar(factura));
+        try {
+            String texto = new PdfTextExtractor(lector).getTextFromPage(1);
+            for (String esperado : new String[]{"FACTURA SIMPLIFICADA", "S-2026-000001", "Precio sin IVA", "IVA 21.0 %", "TOTAL A PAGAR"}) {
+                assertTrue(texto.contains(esperado), esperado);
+            }
+        } finally {
+            lector.close();
+        }
+    }
+
+    @Test
+    void identificaEmpresaYDesglosaRetencionConfirmada() throws Exception {
+        Cliente cliente = new Cliente();
+        cliente.setNombre("Construcciones SL");
+        cliente.setApellido("CIF:B12345678");
+        Factura factura = new Factura();
+        factura.setId(9L);
+        factura.setCliente(cliente);
+        factura.setNifCliente("B12345678");
+        factura.setIva(21.0);
+        factura.setIvaTotal(21.0);
+        factura.setRetencionIrpf(15.0);
+        Producto producto = new Producto();
+        producto.setPrecio(100.0);
+        ItemFactura item = new ItemFactura();
+        item.setCantidad(1);
+        item.setProducto(producto);
+        factura.setItems(List.of(item));
+        PdfReader lector = new PdfReader(new FacturaPdfService().generar(factura));
+        try {
+            String texto = new PdfTextExtractor(lector).getTextFromPage(1);
+            assertTrue(texto.contains("Construcciones SL"));
+            assertTrue(texto.contains("B12345678"));
+            assertTrue(texto.contains("Retención IRPF"));
+            assertTrue(texto.contains("TOTAL A PAGAR"));
+        } finally {
+            lector.close();
+        }
+    }
+
+    @Test
+    void incluyeDatosYTodasLasLineasAunqueHayaVariasPaginas() throws Exception {
+        Empresa empresa = new Empresa();
+        empresa.setNombre("Taller Ejemplo");
+        empresa.setNombreFiscal("Taller Ejemplo Fiscal SL");
+        empresa.setCif("B12345678");
+        empresa.setDireccion("Calle Mayor 1");
+        empresa.setCodigoPostal("28001");
+        empresa.setCiudad("Madrid");
+        ByteArrayOutputStream logo = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", logo);
+        empresa.setLogo(logo.toByteArray());
+        Cliente cliente = new Cliente();
+        cliente.setNombre("Ana");
+        cliente.setApellido("López");
+        cliente.setEmail("ana@example.test");
+        Factura factura = new Factura();
+        factura.setId(42L);
+        factura.setNfactura("F-2026-42");
+        factura.setDfechaFactura("2026-11-04");
+        factura.setEmpresa(empresa);
+        factura.setCliente(cliente);
+        factura.setDescripcion("Reparación de piscina");
+        factura.setObservacion("Material revisado");
+        factura.setFormapago("Transferencia");
+        factura.setNifCliente("12345678Z");
+        factura.setIva(21.0);
+        factura.setIvaTotal(273.0);
+        List<ItemFactura> items = new ArrayList<>();
+        for (int i = 0; i < 65; i++) {
+            Producto producto = new Producto();
+            producto.setNombre("Producto " + i);
+            producto.setCodigo("REF-" + i);
+            producto.setPrecio(10.0);
+            ItemFactura item = new ItemFactura();
+            item.setProducto(producto);
+            item.setCantidad(2);
+            items.add(item);
+        }
+        factura.setItems(items);
+        PdfReader lector = new PdfReader(new FacturaPdfService().generar(factura));
+        try {
+            assertTrue(lector.getNumberOfPages() > 1);
+            PdfTextExtractor extractor = new PdfTextExtractor(lector);
+            StringBuilder texto = new StringBuilder();
+            for (int pagina = 1; pagina <= lector.getNumberOfPages(); pagina++) {
+                texto.append(extractor.getTextFromPage(pagina));
+            }
+            for (String esperado : new String[]{"F-2026-42", "Taller Ejemplo", "B12345678", "Ana", "12345678Z", "Reparación de piscina", "Producto 0", "Producto 64", "TOTAL A PAGAR", "Transferencia", "Material revisado"}) {
+                assertTrue(texto.toString().contains(esperado), esperado);
+            }
+        } finally {
+            lector.close();
+        }
+    }
+}

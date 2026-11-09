@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import net.sf.jasperreports.engine.*;
 import org.apache.commons.io.IOUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -84,6 +85,9 @@ public class PedidoController {
     @Autowired
     private ArchivoSubidaService archivoSubidaService;
 
+    @Value("${app.redis.queue.enabled:false}")
+    private boolean redisQueueEnabled;
+
     @ModelAttribute("fotosTemporales")
     public List<String> inicializarFotosTemporales() {
         return new ArrayList<>();
@@ -127,6 +131,7 @@ public class PedidoController {
 
     @GetMapping("/ver/fotos/{fileId}")
     public ResponseEntity<ByteArrayResource> verFoto(@PathVariable String fileId) {
+        if (!archivoAdjuntoService.puedeVerNombre(fileId)) return ResponseEntity.notFound().build();
         try {
             // Obtener la URL segura del archivo desde Cloudinary
             String imageUrl = cloudinaryService.downloadImage(fileId).toString(); // Método que obtiene la URL segura de la imagen
@@ -316,7 +321,7 @@ public class PedidoController {
         String nombreEmpleado = obtenerNombreEmpleadoLogueado();
         pedido.setEmpleado(nombreEmpleado);
 
-        model.put("numeroPedido", numeroPedido.getNpedido() + 1);
+        model.put("numeroPedido", numeroPedido.getNumeroEmpresa() + 1);
         model.put("pedido", pedido);
         model.put("clientes", clienteService.findAll());
         model.put("proveedores", proveedorService.findAll());
@@ -353,7 +358,7 @@ public class PedidoController {
         String nombreEmpleado = obtenerNombreEmpleadoLogueado();
         pedido.setEmpleado(nombreEmpleado);
 
-        model.put("numeroPedido", numeroPedido.getNpedido() + 1);
+        model.put("numeroPedido", numeroPedido.getNumeroEmpresa() + 1);
         model.put("pedido", pedido);
         model.put("clientes", clienteService.findAll());
         model.put("proveedores", proveedorService.findAll());
@@ -401,7 +406,7 @@ public class PedidoController {
 
         Pedido numeroPedido = pedidoService.obtenerUltimoNumeroPedido();
 
-        model.put("numeroPedido", numeroPedido.getNpedido() + 1);
+        model.put("numeroPedido", numeroPedido.getNumeroEmpresa() + 1);
         model.put("pedido", copia);
         model.put("clientes", clienteService.findAll());
         model.put("proveedores", proveedorService.findAll());
@@ -703,11 +708,21 @@ public class PedidoController {
                 googleDriveIdsSerializados + "|" +
                 (googleDriveToken != null ? googleDriveToken : "");
 
-        // Encolamos en Redis
-        redisTemplate.opsForList().leftPush("cola:procesar-archivos", tarea);
+        if (!redisQueueEnabled) {
+            int procesados = archivoSubidaService.procesarArchivos(npedido, null, googleDriveFileIds, googleDriveToken, userId);
+            log.info("Redis desactivado. Procesados {} archivos de Drive en flujo directo para pedido {}", procesados, npedido);
+            return;
+        }
 
-        log.info("📤 Tarea encolada en Redis para pedido {} - Usuario: {} - Drive files: {}",
-                npedido, userId, googleDriveFileIds != null ? googleDriveFileIds.length : 0);
+        try {
+            redisTemplate.opsForList().leftPush("cola:procesar-archivos", tarea);
+            log.info("📤 Tarea encolada en Redis para pedido {} - Usuario: {} - Drive files: {}",
+                    npedido, userId, googleDriveFileIds != null ? googleDriveFileIds.length : 0);
+        } catch (Exception e) {
+            log.warn("No se pudo encolar en Redis para pedido {}. Se procesan los archivos directamente: {}",
+                    npedido, e.getMessage());
+            archivoSubidaService.procesarArchivos(npedido, null, googleDriveFileIds, googleDriveToken, userId);
+        }
     }
 
 // -------------------------------------------------------------------------
@@ -1195,6 +1210,7 @@ public class PedidoController {
 
     @GetMapping("/cloudinary-signature/{npedido}")
     public ResponseEntity<?> getCloudinarySignature(@PathVariable Long npedido) {
+        if (pedidoService.findOne(npedido) == null) return ResponseEntity.notFound().build();
         try {
             log.info("📋 Solicitando firma de Cloudinary para pedido: {}", npedido);
             Map<String, Object> signature = cloudinaryService.generateUploadSignature(npedido);
@@ -1210,6 +1226,7 @@ public class PedidoController {
             @PathVariable Long npedido,
             @RequestBody Map<String, Object> request
     ) {
+        if (pedidoService.findOne(npedido) == null) return ResponseEntity.notFound().build();
         try {
             log.info("💾 Guardando URLs de archivos desde Cloudinary para pedido: {}", npedido);
             
@@ -1258,6 +1275,7 @@ public class PedidoController {
     }
 
     public ResponseEntity<?> subirArchivos(Long npedido, MultipartFile[] files, String[] googleDriveFileIds, String googleDriveToken, String userId) {
+        if (pedidoService.findOne(npedido) == null) return ResponseEntity.notFound().build();
         int procesados = archivoSubidaService.procesarArchivos(npedido, files, googleDriveFileIds, googleDriveToken, userId);
 
         return ResponseEntity.ok(Map.of(
@@ -1379,6 +1397,7 @@ public class PedidoController {
         List<Map<String, Object>> content = pedidos.getContent().stream().map(p -> {
             Map<String, Object> map = new HashMap<>();
             map.put("npedido", p.getNpedido());
+            map.put("numeroEmpresa", p.getNumeroEmpresa());
             map.put("clienteNombre", p.getCliente().getNombre());
             map.put("clienteApellido", p.getCliente().getApellido());
             map.put("cobrado", p.getCobrado());

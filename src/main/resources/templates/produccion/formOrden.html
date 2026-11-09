@@ -119,7 +119,7 @@
                 <h6><i class="fas fa-pencil-alt mr-2"></i>Descripción del Trabajo</h6>
                 <div class="form-group mb-0">
                     <input type="text" name="descripcion" class="form-control form-control-lg"
-                           required th:value="${(pedido.pieza != null ? pedido.pieza : '') + ' ' + (pedido.tipo != null ? pedido.tipo : '') + (pedido.ref != null && !pedido.ref.isEmpty() ? ' [Ref: ' + pedido.ref + ']' : '') + (pedido.observaciones != null ? ' - ' + pedido.observaciones : '')}"
+                           required th:value="${descripcionSugerida}"
                            placeholder="Ej: Anillo solitario oro 18k para cliente García..."/>
                     <small class="text-muted">Describe brevemente el trabajo que se va a realizar</small>
                 </div>
@@ -155,11 +155,13 @@
                                 <label class="font-weight-bold small">Gramos a usar <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <input type="number" name="pesosGr" step="0.001" min="0.001"
-                                           class="form-control peso-input" placeholder="0.000" oninput="calcularTotal()"/>
+                                           class="form-control peso-input" placeholder="0.000"
+                                           oninput="validarPeso(this); calcularTotal()"/>
                                     <div class="input-group-append">
                                         <span class="input-group-text">g</span>
                                     </div>
                                 </div>
+                                <small class="text-danger peso-error d-none">⚠️ Supera el disponible</small>
                             </div>
                             <div class="col-md-2">
                                 <label class="d-block">&nbsp;</label>
@@ -219,6 +221,15 @@
         // Plantilla HTML para una nueva fila de lote
         const opcionesLotes = document.querySelector('.lote-select').innerHTML;
 
+        // Bloqueador de submit: verificar que no haya lotes con exceso antes de enviar
+        document.getElementById('formOrden')?.addEventListener('submit', function(e) {
+            const errores = document.querySelectorAll('.peso-input.is-invalid');
+            if (errores.length > 0) {
+                e.preventDefault();
+                alert('⚠️ Corrige los gramos a usar antes de continuar. Algún lote supera el peso disponible.');
+            }
+        });
+
         // Pre-rellenar descripción si viene de un pedido
         document.addEventListener('DOMContentLoaded', function() {
             const descInput = document.querySelector('input[name="descripcion"]');
@@ -242,7 +253,6 @@
             div.className = 'lote-entry';
             div.id = 'fila-' + idx;
             div.innerHTML = `
-            div.innerHTML = `
                 <div class="row">
                     <div class="col-md-7">
                         <label class="font-weight-bold small">Lote</label>
@@ -255,9 +265,11 @@
                         <label class="font-weight-bold small">Gramos a usar</label>
                         <div class="input-group">
                             <input type="number" name="pesosGr" step="0.001" min="0.001"
-                                   class="form-control peso-input" placeholder="0.000" oninput="calcularTotal()"/>
+                                   class="form-control peso-input" placeholder="0.000"
+                                   oninput="validarPeso(this); calcularTotal()"/>
                             <div class="input-group-append"><span class="input-group-text">g</span></div>
                         </div>
+                        <small class="text-danger peso-error d-none">⚠️ Supera el disponible</small>
                     </div>
                     <div class="col-md-2">
                         <label class="d-block">&nbsp;</label>
@@ -288,16 +300,38 @@
             const opt = sel.options[sel.selectedIndex];
             const disp = opt.getAttribute('data-disponible');
             const info = sel.closest('.col-md-7').querySelector('.disponible-info');
+            const row  = sel.closest('.row');
+            const pesoInput = row.querySelector('.peso-input');
+
             if (disp && disp !== 'null') {
-                info.textContent = '⚖️ Disponible en este lote: ' + parseFloat(disp).toFixed(3) + 'g';
-                // Sugerir el total disponible en el campo de peso
-                const pesoInput = sel.closest('.row').querySelector('.peso-input');
-                if (pesoInput && !pesoInput.value) {
-                    pesoInput.value = parseFloat(disp).toFixed(3);
+                const dispNum = parseFloat(disp);
+                info.textContent = '⚖️ Disponible en este lote: ' + dispNum.toFixed(3) + 'g';
+                // Guardar el disponible en el input para validaciones posteriores
+                pesoInput.dataset.disponible = dispNum;
+                if (!pesoInput.value) {
+                    pesoInput.value = dispNum.toFixed(3);
                     calcularTotal();
+                } else {
+                    validarPeso(pesoInput);
                 }
             } else {
                 info.textContent = '';
+                pesoInput.dataset.disponible = '';
+            }
+        }
+
+        function validarPeso(input) {
+            const disp = parseFloat(input.dataset.disponible);
+            const usado = parseFloat(input.value) || 0;
+            const errEl = input.closest('.col-md-3')?.querySelector('.peso-error');
+            if (!isNaN(disp) && usado > disp) {
+                input.classList.add('is-invalid');
+                input.style.borderColor = '#dc3545';
+                if (errEl) errEl.classList.remove('d-none');
+            } else {
+                input.classList.remove('is-invalid');
+                input.style.borderColor = '';
+                if (errEl) errEl.classList.add('d-none');
             }
         }
 

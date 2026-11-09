@@ -1,14 +1,10 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
-      layout:decorator="admin/admin_layout">
+      layout:decorate="~{admin/admin_layout}">
 <head>
     <meta charset="UTF-8">
-    <div>
-        <a th:href="@{'/albaran/listarAlbaranes'}"
-           class="btn btn-light btn-xs">&laquo; volver</a>
-    </div>
-    <title>Detalles del Albaran</title>
+    <title th:text="${titulo}">Detalles de la factura</title>
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
     <!-- Agrega aquí otros enlaces a tus estilos CSS si es necesario -->
 </head>
@@ -17,44 +13,55 @@
     <div class="container py-4">
         <div class="card">
             <div class="card-header">
-               <h2>Detalles del Albaran</h2>
-                <!-- Botones de volver -->
-                <div class="row justify-content-left mt-4">
-                    <div class="col-md-6">
-                        <div class="text-left">
-                            <div class="btn-group" role="group" aria-label="Botones de volver">
-                                <!-- Botón para listar albaranes -->
-                                <a th:href="@{'/albaranes/listarAlbaranes'}" class="btn btn-primary btn-sm mr-2">
-                                    Listar Albaranes</a>
-                                <!-- Botón para ver detalles de cliente -->
-                                <a th:href="@{'/ver/' + ${factura.cliente.id}}" class="btn btn-primary btn-sm">
-                                    Detalles del clientes</a>
-                            </div>
-                        </div>
-                    </div>
+                <h2 th:text="${titulo}">Detalles de la factura</h2>
+                <div class="toolbar d-flex flex-wrap align-items-center mt-3" data-mobile-fab="static" aria-label="Acciones de la factura">
+                    <a th:href="@{/facturas/listarFacturasSinContabilizar}" class="btn btn-outline-primary btn-sm mr-2 mb-2">Facturas pendientes</a>
+                    <a th:href="@{/facturas/listarFacturasContabilizadas}" class="btn btn-outline-primary btn-sm mr-2 mb-2">Contabilizadas</a>
+                    <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm mr-2 mb-2">Pedidos</a>
+                    <a th:if="${factura.cliente != null}" th:href="@{'/ver/' + ${factura.cliente.id}}" class="btn btn-outline-primary btn-sm mr-2 mb-2">Cliente</a>
+                    <a th:href="@{/gestor}" class="btn btn-outline-primary btn-sm mr-2 mb-2">Gestor</a>
+                    <a th:href="@{'/facturas/pdf/' + ${factura.id}}" target="_blank" rel="noopener" class="btn btn-primary btn-sm mr-2 mb-2"><i class="fas fa-print" aria-hidden="true"></i> Imprimir PDF</a>
+                    <button type="button" class="btn btn-success btn-sm mb-2" data-toggle="modal" data-target="#confirmarEnvioGestor"
+                            th:text="${factura.enviadoagestor == 'SI' ? 'Reenviar al gestor' : 'Contabilizar y enviar al gestor'}">Enviar al gestor</button>
                 </div>
             </div>
 
             <div class="card-body">
+                <div th:if="${success}" class="alert alert-success" role="status" th:text="${success}"></div>
+                <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+                <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
                 <div class="row">
                     <div class="col-md-6">
                         <h5 class="list-group-item active">Información del Cliente</h5>
                         <p><strong>Nombre:</strong> <span th:text="${factura.cliente.nombre}"></span></p>
                         <p><strong>Apellido:</strong> <span th:text="${factura.cliente.apellido}"></span></p>
-                        <p><strong>Dirección:</strong> <span th:text="${factura.cliente.direccion}"></span></p>
+                        <p><strong>Tipo de cliente:</strong> <span th:text="${clienteEmpresa ? 'Empresa' : 'Particular'}"></span></p>
+                        <p th:if="${factura.nifCliente}"><strong>NIF/DNI/NIE:</strong> <span th:text="${factura.nifCliente}"></span></p>
+                        <p><strong>Dirección fiscal:</strong> <span th:text="${factura.domicilioCliente != null ? factura.domicilioCliente : factura.cliente.direccion}"></span></p>
                         <p><strong>Teléfono:</strong> <span th:text="${factura.cliente.telefono}"></span></p>
                         <p><strong>Email:</strong> <span th:text="${factura.cliente.email}"></span></p>
                         <p><strong>Nº Cliente:</strong> <span th:text="${factura.cliente.id}"></span></p>
 
                     </div>
                     <div class="col-md-6">
-                        <h5 class="list-group-item active">Detalles del Albaran</h5>
+                        <h5 class="list-group-item active">Detalles de la factura</h5>
                         <p><strong>Tipo de Pedido:</strong> <span th:text=" ${factura.tipoPedido}"></span></p>
-                        <p><strong>Número de Albaran:</strong> <span th:text="${factura.id}"></span></p>
-                        <p><strong>Fecha de Emisión:</strong> <span th:text="${factura.createAt}"></span></p>
+                        <p><strong>Número de factura:</strong> <span th:text="${factura.nfactura != null ? factura.nfactura : factura.id}"></span></p>
+                        <p th:if="${!clienteEmpresa and factura.tipoFactura != null and !#strings.isEmpty(factura.tipoFactura)}"><strong>Tipo:</strong> <span th:text="${factura.tipoFactura == 'SIMPLIFICADA' ? 'Simplificada' : 'Completa'}"></span></p>
+                        <p><strong>Concepto:</strong> <span th:text="${factura.descripcion}"></span></p>
+                        <p><strong>Fecha de Emisión:</strong> <span th:text="${factura.dfechaFactura}"></span></p>
+                        <p th:if="${factura.fechaOperacion}"><strong>Fecha de operación:</strong> <span th:text="${factura.fechaOperacion}"></span></p>
+                        <p th:if="${factura.fechaVencimiento}"><strong>Vencimiento:</strong> <span th:text="${factura.fechaVencimiento}"></span></p>
+                        <p><strong th:text="${clienteEmpresa ? 'Forma de pago:' : 'Método de pago:'}">Método de pago:</strong> <span th:text="${factura.formapago}"></span></p>
+                        <p th:if="${factura.iban}"><strong>IBAN:</strong> <span th:text="${factura.iban}"></span></p>
+                        <p th:if="${factura.condicionesPago}"><strong th:text="${clienteEmpresa ? 'Condiciones:' : 'Plazo de pago:'}">Plazo de pago:</strong> <span th:text="${factura.condicionesPago}"></span></p>
+                        <p><strong>Estado de pago:</strong> <span th:text="${factura.npagadaFactura}"></span></p>
+                        <p><strong>Estado:</strong> <span th:text="${factura.enviadoagestor == 'SI' ? 'Contabilizada y enviada al gestor' : 'Pendiente de envío'}"></span></p>
                         <p><strong>Fecha de Albaran:</strong> <span th:text="${factura.dfechaAlbaran}"></span></p>
-                        <p><strong>Total:</strong> <span
-                                th:text="${#numbers.formatDecimal(factura.subTotal, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
+                        <p><strong>Base imponible:</strong> <span th:text="${#numbers.formatDecimal(factura.subTotal, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span></p>
+                        <p><strong>IVA:</strong> <span th:text="${factura.iva}+' %'"></span> · cuota <span th:text="${factura.ivaTotal}+' €'"></span></p>
+                        <p th:if="${factura.retencionIrpf}"><strong>IRPF:</strong> <span th:text="${factura.retencionIrpf}+' %'"></span></p>
+                        <p><strong>Total a pagar:</strong> <span th:text="${#numbers.formatDecimal(totalConImpuestos, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
                         </p>
 
                         <!-- Agrega aquí otros detalles de la factura según sea necesario -->
@@ -67,7 +74,7 @@
                     <thead>
                     <tr>
                         <th>Producto</th>
-                        <th>Precio</th>
+                        <th th:text="${clienteEmpresa ? 'Precio' : 'Precio sin IVA'}">Precio sin IVA</th>
                         <th>Cantidad</th>
                         <!--<th>Descuento</th>-->
 
@@ -126,7 +133,7 @@
                             <td><h6>
 
 									<span
-                                            th:text="${#numbers.formatDecimal(factura.subTotal, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
+                                            th:text="${#numbers.formatDecimal(totalConImpuestos, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
                             </h6></td>
 
                         </tr>
@@ -145,6 +152,41 @@
                 <!-- Agrega aquí otras secciones de detalles de la factura si es necesario -->
             </div>
 
+        </div>
+        <div class="modal fade" id="confirmarEnvioGestor" tabindex="-1" role="dialog" aria-labelledby="confirmarEnvioGestorTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content shadow-lg border-0">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title font-weight-bold" id="confirmarEnvioGestorTitulo">Confirmar envío al gestor</h5>
+                        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <form method="post" th:action="${factura.enviadoagestor == 'SI' ? '/facturas/reenviar-gestor/' + factura.id : '/facturas/contabilizar/' + factura.id}">
+                        <input type="hidden" name="volverAFactura" value="true" />
+                        <input type="hidden" name="gestorIdConfirmado" th:value="${gestorConfirmacion != null ? gestorConfirmacion.id : ''}" />
+                        <input type="hidden" name="nombreGestorConfirmado" th:value="${gestorConfirmacion != null ? gestorConfirmacion.nombre : ''}" />
+                        <input type="hidden" name="correoGestorConfirmado" th:value="${gestorConfirmacion != null ? gestorConfirmacion.email : ''}" />
+                        <div class="modal-body py-4">
+                            <p class="mb-3" th:text="${factura.enviadoagestor == 'SI' ? 'Se reenviará esta factura al siguiente gestor:' : 'Se enviará esta factura y se marcará como contabilizada para el siguiente gestor:'}"></p>
+                            <div class="card border-primary bg-light">
+                                <div class="card-body py-3">
+                                    <div class="font-weight-bold text-primary" th:text="${gestorConfirmacion != null && gestorConfirmacion.nombre != null ? gestorConfirmacion.nombre : 'Gestor sin configurar'}">Nombre del gestor</div>
+                                    <div><i class="fas fa-envelope mr-2 text-secondary" aria-hidden="true"></i><span th:text="${gestorConfirmacion != null && gestorConfirmacion.email != null ? gestorConfirmacion.email : 'Correo pendiente'}">correo@ejemplo.es</span></div>
+                                </div>
+                            </div>
+                            <div class="alert alert-warning mt-3 mb-0" th:if="${gestorConfirmacion == null || gestorConfirmacion.id == null || !gestorConfirmacion.activo || gestorConfirmacion.email == null || gestorConfirmacion.nombre == null}">
+                                Configura un gestor activo con nombre y correo antes de enviar. <a th:href="@{/gestor}">Revisar gestor</a>
+                            </div>
+                            <small class="text-muted d-block mt-3">Si estos datos han cambiado desde que abriste la factura, el envío se detendrá para que los revises.</small>
+                        </div>
+                        <div class="modal-footer bg-light">
+                            <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success" th:disabled="${gestorConfirmacion == null || gestorConfirmacion.id == null || !gestorConfirmacion.activo || gestorConfirmacion.email == null || gestorConfirmacion.nombre == null}">
+                                <i class="fas fa-paper-plane mr-1" aria-hidden="true"></i> Confirmar envío
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 </div>

@@ -4,8 +4,8 @@ import com.bolsadeideas.springboot.app.controllers.PedidoController;
 import lombok.extern.log4j.Log4j2;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,7 +15,7 @@ import java.util.logging.Logger;
 
 @Log4j2
 @Component
-@EnableScheduling
+@ConditionalOnProperty(name = "app.redis.queue.enabled", havingValue = "true")
 public class ArchivosRedisConsumer {
 
 

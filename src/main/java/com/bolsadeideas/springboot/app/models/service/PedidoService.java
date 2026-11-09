@@ -62,4 +62,6 @@ public interface PedidoService {
 	public Pedido findPedidoById(Long id);
 
 	Page<Pedido> buscarPedidos(Integer id, String servicios, String estado, String grupo, String pieza, String tipo, String ref, Date fechaDesdeDate, Date fechaHastaDate, Boolean activo, Pageable pageable);
+
+	Pedido findByNpedido(String npedido);
 }

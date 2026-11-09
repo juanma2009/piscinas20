@@ -5,6 +5,7 @@ import com.bolsadeideas.springboot.app.models.service.UserService;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
@@ -26,6 +27,9 @@ public class  LoginController {
     @Autowired
     private UserService userService;
 
+    @Value("${app.access-mode:combined}")
+    private String accessMode;
+
     @GetMapping("/signup")
     public String signupForm(Model model) {
         model.addAttribute("user", new User());
@@ -34,13 +38,26 @@ public class  LoginController {
     }
 
     @PostMapping("/signup")
-    public String signup(@ModelAttribute User user, @RequestParam String nombreEmpresa, @RequestParam String licencia, Model model) {
+    public String signup(@ModelAttribute User user, @RequestParam String nombreEmpresa, @RequestParam String licencia,
+                         @RequestParam String nombreFiscal, @RequestParam String nif, @RequestParam String direccion,
+                         @RequestParam(required = false) String codigoPostal, @RequestParam(required = false) String ciudad,
+                         @RequestParam(required = false) String provincia, @RequestParam(required = false) String telefono, Model model) {
         if (userService.userExists(user.getUsername())) {
             model.addAttribute("errorMessage", "El nombre de usuario ya existe");
             return "signup";
         }
-        userService.registerUserWithEmpresa(user, nombreEmpresa, licencia);
-        return "redirect:/login?success";
+        if (nombreFiscal.trim().isEmpty() || nif.trim().isEmpty() || direccion.trim().isEmpty()) {
+            model.addAttribute("errorMessage", "Indica nombre fiscal, NIF y domicilio fiscal de la empresa.");
+            return "signup";
+        }
+        try {
+            userService.registerUserWithEmpresa(user, nombreEmpresa, licencia, nombreFiscal, nif, direccion,
+                    codigoPostal, ciudad, provincia, telefono);
+        } catch (IllegalArgumentException ex) {
+            model.addAttribute("errorMessage", ex.getMessage());
+            return "signup";
+        }
+        return "redirect:/login?pending";
     }
 
     @GetMapping("/logout")
@@ -55,6 +72,8 @@ public class  LoginController {
     public String showLoginForm(
             @RequestParam(value = "error", required = false) String error,
             Model model) {
+
+        model.addAttribute("accessMode", accessMode);
 
         // Obtén el usuario autenticado desde el contexto de seguridad
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

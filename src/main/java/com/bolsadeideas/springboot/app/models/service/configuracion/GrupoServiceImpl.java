@@ -20,6 +20,10 @@ public class GrupoServiceImpl implements GrupoRepository {
     public Grupo save(Grupo grupo) {
         // Implement the logic to save the Grupo entity
         // For example, you might want to use a repository to save it to a database
+        if (grupo.getId() != null && findById(grupo.getId()).isEmpty()) throw new org.springframework.security.access.AccessDeniedException("Grupo ajeno");
+        com.bolsadeideas.springboot.app.models.entity.Empresa empresa = new com.bolsadeideas.springboot.app.models.entity.Empresa();
+        empresa.setId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
+        grupo.setEmpresa(empresa);
         return grupoDao.save(grupo);
     }
 
@@ -27,7 +31,7 @@ public class GrupoServiceImpl implements GrupoRepository {
     public Optional<Grupo> findById(Long id) {
         // Implement the logic to find a Grupo entity by its ID
         // For example, you might want to use a repository to fetch it from a database
-         return grupoDao.findById(id);
+         return grupoDao.findByIdAndEmpresaId(id, com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
 
     }
 
@@ -35,7 +39,7 @@ public class GrupoServiceImpl implements GrupoRepository {
     public void deleteById(Long id) {
         // Implement the logic to delete a Grupo entity by its ID
         // For example, you might want to use a repository to delete it from a database
-        grupoDao.deleteById(id);
+        findById(id).ifPresent(grupoDao::delete);
         // No need to return anything as the method is void
 
     }
@@ -43,7 +47,7 @@ public class GrupoServiceImpl implements GrupoRepository {
 
     @Override
     public Optional<Grupo> actualizar(Long id, Grupo grupo) {
-        return grupoDao.findById(id).map(existing -> {
+        return findById(id).map(existing -> {
             existing.setNombre(grupo.getNombre());
             existing.setDescription(grupo.getDescription());
             return grupoDao.save(existing);
@@ -55,7 +59,7 @@ public class GrupoServiceImpl implements GrupoRepository {
         // Implement the logic to find all Grupo entities
         // For example, you might want to use a repository to fetch all records from a database
         // and return them as a list
-        List<Grupo> grupos = (List<Grupo>) grupoDao.findAll();
+        List<Grupo> grupos = grupoDao.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
         if (!grupos.isEmpty()) {
             return grupos;
         }

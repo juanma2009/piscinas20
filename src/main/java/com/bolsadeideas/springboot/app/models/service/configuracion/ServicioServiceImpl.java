@@ -22,8 +22,7 @@ public class ServicioServiceImpl implements ServicioRepository {
 
     @Override
     public Optional<Servicio> findById(Long id) {
-
-        return servicioDao.findById(id);
+        return servicioDao.findByIdAndEmpresaId(id, com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
     }
 
 
@@ -32,7 +31,7 @@ public class ServicioServiceImpl implements ServicioRepository {
     public void deleteById(Long id) {
         // This method should delete the Servicio entity by its ID
         // You can use the servicioRepository to delete the entity
-        servicioDao.deleteById(id);
+        findById(id).ifPresent(servicioDao::delete);
 
     }
 
@@ -40,19 +39,23 @@ public class ServicioServiceImpl implements ServicioRepository {
     public Servicio save(Servicio servicio) {
         // This method should save the Servicio entity to the database
         // You can use the servicioRepository to save the entity
+        if (servicio.getId() != null && findById(servicio.getId()).isEmpty()) throw new org.springframework.security.access.AccessDeniedException("Servicio ajeno");
+        com.bolsadeideas.springboot.app.models.entity.Empresa empresa = new com.bolsadeideas.springboot.app.models.entity.Empresa();
+        empresa.setId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
+        servicio.setEmpresa(empresa);
         return servicioDao.save(servicio);
 
     }
     @Override
     public List<Servicio> findAll() {
-        return (List<Servicio>) servicioDao.findAll();
+        return servicioDao.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
     }
 
 
 
     @Override
     public Optional<Servicio> actualizar(Long id, Servicio servicio) {
-        return servicioDao.findById(id).map(existing -> {
+        return findById(id).map(existing -> {
             existing.setNombre(servicio.getNombre());
             existing.setDescription(servicio.getDescription());
             return servicioDao.save(existing);

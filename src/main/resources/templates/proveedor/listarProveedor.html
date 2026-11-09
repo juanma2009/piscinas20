@@ -101,7 +101,7 @@
                             </thead>
                             <tbody>
                             <tr th:each="proveedor:${proveedor}">
-                                <td th:text="${proveedor.nproveedor}" class="text-center"></td>
+                                <td th:text="${proveedor.numeroEmpresa != null ? proveedor.numeroEmpresa : proveedor.nproveedor}" class="text-center"></td>
                                 <td th:text="${proveedor.vnombre}" class="font-weight-bold"></td>
                                 <td th:text="${proveedor.vdireccion}"></td>
                                 <td th:text="${proveedor.ntelefono}"></td>

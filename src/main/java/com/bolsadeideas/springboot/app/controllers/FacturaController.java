@@ -4,15 +4,19 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.time.LocalDate;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 
 import com.bolsadeideas.springboot.app.models.dto.mapper.FacturaMapper;
+import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
 import com.bolsadeideas.springboot.app.models.entity.*;
 import com.bolsadeideas.springboot.app.models.service.*;
 import org.slf4j.Logger;
@@ -23,8 +27,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -73,6 +80,21 @@ public class FacturaController {
     private NotificacionService notificacionService;
 
     @Autowired
+    private GestorService gestorService;
+
+    @Autowired
+    private FacturaPdfService facturaPdfService;
+
+    @Autowired
+    private FacturaFiscalService facturaFiscalService;
+
+    @Autowired
+    private NumeracionFacturaService numeracionFacturaService;
+
+    @Autowired
+    private EmpresaRepository empresaRepository;
+
+    @Autowired
     private HttpServletRequest request;
 
     private String fechadefactura;
@@ -111,7 +133,7 @@ public class FacturaController {
         model.addAttribute("clientes", clienteService.findAll());
         model.addAttribute("tipos", tipos);
 
-        PageRender<Factura> pageRender = new PageRender<Factura>("listarFactura", facturas);
+        PageRender<Factura> pageRender = new PageRender<Factura>("/facturas/listarFacturasSinContabilizar", facturas);
         model.addAttribute("titulo", "Listado de Facturas Sin Contabilizar");
         model.addAttribute("facturas", facturas);
         model.addAttribute("page", pageRender);
@@ -125,7 +147,7 @@ public class FacturaController {
 
         Page<Factura> facturas = clienteService.findByvenviadoagestorS(pageRequest);
 
-        PageRender<Factura> pageRender = new PageRender<Factura>("/listarFacturaCon", facturas);
+        PageRender<Factura> pageRender = new PageRender<Factura>("/facturas/listarFacturasContabilizadas", facturas);
         model.addAttribute("titulo", "Listado de Facturas Contabilizadas");
         model.addAttribute("facturas", facturas);
         model.addAttribute("date", date);
@@ -134,13 +156,32 @@ public class FacturaController {
     }
 
 
+    @GetMapping("/pdf/{id}")
+    public ResponseEntity<byte[]> imprimirPdf(@PathVariable Long id) {
+        Factura factura = clienteService.findFacturaById(id);
+        Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        if (empresaId == null || factura == null || factura.getEmpresa() == null
+                || !empresaId.equals(factura.getEmpresa().getId())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"factura-" + id + ".pdf\"")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(factura.getPdfEmitido() == null ? facturaPdfService.generar(factura) : factura.getPdfEmitido());
+    }
+
     @GetMapping("/ver/{id}")
     public String ver(@PathVariable(value = "id") Long id, Model model, RedirectAttributes flash) {
         Factura factura = clienteService.findFacturaById(id);
 
         if (factura == null) {
-            flash.addFlashAttribute("error", "La factura no existe en la base de datos!");
-            return "redirect:/listar";
+            flash.addFlashAttribute("error", "La factura no existe o fue eliminada.");
+            return "redirect:/facturas/listarFacturasSinContabilizar";
+        }
+        Long tenantId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        if (tenantId == null || factura.getEmpresa() == null || !tenantId.equals(factura.getEmpresa().getId())) {
+            return "redirect:/facturas/listarFacturasSinContabilizar";
         }
         String urlActual = request.getRequestURI();
         String uriAnterior = "/ver/"+id;
@@ -152,11 +193,17 @@ public class FacturaController {
         model.addAttribute("uriAnterior", urlActual); // Pasamos la URI del controlador anterior al modelo
 
         model.addAttribute("factura", factura);
+        model.addAttribute("clienteEmpresa", facturaFiscalService.esEmpresa(factura.getCliente()));
+        model.addAttribute("modoVista", true);
+        model.addAttribute("empresaEmisora", factura.getEmpresa());
+        model.addAttribute("totalConImpuestos", factura.getTotal() + (factura.getIvaTotal() == null ? 0 : factura.getIvaTotal()) - facturaFiscalService.retencion(factura).doubleValue());
+        Long empresaGestorId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        model.addAttribute("gestorConfirmacion", empresaGestorId == null ? null : gestorService.gestorDe(empresaGestorId));
         model.addAttribute("titulo", "FACTURA : ".concat(factura.getId().toString()));
         model.addAttribute("fechadefactura", fechadefactura);
         model.addAttribute("anticipo", anticipo);
         model.addAttribute("total", total);
-        return "factura/ver";
+        return "factura/form";
     }
 
     @GetMapping("/form/{clienteId}")
@@ -164,39 +211,69 @@ public class FacturaController {
 
 
         Pedido pedido = pedidoService.findOne(clienteId);
+        if (pedido == null || Boolean.TRUE.equals(pedido.getFacturado())) {
+            flash.addFlashAttribute("error", "El pedido no existe o ya tiene una factura.");
+            return "redirect:/pedidos/listarPedidos";
+        }
 
         Factura factura = new Factura();
-        factura.setNpedido(String.valueOf(pedido.getNpedido()));
+        factura.setNpedido(pedido.getNpedido());
+        factura.setNumeroPedidoEmitido(pedido.getNumeroEmpresa());
         factura.setCliente(pedido.getCliente());
         factura.setDfechaAlbaran(String.valueOf(pedido.getDfecha()));
         factura.setTipoPedido(pedido.getTipoPedido());
+        factura.setNifCliente(facturaFiscalService.nifRegistrado(pedido.getCliente()));
+        factura.setDomicilioCliente(pedido.getCliente() == null ? null : pedido.getCliente().getDireccion());
+        if (!facturaFiscalService.esEmpresa(pedido.getCliente())) {
+            factura.setTipoFactura("COMPLETA");
+            factura.setClaseOperacion("GENERAL");
+            factura.setDfechaFactura(LocalDate.now().toString());
+        }
 
 
         model.put("factura", factura);
         model.put("titulo", "Crear Factura de Ventas");
+        model.put("clienteEmpresa", facturaFiscalService.esEmpresa(pedido.getCliente()));
+        Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        model.put("empresaEmisora", empresaId == null ? null : empresaRepository.findById(empresaId).orElse(null));
 
         return "factura/form";
     }
 
     @ModelAttribute("metodos")
     public List<String> metodos() {
-        return Arrays.asList("30 días", "60 días", "90 días", "Efectivo", "Anticipo");
+        return Arrays.asList("Transferencia", "Tarjeta", "Efectivo", "Otro");
 
     }
 
-    @GetMapping("cargar-productos")
-    public @ResponseBody List<Producto> cargarProductos() {
-        log.info(clienteService.findAllProducto().toString());
-        return clienteService.findAllProducto();
+    @GetMapping(value = "/cargar-productos", produces = {"application/json"})
+    public @ResponseBody List<Map<String, Object>> cargarProductos() {
+        return clienteService.findAllProducto().stream()
+                .map(this::productoCatalogo)
+                .collect(Collectors.toList());
     }
 
 
     @GetMapping(value = "/cargar-productos/{term}", produces = {"application/json"})
-    public @ResponseBody List<Producto> cargarProductos(@PathVariable String term) {
-        return clienteService.findByNombre(term);
+    public @ResponseBody List<Map<String, Object>> cargarProductos(@PathVariable String term) {
+        return clienteService.findByNombre(term).stream()
+                .map(this::productoCatalogo)
+                .collect(Collectors.toList());
+    }
+
+    private Map<String, Object> productoCatalogo(Producto producto) {
+        Map<String, Object> datos = new LinkedHashMap<>();
+        datos.put("id", producto.getId());
+        datos.put("nombre", producto.getNombre());
+        datos.put("codigo", producto.getCodigo());
+        datos.put("precio", producto.getPrecio());
+        datos.put("cantidad", producto.getCantidad());
+        datos.put("descuento", producto.getDescuento());
+        return datos;
     }
 
     @PostMapping("/form")
+    @Transactional
     public String guardar(@Valid Factura factura,
                           BindingResult result, Model model,
                           @RequestParam(name = "item_id[]", required = false) Long[] itemId,
@@ -205,10 +282,27 @@ public class FacturaController {
                           RedirectAttributes flash,
                           SessionStatus status) {
 
+        if (factura.getId() != null || factura.getNfactura() != null || factura.getSerieFactura() != null) {
+            flash.addFlashAttribute("error", "Una factura emitida no se puede modificar desde este formulario.");
+            return "redirect:/facturas/listarFacturasSinContabilizar";
+        }
+
+        log.info("Número de pedido recibido: " + npedido);
+
         // Obtener el numero de pedido por npedido
         Pedido pedido = pedidoService.findOne(npedido);
-        pedido.setFacturado(true);
-        pedidoService.save(pedido);
+        if (pedido == null) {
+            flash.addFlashAttribute("error", "El pedido asociado no fue encontrado.");
+            return "redirect:/facturas/listarFacturasSinContabilizar";
+        }
+
+        factura.setCliente(pedido.getCliente());
+        factura.setNpedido(pedido.getNpedido());
+        factura.setNumeroPedidoEmitido(pedido.getNumeroEmpresa());
+        model.addAttribute("clienteEmpresa", facturaFiscalService.esEmpresa(pedido.getCliente()));
+        Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        Empresa emisor = empresaId == null ? null : empresaRepository.findById(empresaId).orElse(null);
+        model.addAttribute("empresaEmisora", emisor);
 
         if (result.hasErrors()) {
             model.addAttribute("titulo", "Crear Factura");
@@ -221,33 +315,78 @@ public class FacturaController {
             return "factura/form";
         }
 
+        if (Boolean.TRUE.equals(pedido.getFacturado())) {
+            model.addAttribute("error", "Este pedido ya tiene una factura.");
+            return "factura/form";
+        }
+
+        if (cantidad == null || cantidad.length != itemId.length || Arrays.stream(cantidad).anyMatch(c -> c == null || c < 1)) {
+            model.addAttribute("titulo", "Factura de Venta");
+            model.addAttribute("error", "Indica una cantidad válida para cada material.");
+            return "factura/form";
+        }
+
+        factura.getItems().clear();
         for (int i = 0; i < itemId.length; i++) {
             Producto producto = clienteService.findProductoById(itemId[i]);
+            if (producto == null) {
+                model.addAttribute("error", "Uno de los productos seleccionados ya no está disponible.");
+                return "factura/form";
+            }
 
             ItemFactura linea = new ItemFactura();
             linea.setCantidad(cantidad[i]);
             linea.setProducto(producto);
+            linea.setNombreEmitido(producto.getNombre());
+            linea.setCodigoEmitido(producto.getCodigo());
+            linea.setPrecioEmitido(producto.getPrecio());
+            linea.setDescuentoEmitido((double) producto.getDescuento());
             factura.addItemFactura(linea);
 
             log.info("ID: " + itemId[i].toString() + ", cantidad: " + cantidad[i].toString());
         }
 
+        List<String> erroresFiscales = facturaFiscalService.pendientes(factura, emisor);
+        if (!erroresFiscales.isEmpty()) {
+            model.addAttribute("titulo", "Crear Factura");
+            model.addAttribute("erroresFiscales", erroresFiscales);
+            return "factura/form";
+        }
+        facturaFiscalService.calcularImpuestos(factura);
+        factura.setNombreClienteEmitido(facturaFiscalService.esEmpresa(pedido.getCliente())
+                ? pedido.getCliente().getNombre()
+                : pedido.getCliente().getNombre() + " " + pedido.getCliente().getApellido());
+        factura.setNombreEmisorEmitido(emisor.getNombreFiscal() == null ? emisor.getNombre() : emisor.getNombreFiscal());
+        factura.setNifEmisorEmitido(emisor.getCif());
+        factura.setDomicilioEmisorEmitido(emisor.getDireccion());
+        boolean clienteEmpresa = facturaFiscalService.esEmpresa(pedido.getCliente());
+        factura.setEmpresa(emisor);
+        numeracionFacturaService.asignar(factura, empresaId);
+        factura.setPdfEmitido(facturaPdfService.generar(factura));
+
         // Iteramos sobre los ítems para restar la cantidad de material
         IntStream.range(0, itemId.length)
                 .forEach(i -> {
                     Producto producto = clienteService.findProductoById(itemId[i]);
-                    producto.setCantidad(producto.getCantidad() - cantidad[i]);
-                    materialService.save(producto);
+                    if (producto != null) {
+                        producto.setCantidad(producto.getCantidad() - cantidad[i]);
+                        materialService.save(producto);
+                    }
                 });
 
+        factura.setEnviadoagestor("NO");
         clienteService.saveFactura(factura);
+        pedido.setFacturado(true);
+        pedidoService.save(pedido);
         notificacionService.verificarStock();
         status.setComplete();
-        flash.addFlashAttribute("success", "Factura'"+ factura.getNpersonal()+"'"+" creada con éxito!");
+        flash.addFlashAttribute("success", "Factura creada con éxito!");
+        if (!clienteEmpresa) {
+            String avisoPlazo = facturaFiscalService.advertenciaPlazoParticular(factura);
+            if (avisoPlazo != null) flash.addFlashAttribute("warning", avisoPlazo);
+        }
 
-        //return "redirect:/ver/" + factura.getCliente().getId();
-        //redirigue a la lista de clientes
-        return "redirect:/listar";
+        return "redirect:/facturas/ver/" + factura.getId();
     }
 
 
@@ -258,6 +397,10 @@ public class FacturaController {
         Factura factura = clienteService.findFacturaById(id);
 
         if (factura != null) {
+            if (factura.getSerieFactura() != null || factura.getNfactura() != null) {
+                flash.addFlashAttribute("error", "Una factura emitida no se puede eliminar: su número debe conservarse en la serie.");
+                return "redirect:/facturas/ver/" + id;
+            }
             clienteService.deleteFactura(id);
             flash.addFlashAttribute("success", "Factura eliminada con éxito!");
             return "redirect:/ver/" + factura.getCliente().getId();
@@ -317,7 +460,7 @@ public class FacturaController {
 
 
         Pageable pageRequest = PageRequest.of(page, 10);
-        Page<Factura> factura = clienteService.findByClienteAndProveedorAndLugarAndEmviadoS(desde, hasta, cliente, proveedor, lugar, pageRequest);
+        Page<Factura> factura = clienteService.findByClienteAndProveedorAndLugarAndEmviadoS(desde, hasta, cliente, pageRequest);
 
 
         log.info("NOMBRE DEL Cliente " + cliente.toString());
@@ -330,8 +473,8 @@ public class FacturaController {
         PageRender<Factura> pageRender = new PageRender<Factura>("/listarFacturaCon", factura);
 
         //captura la candidad buscada en el filtro
-        model.addAttribute("cantidad", clienteService.findByClienteAndProveedorAndLugarAndEmviadoS(desde, hasta, cliente, proveedor, lugar, pageRequest).getNumberOfElements());
-        log.info("cantidad encontrada S " + clienteService.findByClienteAndProveedorAndLugarAndEmviadoS(desde, hasta, cliente, proveedor, lugar, pageRequest).getNumberOfElements());
+        model.addAttribute("cantidad", clienteService.findByClienteAndProveedorAndLugarAndEmviadoS(desde, hasta, cliente, pageRequest).getNumberOfElements());
+        log.info("cantidad encontrada S " + clienteService.findByClienteAndProveedorAndLugarAndEmviadoS(desde, hasta, cliente, pageRequest).getNumberOfElements());
 
         model.addAttribute("titulo", "Lista de Facturas Encontradas Contabilizadas");
         //model.addAttribute("textoR", "Resultados Encontrados: ");
@@ -343,24 +486,67 @@ public class FacturaController {
         return "factura/listarFacturaCon";
     }
 
-    @GetMapping("/contabilizar/{npersonal}")
-    public String crearConta(@PathVariable(value = "npersonal") Long npersonal, Map<String, Object> model, RedirectAttributes flash) {
-
-        Optional<Factura> numerofactura = clienteService.findOneBy(npersonal);
-
-        if (numerofactura.isPresent()) {
-            Factura factura = numerofactura.get();
-            factura.setId(npersonal);
-            factura.setEnviadoagestor("SI");
-            //factura.setNpagada_factura("SI");
-            //TODO CUANDO EXITA USUARIO HACER UNA TABLA QUE PONGA DECLARADO Y AÑADA USUARIO Y ID FACTURA Y FECHA NEW DATE()
-
-            clienteService.saveFactura(factura);
-            flash.addFlashAttribute("info", "La factura esta contabilizada con exito!");
-
-            return "redirect:/facturas/listarFacturasSinContabilizar";
-
+    @PostMapping("/contabilizar/{id}")
+    public String crearConta(@PathVariable(value = "id") Long id,
+                            @RequestParam(defaultValue = "false") boolean volverAFactura,
+                            @RequestParam(required = false) Long gestorIdConfirmado,
+                            @RequestParam(required = false) String nombreGestorConfirmado,
+                            @RequestParam(required = false) String correoGestorConfirmado,
+                            RedirectAttributes flash) {
+        Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        if (volverAFactura && (empresaId == null || !gestorService.coincideDestinatario(empresaId, gestorIdConfirmado, nombreGestorConfirmado, correoGestorConfirmado))) {
+            flash.addFlashAttribute("error", "Los datos del gestor han cambiado. Revisa el nombre y correo antes de enviar.");
+            return "redirect:/facturas/ver/" + id;
         }
-        return "factura/listarFactura";
+        String destino = enviarSeleccionadas(List.of(id), flash);
+        return volverAFactura ? "redirect:/facturas/ver/" + id : destino;
+    }
+
+    @PostMapping("/enviar-gestor")
+    public String enviarSeleccionadas(@RequestParam(name = "facturaIds", required = false) List<Long> facturaIds,
+                                      RedirectAttributes flash) {
+        if (facturaIds == null || facturaIds.isEmpty()) {
+            flash.addFlashAttribute("error", "Seleccione al menos una factura.");
+            return "redirect:/facturas/listarFacturasSinContabilizar";
+        }
+
+        Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        if (empresaId == null) {
+            flash.addFlashAttribute("error", "No hay una empresa activa.");
+            return "redirect:/facturas/listarFacturasSinContabilizar";
+        }
+        try {
+            gestorService.enviarFacturas(empresaId, facturaIds);
+            flash.addFlashAttribute("success", "Facturas enviadas al gestor y contabilizadas.");
+        } catch (Exception e) {
+            flash.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/facturas/listarFacturasSinContabilizar";
+    }
+
+    @PostMapping("/reenviar-gestor/{id}")
+    public String reenviarGestor(@PathVariable Long id,
+                                @RequestParam(defaultValue = "false") boolean volverAFactura,
+                                @RequestParam(required = false) Long gestorIdConfirmado,
+                                @RequestParam(required = false) String nombreGestorConfirmado,
+                                @RequestParam(required = false) String correoGestorConfirmado,
+                                RedirectAttributes flash) {
+        String destino = volverAFactura ? "redirect:/facturas/ver/" + id : "redirect:/facturas/listarFacturasContabilizadas";
+        Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
+        if (empresaId == null) {
+            flash.addFlashAttribute("error", "No hay una empresa activa.");
+            return destino;
+        }
+        if (volverAFactura && !gestorService.coincideDestinatario(empresaId, gestorIdConfirmado, nombreGestorConfirmado, correoGestorConfirmado)) {
+            flash.addFlashAttribute("error", "Los datos del gestor han cambiado. Revisa el nombre y correo antes de reenviar.");
+            return destino;
+        }
+        try {
+            gestorService.reenviarFactura(empresaId, id);
+            flash.addFlashAttribute("success", "Factura reenviada al gestor.");
+        } catch (Exception e) {
+            flash.addFlashAttribute("error", e.getMessage());
+        }
+        return destino;
     }
 }

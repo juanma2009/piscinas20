@@ -7,5 +7,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface MetalDao extends PagingAndSortingRepository<Metal, Long> {
+    java.util.List<Metal> findByEmpresaId(Long empresaId);
+    java.util.Optional<Metal> findByIdAndEmpresaId(Long id, Long empresaId);
 
 }

@@ -4,6 +4,8 @@ package com.bolsadeideas.springboot.app.models.service;
 import com.bolsadeideas.springboot.app.models.dao.PedidoDao;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Pedido;
+import com.bolsadeideas.springboot.app.models.entity.Empresa;
+import com.bolsadeideas.springboot.app.util.TenantContext;
 import lombok.extern.log4j.Log4j2;
 import net.sf.jasperreports.engine.*;
 import net.sf.jasperreports.engine.data.JRBeanCollectionDataSource;
@@ -42,10 +44,13 @@ public class PedidoServiceImpl implements PedidoService {
 	@Autowired
 	private PedidoDao pedidoDao;
 
+	@Autowired
+	private NumeracionRegistroService numeracionRegistroService;
+
 	@Override
 	@Transactional(readOnly=true)
 	public Iterable<Pedido> findAll() {
-		return  pedidoDao.findAll();
+		return pedidoDao.findByEmpresaId(empresaActual());
 	}
 
 	@Override
@@ -55,25 +60,37 @@ public class PedidoServiceImpl implements PedidoService {
 
 	@Transactional
 	public Pedido save(Pedido  pedido) {
-
+		Long empresaId = empresaActual();
+		if (pedido.getNpedido() != null) {
+			Pedido existente = pedidoDao.findByNpedidoAndEmpresaId(pedido.getNpedido(), empresaId)
+					.orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Pedido ajeno a esta empresa"));
+			pedido.setNumeroEmpresa(existente.getNumeroEmpresa());
+		} else pedido.setNumeroEmpresa(null);
+		if (pedido.getCliente() == null || clienteService.findOne(pedido.getCliente().getId()) == null)
+			throw new org.springframework.security.access.AccessDeniedException("Cliente ajeno a esta empresa");
+		Empresa empresa = new Empresa();
+		empresa.setId(empresaId);
+		pedido.setEmpresa(empresa);
+		numeracionRegistroService.pedido(pedido, empresaId);
 		return pedidoDao.save(pedido);
 	}
 
 	@Override
 	@Transactional(readOnly=true)
 	public Pedido findOne(Long id) {
-		return pedidoDao.findById(id).orElse(null);
+		return pedidoDao.findByNpedidoAndEmpresaId(id, empresaActual()).orElse(null);
 	}
 	@Override
 	@Transactional
 	public void delete(Long id) {
-		pedidoDao.deleteById(id);
+		Pedido pedido = findOne(id);
+		if (pedido != null) pedidoDao.delete(pedido);
 	}
 
 	@Override
 	@Transactional(readOnly=true)
 	public long count() {			
-		return pedidoDao.count();
+		return pedidoDao.countByEmpresaId(empresaActual());
 	}
 
 	@Override
@@ -92,6 +109,7 @@ public class PedidoServiceImpl implements PedidoService {
 		Join<Pedido, Cliente> clienteJoin = pedido.join("cliente", JoinType.LEFT);
 
 		List<Predicate> predicates = new ArrayList<>();
+		predicates.add(cb.equal(pedido.get("empresa").get("id"), empresaActual()));
 		log.info("id del cleinte"+id);
 		if (id != null && id != 0) {
 			predicates.add(cb.equal(clienteJoin.get("id"), id));
@@ -149,6 +167,7 @@ public class PedidoServiceImpl implements PedidoService {
 		Join<Pedido, Cliente> countClienteJoin = countRoot.join("cliente", JoinType.LEFT);
 
 		List<Predicate> countPredicates = new ArrayList<>();
+		countPredicates.add(cb.equal(countRoot.get("empresa").get("id"), empresaActual()));
 
 		if (id != null && id != 0) {
 			countPredicates.add(cb.equal(countClienteJoin.get("id"), id));
@@ -178,7 +197,7 @@ public class PedidoServiceImpl implements PedidoService {
 			countPredicates.add(cb.lessThanOrEqualTo(countRoot.get("fechaEntrega"), fechaHasta));
 		}
 		if (activoFiltro != null) {
-			countPredicates.add(cb.and(cb.equal(pedido.get("activo"), activoFiltro)));
+			countPredicates.add(cb.equal(countRoot.get("activo"), activoFiltro));
 		}
 		countQuery.select(cb.count(countRoot));
 		countQuery.where(countPredicates.toArray(new Predicate[0]));
@@ -190,10 +209,10 @@ public class PedidoServiceImpl implements PedidoService {
 	@Override
 	public Pedido obtenerUltimoNumeroPedido() {
 
-		Pedido pedido = pedidoDao.findTopByOrderByNpedidoDesc();
+		Pedido pedido = pedidoDao.findTopByEmpresaIdAndNumeroEmpresaIsNotNullOrderByNumeroEmpresaDesc(empresaActual());
 		if(pedido == null) {
 			pedido = new Pedido();
-			pedido.setNpedido(0L);
+			pedido.setNumeroEmpresa(0L);
 		}
 		return pedido;
 	}
@@ -201,13 +220,13 @@ public class PedidoServiceImpl implements PedidoService {
 	@Override
 	@Transactional(readOnly = true)
 	public List<Pedido> findAllPedidos() {
-		return pedidoDao.findAllOrderByNpedidoDesc();
+		return pedidoDao.findByEmpresaIdOrderByNpedidoDesc(empresaActual());
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public Page<Pedido> findAllPedidos(Pageable pageable) {
-		Page<Pedido> pedidos = pedidoDao.findAllWithCliente(pageable);
+		Page<Pedido> pedidos = pedidoDao.findByEmpresaId(empresaActual(), pageable);
 
 		// Diagnóstico: verificar que el cliente está cargado
 		pedidos.getContent().forEach(p -> {
@@ -225,7 +244,7 @@ public class PedidoServiceImpl implements PedidoService {
 
 
 	public Page<Pedido> findPedidoByIdClienteAndFinalizados(Long idCliente, Pageable pageable) {
-		return  pedidoDao.findPedidosByIdClienteAndTerminado(idCliente, pageable);
+		return pedidoDao.terminadosSinFacturaDeEmpresa(empresaActual(), idCliente, pageable);
 	}
 
 	/**
@@ -234,7 +253,7 @@ public class PedidoServiceImpl implements PedidoService {
 	 */
 	@Override
 	public Page<Pedido> findAllByCliente(Long idcliente, Pageable pageable) {
-		return  pedidoDao.findByClienteId(idcliente, pageable);
+		return pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), idcliente, pageable);
 	}
 
 
@@ -243,10 +262,10 @@ public class PedidoServiceImpl implements PedidoService {
 
 	public Page<Pedido> getPedidosById(Long id, Pageable pageable) {
 		// Obtener los pedidos paginados
-		Page<Pedido> pedidos = pedidoDao.findByClienteId(id, pageable);
+		Page<Pedido> pedidos = pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), id, pageable);
 
 		// Obtener el conteo de los pedidos
-		long totalPedidos = pedidoDao.countPedidoById(id);
+		long totalPedidos = pedidoDao.countByEmpresaIdAndClienteId(empresaActual(), id);
 
 		// Aquí puedes usar el conteo para realizar otras tareas, por ejemplo, devolverlo en una respuesta personalizada
 		return pedidos;
@@ -254,7 +273,7 @@ public class PedidoServiceImpl implements PedidoService {
 
 	// Método para obtener el total de pedidos (útil si lo necesitas)
 	public long getTotalPedidos(Long id) {
-		return pedidoDao.countPedidoById(id);
+		return pedidoDao.countByEmpresaIdAndClienteId(empresaActual(), id);
 	}
 	//----------
 
@@ -268,13 +287,13 @@ public class PedidoServiceImpl implements PedidoService {
 	//obetenemos los pedidos por cliente y estado para poder imprimir el reporte
 	@Override
 	public Iterable<Pedido> findAllByClienteAndEstado(String idcliente, String estado) {
-		return pedidoDao.findByClienteOrEstadoReport(idcliente,estado);
+		return pedidoDao.porClienteYEstadoDeEmpresa(empresaActual(), idcliente, estado);
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public List<Pedido> findAllByClienteIds(Long clienteId) {
-		return pedidoDao.findByClienteIds(clienteId);
+		return pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), clienteId);
 	}
 
 	@Override
@@ -287,7 +306,7 @@ public class PedidoServiceImpl implements PedidoService {
 
 	@Override
 	public List<Integer> obtenerAniosConPedidos(Long clienteId) {
-		List<Pedido> pedidos = pedidoDao.findByClienteIds(clienteId);
+		List<Pedido> pedidos = pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), clienteId);
 		return pedidos.stream()
 				.filter(p -> p.getFechaFinalizado() != null)
 				.map(p -> p.getFechaFinalizado().toInstant().atZone(ZoneId.systemDefault()).getYear())
@@ -298,7 +317,7 @@ public class PedidoServiceImpl implements PedidoService {
 
 	@Override
 	public Map<String, Integer> contarPedidosPorMesYAnio(Long clienteId, int anio) {
-		List<Pedido> pedidos = pedidoDao.findByClienteIds(clienteId);
+		List<Pedido> pedidos = pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), clienteId);
 		Map<String, Integer> resultado = new LinkedHashMap<>();
 
 		String[] meses = {"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"};
@@ -322,7 +341,7 @@ public class PedidoServiceImpl implements PedidoService {
 
 	@Override
 	public List<Integer> obtenerAniosConFacturacion(Long clienteId) {
-		List<Pedido> pedidosCliente = pedidoDao.findByClienteIds(clienteId);
+		List<Pedido> pedidosCliente = pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), clienteId);
 		return pedidosCliente.stream()
 				.filter(p -> p.getFechaFinalizado() != null && p.getCobrado() != null)
 				.map(p -> p.getFechaFinalizado().toInstant()
@@ -336,7 +355,7 @@ public class PedidoServiceImpl implements PedidoService {
 	// Facturación mensual para un año seleccionado
 	@Override
 	public Map<String, Double> totalFacturadoPorMesAnio(Long clienteId, int anio) {
-		List<Pedido> pedidosCliente = pedidoDao.findByClienteIds(clienteId);
+		List<Pedido> pedidosCliente = pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), clienteId);
 		Map<String, Double> totalPorMes = new LinkedHashMap<>();
 
 		String[] mesesAbreviados = {"Ene", "Feb", "Mar", "Abr", "May", "Jun",
@@ -364,7 +383,7 @@ public class PedidoServiceImpl implements PedidoService {
 	@Override
 	@Transactional
 	public Pedido findPedidoById(Long id) {
-		Pedido pedido = pedidoDao.findByIdWithCliente(id);
+		Pedido pedido = findOne(id);
 		if (pedido != null) {
 			if (pedido.getCliente() != null) {
 				pedido.getCliente().getId(); // fuerza la carga dentro de la sesión activa
@@ -380,7 +399,7 @@ public class PedidoServiceImpl implements PedidoService {
 
 	@Override
 	public Map<String, Double> totalFacturadoPorMes(Long clienteId) {
-		List<Pedido> pedidosCliente = pedidoDao.findByClienteIds(clienteId);
+		List<Pedido> pedidosCliente = pedidoDao.findByEmpresaIdAndClienteId(empresaActual(), clienteId);
 		Map<String, Double> totalPorMes = new LinkedHashMap<>();
 
 		// Filtrar pedidos válidos
@@ -461,7 +480,7 @@ public class PedidoServiceImpl implements PedidoService {
 	@Override
 	@Transactional(readOnly=true)
 	public Page<Pedido> findAll(Pageable pageable) {
-		return pedidoDao.findAll(pageable);
+		return pedidoDao.findByEmpresaId(empresaActual(), pageable);
 	}
 
 
@@ -533,5 +552,14 @@ public class PedidoServiceImpl implements PedidoService {
 			return pedidoGuardado;
 		}
 
-}
+	@Override
+	public Pedido findByNpedido(String npedido) {
+		return pedidoDao.findByNpedidoAndEmpresaId(Long.valueOf(npedido), empresaActual()).orElse(null);
+	}
 
+	private Long empresaActual() {
+		Long id = TenantContext.getCurrentTenant();
+		if (id == null) throw new org.springframework.security.access.AccessDeniedException("Empresa no identificada");
+		return id;
+	}
+}

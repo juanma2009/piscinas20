@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="admin/admin_layout.html">
+<head><title>Alta de empresa</title></head>
+<body><div layout:fragment="content" class="container-fluid px-2 px-md-3"><section class="content-header pt-3"><div class="card shadow-sm">
+  <div class="card-header text-white bg-primary"><i class="fas fa-building mr-2"></i><strong>Alta de empresa</strong></div>
+  <form th:action="@{/superadmin/empresas/nueva}" th:object="${altaEmpresa}" method="post" class="card-body">
+    <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+    <div th:if="${#fields.hasErrors('*')}" class="alert alert-danger">Completa los campos obligatorios y revisa el correo.</div>
+    <p class="text-muted">La empresa recibirá un correo con un enlace de un solo uso para que su administrador establezca la contraseña. El servidor debe tener configurados MAIL_USER y MAIL_PASS; si falta alguno, el alta no se guarda.</p>
+    <div class="row">
+      <div class="col-12 col-md-6 form-group"><label for="nombre">Nombre comercial *</label><input id="nombre" class="form-control" th:field="*{nombre}" required maxlength="255"></div>
+      <div class="col-12 col-md-6 form-group"><label for="nombreFiscal">Razón social fiscal *</label><input id="nombreFiscal" class="form-control" th:field="*{nombreFiscal}" required maxlength="255"></div>
+      <div class="col-12 col-md-4 form-group"><label for="nif">NIF *</label><input id="nif" class="form-control" th:field="*{nif}" required maxlength="30"></div>
+      <div class="col-12 col-md-8 form-group"><label for="direccion">Domicilio fiscal *</label><input id="direccion" class="form-control" th:field="*{direccion}" required maxlength="255"></div>
+      <div class="col-12 col-md-3 form-group"><label for="codigoPostal">Código postal</label><input id="codigoPostal" class="form-control" th:field="*{codigoPostal}" maxlength="20"></div>
+      <div class="col-12 col-md-5 form-group"><label for="ciudad">Ciudad</label><input id="ciudad" class="form-control" th:field="*{ciudad}" maxlength="100"></div>
+      <div class="col-12 col-md-4 form-group"><label for="provincia">Provincia</label><input id="provincia" class="form-control" th:field="*{provincia}" maxlength="100"></div>
+      <div class="col-12 col-md-6 form-group"><label for="telefono">Teléfono</label><input id="telefono" type="tel" class="form-control" th:field="*{telefono}" maxlength="30"></div>
+      <div class="col-12 col-md-6 form-group"><label for="email">Correo del administrador *</label><input id="email" type="email" class="form-control" th:field="*{email}" required maxlength="255"></div>
+      <div class="col-12 col-md-6 form-group"><label for="administradorNombre">Nombre del administrador *</label><input id="administradorNombre" class="form-control" th:field="*{administradorNombre}" required maxlength="255"></div>
+      <div class="col-12 col-md-6 form-group"><label for="administradorTelefono">Teléfono del administrador</label><input id="administradorTelefono" type="tel" class="form-control" th:field="*{administradorTelefono}" maxlength="30"></div>
+      <div class="col-12 col-md-6 form-group"><label for="administradorUsername">Usuario de acceso *</label><input id="administradorUsername" class="form-control" th:field="*{administradorUsername}" required maxlength="30"></div>
+      <div class="col-12 col-md-4 form-group"><label for="tipoContrato">Tipo de contrato *</label><select id="tipoContrato" class="form-control" th:field="*{tipoContrato}" required><option value="">Selecciona</option><option value="SUSCRIPCION">Suscripción</option><option value="COMPRA_TEMPORAL">Compra con plazo</option></select></div>
+      <div class="col-12 col-md-3 form-group"><label for="inicioContrato">Inicio *</label><input id="inicioContrato" type="date" class="form-control" th:field="*{inicioContrato}" required></div>
+      <div class="col-12 col-md-3 form-group"><label for="vencimientoContrato">Vencimiento *</label><input id="vencimientoContrato" type="date" class="form-control" th:field="*{vencimientoContrato}" required></div>
+      <div class="col-12 col-md-2 form-group"><label for="importeContrato">Importe € *</label><input id="importeContrato" type="number" min="0" step="0.01" class="form-control" th:field="*{importeContrato}" required></div>
+    </div>
+    <div class="d-flex justify-content-between border-top pt-3"><a th:href="@{/superadmin/empresas}" class="btn btn-outline-secondary">Cancelar</a><button type="submit" class="btn btn-primary">Crear empresa y enviar activación</button></div>
+  </form>
+</div></section></div></body></html>
