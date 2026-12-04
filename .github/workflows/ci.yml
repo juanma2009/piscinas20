@@ -1,0 +1,59 @@
+# Compila y ejecuta los tests en cada push y pull request.
+# El despliegue a Heroku lo sigue haciendo la integración de Heroku con GitHub
+# (apps "taller" y "young-tundra-97296"); este workflow no despliega nada.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar y testear
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Compilar
+        run: mvn -B -ntp clean compile -DskipTests
+
+      - name: Ejecutar tests (H2 en memoria)
+        run: mvn -B -ntp test
+
+      - name: Empaquetar JAR
+        run: mvn -B -ntp package -DskipTests
+
+      - name: Resultados de los tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Guardar JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-jar
+          path: target/*.jar
+          retention-days: 7
