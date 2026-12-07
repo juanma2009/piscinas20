@@ -15,13 +15,21 @@ El jefe de proyecto se ejecuta como sesión principal (no como subagente) porque
 
 **Dueño del producto: Juanma.** Revisa y fusiona los pull requests, decide prioridades y es el único que toca Heroku, claves y pagos.
 
+## Cómo pedirle cosas al jefe de proyecto
+El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslada al analista y a los desarrolladores.
+- **Desde el móvil o la web (recomendado)**: abre un issue en GitHub con la etiqueta **`jefe-proyecto`** y escribe lo que quieres en lenguaje normal. En la siguiente daily lo recoge, comenta el avance en el issue y abre un PR con `Closes #N`. Para aclarar o cambiar algo, comenta en el mismo issue.
+- **En una sesión de Claude Code**: `/jefe-proyecto <lo que quieres>`.
+- Para que haga una tarea del backlog: "Haz T-002" (issue o conversación).
+
+Si no hay encargos, la daily solo verifica, documenta y te propone qué hacer después.
+
 ## Daily
 - Automática de **lunes a viernes, a las 15:41 (Europe/Madrid)**, para que el informe esté listo a las 16:00. Corre en una sesión nueva de Claude Code en la nube.
 - Manual: en Claude Code, `/jefe-proyecto` (o "haz la daily").
-- Resultado: `dailies/AAAA-MM-DD.md`, backlog y estado actualizados, y un pull request a `master` con el trabajo del día.
+- Resultado: `dailies/AAAA-MM-DD.md`, backlog y estado actualizados, comentarios en los issues de tus peticiones y un pull request a `master` con el trabajo del día.
 
 ## Flujo de una tarea
-`Pendiente` → (analista) spec en `specs/` → `En curso` (devs) → `En revisión` (PR abierto, CI en verde) → `Hecho` (PR fusionado por Juanma y CI de `master` en verde).
+Petición de Juanma → `Pendiente` → (analista) spec en `specs/` → `En curso` (devs) → `En revisión` (PR abierto, CI en verde) → `Hecho` (PR fusionado por Juanma y CI de `master` en verde).
 
 ## Documentos
 | Fichero | Contenido | Lo actualiza |

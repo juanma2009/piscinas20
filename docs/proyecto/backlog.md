@@ -1,7 +1,15 @@
 # Backlog
 
 Prioridad: 🔴 crítica · 🟠 alta · 🟡 media · ⚪ baja. Estados: Pendiente · En curso · En revisión (PR) · Hecho · Bloqueado.
+Las tareas T-xxx son propuestas: el equipo solo las ejecuta cuando Juanma las encarga (issue con etiqueta `jefe-proyecto` o en la conversación) o pone `Aprobado por Juanma` en su estado. Las peticiones de Juanma se registran como `P-<nº issue>`.
 Espejo en Trello: tablero "Taller Joyería (piscinas20)".
+
+## Peticiones de Juanma
+| ID | Petición | Estado | PR |
+|---|---|---|---|
+| — | (ninguna todavía) | | |
+
+## Propuestas (backlog técnico)
 
 | ID | Prioridad | Tarea | Área | Responsable | Estado | Notas |
 |---|---|---|---|---|---|---|
