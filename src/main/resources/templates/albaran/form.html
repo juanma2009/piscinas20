@@ -58,6 +58,12 @@
                     </a>
                 </div>
 
+                <!-- Avisos flash (P-116): mismo patrón que factura/ver.html y factura/listarFacturaCon.html -->
+                <div th:if="${error}" class="alert alert-danger mx-3 mt-2" role="alert" th:text="${error}"></div>
+                <div th:if="${warning}" class="alert alert-warning mx-3 mt-2" role="alert" th:text="${warning}"></div>
+                <div th:if="${success}" class="alert alert-success mx-3 mt-2" role="status" th:text="${success}"></div>
+                <div th:if="${info}" class="alert alert-info mx-3 mt-2" role="status" th:text="${info}"></div>
+
                 <ul class="nav nav-tabs" role="tablist">
                     <li class="nav-item">
                         <a class="nav-link active" data-toggle="tab" href="#general" role="tab">Informacion General</a>
