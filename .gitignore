@@ -72,3 +72,8 @@ local.properties
 *.backup
 *.old
 
+
+### Documentación del proyecto y agentes de Claude Code (excepción a *.md) ###
+!docs/proyecto/**/*.md
+!.claude/agents/*.md
+!.claude/skills/**/*.md
