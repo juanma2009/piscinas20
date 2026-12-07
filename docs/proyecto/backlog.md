@@ -5,18 +5,28 @@ Las tareas T-xxx son propuestas: el equipo solo las ejecuta cuando Juanma las en
 Espejo en Trello: tablero "Taller Joyería (piscinas20)".
 
 ## Peticiones de Juanma
-| ID | Petición | Estado | PR |
-|---|---|---|---|
-| P-114 | Procfile correcto para Heroku (T-002) | En revisión (PR) | #124 |
-| P-115 | Empleado del pedido: usuario logueado en vez de "Anselmo" (T-007) | Esperando a Juanma — 2 preguntas en el issue (spec `specs/P-115-empleado-pedido.md`) | — |
-| P-116 | No ocultar errores en clientes, facturas y albaranes (T-008) | En revisión (PR) — spec `specs/P-116-no-ocultar-errores.md` | ver daily 2026-12-07 |
-| P-117 | Presupuestos: crear, imprimir y enviar por email/WhatsApp (3 fases) | Pendiente — en cola | — |
-| P-118 | Web para clientes: catálogo y pedidos personalizados (2 fases) | Pendiente — en cola | — |
-| P-119 | Contabilidad del taller: ingresos, gastos, saldo e informe trimestral (4 fases) | Pendiente — en cola | — |
-| P-120 | Log de auditoría: quién entra, dónde, qué hace y cuándo | Pendiente — en cola | — |
-| P-121 | Roles Administrador, Tienda y Taller con permisos por sección | Pendiente — en cola | Relacionado con P-115 (qué usuarios cuentan como empleados). |
-| P-122 | Seguimiento de pedidos para el cliente por WhatsApp | Pendiente — en cola | Relacionado con P-117 (envío por WhatsApp). |
-| P-123 | Guías básicas de cada sección y vídeos de demostración | Pendiente — en cola | — |
+_Actualizado: 2026-12-07 tarde. Hay 17 peticiones abiertas (#114–#130)._
+Tamaño: S (1 PR) · M (2–3 PR) · L (3–4 PR) · XL (4 o más PR).
+La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga Juanma: si no indica otra cosa, se trabaja en este orden.
+
+| Orden | ID | Petición | Tamaño | Estado | Depende de / relación | PR |
+|---|---|---|---|---|---|---|
+| — | P-114 | Procfile correcto para Heroku (T-002) | S | En revisión (PR) | — | #124 |
+| — | P-116 | No ocultar errores en clientes, facturas y albaranes (T-008) | S | En revisión (PR) — spec `specs/P-116-no-ocultar-errores.md` | — | #124 |
+| 1 | P-115 | Empleado del pedido: usuario logueado en vez de "Anselmo" (T-007) | S | Esperando a Juanma — 2 preguntas en el issue (spec `specs/P-115-empleado-pedido.md`) | Relacionado con P-121 (roles) | — |
+| 2 | P-126 | Activar/desactivar el SMS de pedido terminado y texto editable desde Configuración | S–M | Pendiente | Base de plantillas de mensajes para P-117 y P-122 | — |
+| 3 | P-130 | Informe (PDF/Excel) de la página de Inventario | S | Pendiente | Si es Excel, misma librería que P-119 (Apache POI) | — |
+| 4 | P-121 | Roles Administrador, Tienda y Taller con permisos por sección | M | Pendiente | Responde en parte a P-115; afecta a menús y seguridad | — |
+| 5 | P-128 | Listas desplegables configurables desde administración | M | Pendiente | Afecta a formularios de pedidos (metales, piezas, tipos…) | — |
+| 6 | P-117 | Presupuestos: crear, imprimir (PDF) y enviar por email/WhatsApp | L (3 fases) | Pendiente | Plantillas de P-126 para WhatsApp | — |
+| 7 | P-120 | Log de auditoría: accesos, navegación y acciones | L | Pendiente | Mejor después de P-121; reutilizable por P-119 | — |
+| 8 | P-125 | Pedidos automáticos al proveedor por stock mínimo | M | Pendiente | Inventario y proveedores | — |
+| 9 | P-119 | Contabilidad del taller: ingresos, gastos, saldo e informe trimestral | XL (4 fases) | Pendiente | Auditoría (P-120), Excel (P-130) | — |
+| 10 | P-122 | Seguimiento de pedidos para el cliente por WhatsApp (web pública) | L | Pendiente | P-126 (plantillas); endpoint público como P-118 | — |
+| 11 | P-118 | Web para clientes: catálogo y pedidos personalizados | L (2 fases) | Pendiente | Endpoint público y antiabuso compartidos con P-122 | — |
+| 12 | P-127 | Copias de la BD: crear, descargar, exportar e importar | M | Pendiente — necesitará decisiones de Juanma (dónde se guardan las copias, acceso solo superadmin) | Toca credenciales y Heroku: no se ejecuta sin su visto bueno | — |
+| 13 | P-129 | Certificación de piedras: laboratorio, envío, seguimiento y certificado | L | Pendiente | Productos y pedidos | — |
+| 14 | P-123 | Guías por sección y vídeos de demostración | M | Pendiente | Al final, cuando las secciones nuevas existan | — |
 
 ## Propuestas (backlog técnico)
 

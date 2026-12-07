@@ -5,7 +5,7 @@ _Última actualización: 2026-12-07 tarde (primeras peticiones de Juanma)._
 ## Resumen
 - **master**: `ab9b679` — CI "Compilar y testear" en verde (2026-12-07).
 - **Producción**: Heroku app `taller`, desplegada `ab9b679` con éxito (2026-12-07). El 2026-12-06 estuvo caída por H14 (sin dyno web); Juanma encendió el dyno y vuelve a funcionar.
-- **Peticiones de Juanma**: 10 abiertas (#114–#123) — 2 en revisión en PR #124 (P-114, P-116), 1 esperando respuesta (P-115), 7 en cola (P-117 a P-123).
+- **Peticiones de Juanma**: 17 abiertas (#114–#130) — 2 en revisión en PR #124 (P-114, P-116), 1 esperando respuesta (P-115), 14 en cola con orden propuesto en `backlog.md`.
 - **Backlog técnico**: 12 tareas — 0 hechas, 2 en revisión, 1 esperando a Juanma, 5 pendientes, 4 bloqueadas.
 
 ## Módulos implementados
