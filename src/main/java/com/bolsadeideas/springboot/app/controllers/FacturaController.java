@@ -111,12 +111,11 @@ public class FacturaController {
 
         try {
             recurso = uploadFileService.load(filename);
+            return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + recurso.getFilename() + "\"").body(recurso);
         } catch (MalformedURLException e) {
-            // TODO Auto-generated catch block
-            e.printStackTrace();
+            log.error("No se pudo cargar el fichero subido '{}'", filename, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
-
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + recurso.getFilename() + "\"").body(recurso);
     }
 
 
@@ -518,8 +517,12 @@ public class FacturaController {
         try {
             gestorService.enviarFacturas(empresaId, facturaIds);
             flash.addFlashAttribute("success", "Facturas enviadas al gestor y contabilizadas.");
+        } catch (IllegalStateException e) {
+            log.warn("Envío al gestor rechazado (empresa {}, facturas {}): {}", empresaId, facturaIds, e.getMessage());
+            flash.addFlashAttribute("error", mensajeError(e, ERROR_ENVIO_GESTOR));
         } catch (Exception e) {
-            flash.addFlashAttribute("error", e.getMessage());
+            log.error("Error enviando facturas {} al gestor (empresa {})", facturaIds, empresaId, e);
+            flash.addFlashAttribute("error", mensajeError(e, ERROR_ENVIO_GESTOR));
         }
         return "redirect:/facturas/listarFacturasSinContabilizar";
     }
@@ -544,9 +547,24 @@ public class FacturaController {
         try {
             gestorService.reenviarFactura(empresaId, id);
             flash.addFlashAttribute("success", "Factura reenviada al gestor.");
+        } catch (IllegalStateException e) {
+            log.warn("Reenvío al gestor rechazado (empresa {}, factura {}): {}", empresaId, id, e.getMessage());
+            flash.addFlashAttribute("error", mensajeError(e, ERROR_REENVIO_GESTOR));
         } catch (Exception e) {
-            flash.addFlashAttribute("error", e.getMessage());
+            log.error("Error reenviando la factura {} al gestor (empresa {})", id, empresaId, e);
+            flash.addFlashAttribute("error", mensajeError(e, ERROR_REENVIO_GESTOR));
         }
         return destino;
+    }
+
+    private static final String ERROR_ENVIO_GESTOR =
+            "No se pudieron enviar las facturas al gestor. Inténtalo de nuevo o contacta con soporte.";
+    private static final String ERROR_REENVIO_GESTOR =
+            "No se pudo reenviar la factura al gestor. Inténtalo de nuevo o contacta con soporte.";
+
+    /** Mensaje para el usuario: el de la excepción si lo tiene, o el texto por defecto. */
+    private static String mensajeError(Exception e, String porDefecto) {
+        String mensaje = e.getMessage();
+        return (mensaje == null || mensaje.isBlank()) ? porDefecto : mensaje;
     }
 }

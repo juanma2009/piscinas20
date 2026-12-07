@@ -19,13 +19,11 @@ public class ServiceMetodo implements IMetodo {
 	
 	@Override
 	public List<MetodoPago> findAll() {
-		// TODO Auto-generated method stub
 		return metodo.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant());
 	}
 
 	@Override
 	public Page<MetodoPago> findAll(Pageable pageable) {
-		// TODO Auto-generated method stub
 		return metodo.findByEmpresaId(com.bolsadeideas.springboot.app.util.TenantContext.requireTenant(), pageable);
 	}
 
@@ -34,7 +32,6 @@ public class ServiceMetodo implements IMetodo {
 
 	@Override
 	public MetodoPago findOne(Long id) {
-		// TODO Auto-generated method stub
 		return metodo.findByIdAndEmpresaId(id, com.bolsadeideas.springboot.app.util.TenantContext.requireTenant()).orElse(null);
 	}
 

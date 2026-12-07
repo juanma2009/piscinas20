@@ -28,7 +28,7 @@
 ## Despliegue y calidad
 - GitHub Actions `.github/workflows/ci.yml`: compila, tests (H2) y JAR en cada push/PR.
 - SonarCloud en los pull requests.
-- Heroku app `taller`: auto-deploy desde `master` esperando al CI.
+- Heroku app `taller`: auto-deploy desde `master` esperando al CI. Arranque definido en `Procfile` (proceso `web`, JAR `target/spring-boot-data-jpa-0.0.1-SNAPSHOT.jar`, puerto `$PORT`, opciones `$JAVA_OPTS`).
 - `render.yaml` y `Dockerfile` (Render) existen pero su uso está pendiente de decisión (T-005).
 
 ## Estructura de paquetes (`com.bolsadeideas.springboot.app`)

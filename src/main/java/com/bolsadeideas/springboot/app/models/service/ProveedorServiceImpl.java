@@ -35,7 +35,6 @@ public class ProveedorServiceImpl implements ProveedorService {
 	
 	@Override
 	public Proveedor findOne(Long id) {
-		// TODO Auto-generated method stub
 		return proveedorDao.findByNproveedorAndEmpresaId(id, empresaActual()).orElse(null);
 	}
 

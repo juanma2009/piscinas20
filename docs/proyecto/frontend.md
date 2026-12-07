@@ -40,3 +40,4 @@ Layout de administración: `admin/admin_layout.html`.
 - Scripts de página compatibles con la navegación SPA por AJAX.
 - Modales `mostrarMensaje` / `mostrarConfirmacion` en vez de `alert`/`confirm`.
 - Detectar sesión caducada en respuestas AJAX.
+- Avisos flash (`error`, `warning`, `success`, `info`): `admin/admin_layout.html` no los pinta, así que cada plantilla que reciba un redirect con flash debe incluirlos con `<div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>` (y `alert-warning`/`role="alert"`, `alert-success`/`role="status"`, `alert-info`/`role="status"`). Ejemplos: `factura/ver.html`, `factura/listarFacturaCon.html`, `albaran/form.html` (P-116).

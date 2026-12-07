@@ -57,7 +57,6 @@ public class ClienteServiceImpl implements IClienteService {
     @Override
     @Transactional(readOnly = true)
     public List<Cliente> findAll() {
-        // TODO Auto-generated method stub
         return clienteDao.findByEmpresaId(empresaActual());
     }
 
@@ -82,7 +81,6 @@ public class ClienteServiceImpl implements IClienteService {
     @Override
     @Transactional(readOnly = true)
     public Cliente findOne(Long id) {
-        // TODO Auto-generated method stub
         return clienteDao.findByIdAndEmpresaId(id, empresaActual()).orElse(null);
     }
 
@@ -129,7 +127,6 @@ public class ClienteServiceImpl implements IClienteService {
     @Override
     @Transactional(readOnly = true)
     public Producto findProductoById(Long id) {
-        // TODO Auto-generated method stub
         return productoDao.findByIdAndEmpresaId(id, empresaActual()).orElse(null);
     }
 
@@ -213,8 +210,12 @@ public class ClienteServiceImpl implements IClienteService {
         return clienteDao.findByEmpresaIdAndNombreContainingIgnoreCase(empresaActual(), cliente, pageable);
     }
 
+    /**
+     * Sin implementar: devuelve null. Solo lo usan MaterialController y ProveedoresController
+     * como {@code countCliente}, que no se muestra en ninguna plantilla. Pendiente de eliminar.
+     */
+    @Deprecated
     public Object count() {
-        // TODO Auto-generated method stub
         return null;
     }
 
@@ -324,11 +325,15 @@ public class ClienteServiceImpl implements IClienteService {
         }
     }
 
+    /**
+     * Sin implementar y sin llamadas. Lanza excepción para que un uso futuro falle de forma visible.
+     * Pendiente de eliminar junto con su declaración en {@link IClienteService}.
+     */
+    @Deprecated
     @Override
     public Page<Factura> findByClienteAndProveedorAndLugarAndEnviadoSS(String cliente, String proveedor, String lugar,
                                                                        Pageable pageable) {
-        // TODO Auto-generated method stub
-        return null;
+        throw new UnsupportedOperationException("findByClienteAndProveedorAndLugarAndEnviadoSS no está implementado");
     }
 
 
