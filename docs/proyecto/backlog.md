@@ -7,12 +7,16 @@ Espejo en Trello: tablero "Taller Joyería (piscinas20)".
 ## Peticiones de Juanma
 | ID | Petición | Estado | PR |
 |---|---|---|---|
-| P-114 | Procfile correcto para Heroku (T-002) | En revisión (PR) | ver daily 2026-12-07 |
+| P-114 | Procfile correcto para Heroku (T-002) | En revisión (PR) | #124 |
 | P-115 | Empleado del pedido: usuario logueado en vez de "Anselmo" (T-007) | Esperando a Juanma — 2 preguntas en el issue (spec `specs/P-115-empleado-pedido.md`) | — |
 | P-116 | No ocultar errores en clientes, facturas y albaranes (T-008) | En revisión (PR) — spec `specs/P-116-no-ocultar-errores.md` | ver daily 2026-12-07 |
 | P-117 | Presupuestos: crear, imprimir y enviar por email/WhatsApp (3 fases) | Pendiente — en cola | — |
 | P-118 | Web para clientes: catálogo y pedidos personalizados (2 fases) | Pendiente — en cola | — |
 | P-119 | Contabilidad del taller: ingresos, gastos, saldo e informe trimestral (4 fases) | Pendiente — en cola | — |
+| P-120 | Log de auditoría: quién entra, dónde, qué hace y cuándo | Pendiente — en cola | — |
+| P-121 | Roles Administrador, Tienda y Taller con permisos por sección | Pendiente — en cola | Relacionado con P-115 (qué usuarios cuentan como empleados). |
+| P-122 | Seguimiento de pedidos para el cliente por WhatsApp | Pendiente — en cola | Relacionado con P-117 (envío por WhatsApp). |
+| P-123 | Guías básicas de cada sección y vídeos de demostración | Pendiente — en cola | — |
 
 ## Propuestas (backlog técnico)
 
