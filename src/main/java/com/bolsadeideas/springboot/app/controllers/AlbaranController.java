@@ -4,18 +4,18 @@ package com.bolsadeideas.springboot.app.controllers;
 import java.io.IOException;
 
 import java.net.MalformedURLException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import javax.annotation.PostConstruct;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.validation.Valid;
 
 
 import com.bolsadeideas.springboot.app.models.entity.*;
-import lombok.extern.log4j.Log4j2;
+import lombok.extern.slf4j.Slf4j;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +25,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -51,7 +52,7 @@ import com.bolsadeideas.springboot.app.util.paginator.PageRender;
 @Controller
 @RequestMapping("/albaranes")
 @SessionAttributes("albaran")
-@Log4j2
+@Slf4j
 public class AlbaranController {
 
     //ACCESO A SERVICIOS
@@ -65,14 +66,6 @@ public class AlbaranController {
 
     @Autowired
     private IUploadFileService uploadFileService;
-
-    /**
-     * Se precarga con valores iniciales
-     */
-    @PostConstruct
-    public void init() {
-        // TODO document why this method is empty
-    }
 
     //VARIABLES
 
@@ -100,8 +93,7 @@ public class AlbaranController {
                 return ResponseEntity.notFound().build();
             }
         } catch (MalformedURLException e) {
-            // Manejar la excepción adecuadamente, por ejemplo, lanzar una excepción personalizada o registrarla.
-            e.printStackTrace();
+            log.error("No se pudo cargar el fichero subido '{}'", filename, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
@@ -227,13 +219,14 @@ public class AlbaranController {
             try {
                 uniqueFilename = uploadFileService.copy(foto);
             } catch (IOException e) {
-                // TODO Auto-generated catch block
-                e.printStackTrace();
+                log.error("No se pudo guardar el adjunto '{}' del albarán {}",
+                        foto.getOriginalFilename(), albaran.getNumeroAlbaran(), e);
+                flash.addFlashAttribute(ERROR, "No se pudo guardar el archivo adjunto. "
+                        + "El albarán se ha guardado sin foto; vuelve a intentarlo editándolo.");
             }
 
-            flash.addFlashAttribute("info", "Has subido correctamente '" + uniqueFilename + "'");
-
             if (uniqueFilename != null) {
+                flash.addFlashAttribute("info", "Has subido correctamente '" + uniqueFilename + "'");
                 albaran.setFoto(uniqueFilename);
             } else {
                 albaran.setFoto(null);
@@ -321,7 +314,7 @@ public class AlbaranController {
             // Generar el informe
             JasperPrint jasperPrint = clienteService.generateJasperPrints(cliente, tipo);
             //recorrer el informe
-            jasperPrint.getPages().forEach(System.out::println);
+            log.debug("Informe de albaranes generado con {} páginas", jasperPrint.getPages().size());
 
             // Convertir el informe a un arreglo de bytes en formato PDF
             byte[] pdfBytes = JasperExportManager.exportReportToPdf(jasperPrint);
@@ -335,8 +328,10 @@ public class AlbaranController {
             //redirigir a lista de pedidos
 
         } catch (Exception e) {
-            e.printStackTrace();
-            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+            log.error("Error generando el informe de albaranes (cliente '{}', tipo '{}')", cliente, tipo, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .contentType(new MediaType("text", "plain", StandardCharsets.UTF_8))
+                    .body("No se pudo generar el informe de albaranes.");
         }
     }
 

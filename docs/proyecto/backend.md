@@ -64,6 +64,10 @@ AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService Arc
 - ServletInitializer.java
 - SpringBootDataJpaApplication.java
 
+## Manejo de errores
+
+- Log con SLF4J (`LoggerFactory.getLogger(getClass())` o Lombok `@Slf4j`); nunca `catch` vacío, `printStackTrace()` ni `System.out`: `log.error("mensaje {}", id, e)` con la excepción como último argumento, y al usuario un flash `error` (o código HTTP en endpoints binarios) con texto no vacío. En el log solo identificadores técnicos, sin datos personales (P-116).
+
 ## Tests
 
 - FacturaNavigationTest.java
@@ -71,6 +75,7 @@ AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService Arc
 - FacturaVerTemplateTest.java
 - SoporteControllerTest.java
 - UserTenantAccessTest.java
+- AlbaranControllerErroresTest.java, ClienteControllerVerFotoTest.java, FacturaGestorErroresTest.java (helper `LogCaptura`), ClienteServiceImplStubsTest.java (P-116)
 - EmpresaVigenciaJpaTest.java
 - ItemFacturaSnapshotTest.java
 - AltaEmpresaServiceTest.java
@@ -88,4 +93,4 @@ AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService Arc
 
 ## Deuda conocida
 
-- `catch` autogenerados y TODO del IDE (T-008). Empleado fijo "Anselmo" en `PedidoController` (T-007).
+- `catch` autogenerados y TODO del IDE: resuelto en los ficheros de P-116; quedan `printStackTrace` en otros controladores fuera de ese alcance. Si falla la copia de la foto de un albarán que ya tenía foto, la anterior se pierde (se borra antes de copiar). `MvcConfig` sirve `/upload/**` desde `C:/temp/fotos/`. `ClienteServiceImpl.count()` @Deprecated (devuelve null). Empleado fijo "Anselmo" en `PedidoController` (T-007).
