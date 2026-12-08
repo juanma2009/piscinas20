@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="admin/admin_layout">
 <head>
@@ -46,6 +47,11 @@
                         <li class="nav-item">
                             <a class="nav-link" data-toggle="tab" href="#estados" role="tab">Estados</a>
                         </li>
+                        <li class="nav-item" sec:authorize="hasRole('ADMIN')">
+                            <a class="nav-link" data-toggle="tab" href="#mensajesCliente" role="tab">
+                                <i class="fas fa-sms mr-1"></i> Mensajes al cliente
+                            </a>
+                        </li>
                     </ul>
 
                     <div class="tab-content border-0">
@@ -54,6 +60,39 @@
                         <div class="tab-pane fade" id="metales" role="tabpanel"></div>
                         <div class="tab-pane fade" id="subgrupos" role="tabpanel"></div>
                         <div class="tab-pane fade" id="estados" role="tabpanel"></div>
+                        <!-- P-126: mensajes automáticos al cliente (solo ADMIN) -->
+                        <div class="tab-pane fade" id="mensajesCliente" role="tabpanel" sec:authorize="hasRole('ADMIN')">
+                            <div class="card border shadow-none mb-0">
+                                <div class="card-header" style="background: rgba(0,0,0,0.03) !important; color: #333 !important; border-bottom: 1px solid #dee2e6 !important;">
+                                    <h5 class="mb-0 font-weight-bold" style="font-size: 1rem; text-transform: none;">
+                                        <i class="fas fa-sms mr-1"></i> SMS de pedido terminado
+                                    </h5>
+                                </div>
+                                <div class="card-body">
+                                    <div id="smsTerminadoCargando" class="text-muted small">
+                                        <i class="fas fa-spinner fa-spin mr-1"></i> Cargando configuración...
+                                    </div>
+                                    <div id="smsTerminadoError" class="alert alert-danger d-none mb-0"></div>
+                                    <div id="smsTerminadoPanel" class="d-none">
+                                        <div class="custom-control custom-switch mb-3">
+                                            <input type="checkbox" class="custom-control-input" id="smsTerminadoActiva" disabled>
+                                            <label class="custom-control-label font-weight-bold" for="smsTerminadoActiva">
+                                                Enviar SMS al cliente cuando el pedido esté terminado
+                                            </label>
+                                        </div>
+                                        <p class="text-muted small mb-2">
+                                            Cuando un pedido pasa a <b>Fin</b>, el cliente recibe este SMS en el teléfono de su ficha.
+                                            Si el cliente no tiene teléfono, el pedido se guarda igualmente y se te avisa.
+                                        </p>
+                                        <label class="small font-weight-bold mb-1" for="smsTerminadoTexto">Texto actual del mensaje</label>
+                                        <textarea class="form-control bg-light" id="smsTerminadoTexto" rows="3" readonly></textarea>
+                                        <small class="form-text text-muted">
+                                            {pedido} se sustituye por el número del pedido al enviarlo.
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -246,8 +285,103 @@
                 });
             });
 
+            // ==========================================
+            // P-126: Mensajes al cliente (SMS de pedido terminado)
+            // ==========================================
+            const URL_SMS_TERMINADO = '/api/configuracion/mensajes/SMS_PEDIDO_TERMINADO';
+
+            // Respuesta HTML en vez de JSON = sesión caducada (página de login): no inyectarla
+            function esSesionCaducada(xhr) {
+                const ct = (xhr && xhr.getResponseHeader && xhr.getResponseHeader('Content-Type')) || '';
+                return ct.indexOf('text/html') !== -1
+                    || (xhr && typeof xhr.responseText === 'string' && /^\s*</.test(xhr.responseText));
+            }
+
+            function mensajeErrorSms(xhr, porDefecto) {
+                if (esSesionCaducada(xhr)) return 'Tu sesión ha caducado. Vuelve a iniciar sesión.';
+                if (xhr && xhr.status === 403) return 'Solo un administrador puede cambiar esta opción.';
+                if (xhr && xhr.responseJSON && xhr.responseJSON.error) return xhr.responseJSON.error;
+                return porDefecto;
+            }
+
+            function cabecerasCsrf() {
+                const token = $("meta[name='_csrf']").attr('content');
+                const header = $("meta[name='_csrf_header']").attr('content');
+                const h = {};
+                if (token && header) h[header] = token;
+                return h;
+            }
+
+            function pintarSmsTerminado(data) {
+                $('#smsTerminadoActiva').prop('checked', !!data.activa).prop('disabled', false);
+                $('#smsTerminadoTexto').val(data.texto || data.textoPorDefecto || '');
+                $('#smsTerminadoCargando').addClass('d-none');
+                $('#smsTerminadoError').addClass('d-none');
+                $('#smsTerminadoPanel').removeClass('d-none');
+            }
+
+            function initMensajesCliente() {
+                const $sw = $('#smsTerminadoActiva');
+                if ($sw.length === 0) return; // pestaña no visible (no ADMIN)
+
+                function errorCarga(xhr) {
+                    if (esSesionCaducada(xhr)) {
+                        window.location.href = '/login?error=session_expired';
+                        return;
+                    }
+                    $('#smsTerminadoCargando').addClass('d-none');
+                    $('#smsTerminadoError').removeClass('d-none')
+                        .text(mensajeErrorSms(xhr, 'No se ha podido cargar la configuración de mensajes.'));
+                }
+
+                $.ajax({
+                    url: URL_SMS_TERMINADO,
+                    type: 'GET',
+                    dataType: 'json',
+                    cache: false,
+                    success: function (data, status, xhr) {
+                        if (!data || typeof data !== 'object') {
+                            errorCarga(xhr);
+                            return;
+                        }
+                        pintarSmsTerminado(data);
+                    },
+                    error: errorCarga
+                });
+
+                $sw.off('change.p126').on('change.p126', function () {
+                    const activa = $(this).is(':checked');
+                    $sw.prop('disabled', true);
+                    $.ajax({
+                        url: URL_SMS_TERMINADO,
+                        type: 'PUT',
+                        contentType: 'application/json',
+                        dataType: 'json',
+                        headers: cabecerasCsrf(),
+                        data: JSON.stringify({ activa: activa }),
+                        success: function (data) {
+                            if (!data || typeof data !== 'object') {
+                                $sw.prop('checked', !activa).prop('disabled', false);
+                                mostrarMensaje('Error', 'Tu sesión ha caducado. Vuelve a iniciar sesión.', 'danger');
+                                return;
+                            }
+                            pintarSmsTerminado(data);
+                            mostrarMensaje('Guardado', data.activa
+                                ? 'Se enviará un SMS al cliente cuando su pedido esté terminado.'
+                                : 'Ya no se enviará SMS al cliente cuando su pedido esté terminado.', 'success');
+                        },
+                        error: function (xhr) {
+                            $sw.prop('checked', !activa).prop('disabled', false);
+                            const texto = $('<div>').text(mensajeErrorSms(xhr, 'No se ha podido guardar el cambio.')).html();
+                            mostrarMensaje('Error', texto, 'danger');
+                        }
+                    });
+                });
+            }
+
             $(document).ready(() => {
                 tipos.forEach(renderSection);
+                initMensajesCliente();
                 
                 // Fix for DataTable responsiveness on tab change
                 $('a[data-toggle="tab"]').on('shown.bs.tab', function (e) {
