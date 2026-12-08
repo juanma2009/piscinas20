@@ -1,6 +1,5 @@
 package com.bolsadeideas.springboot.app.controllers;
 
-import com.bolsadeideas.springboot.app.apisms.AppSms;
 import com.bolsadeideas.springboot.app.models.entity.*;
 import com.bolsadeideas.springboot.app.models.service.*;
 import com.bolsadeideas.springboot.app.models.service.redis.RedisQueueProducer;
@@ -84,6 +83,9 @@ public class PedidoController {
 
     @Autowired
     private ArchivoSubidaService archivoSubidaService;
+
+    @Autowired
+    private AvisoPedidoTerminadoService avisoPedidoTerminadoService;
 
     @Value("${app.redis.queue.enabled:false}")
     private boolean redisQueueEnabled;
@@ -473,7 +475,11 @@ public class PedidoController {
         }
     }
 
-    private void actualizarPedidoExistente(Pedido pedidoExistente, String observacion, String estado, String tipoPedido, String grupo, String pieza,String tipo, Double peso, String horas, Double cobrado, Date fechaEntrega, Date fechaFinalizado, String empleado, String ref, RedirectAttributes flash) {
+    /**
+     * Actualiza el pedido y, si pasa a "Fin", envía el SMS al cliente según la configuración de la empresa (P-126).
+     * @return aviso para mostrar al usuario (SMS no enviado por falta de teléfono o por error) o null.
+     */
+    private String actualizarPedidoExistente(Pedido pedidoExistente, String observacion, String estado, String tipoPedido, String grupo, String pieza,String tipo, Double peso, String horas, Double cobrado, Date fechaEntrega, Date fechaFinalizado, String empleado, String ref, RedirectAttributes flash) {
         log.info("📝 Iniciando actualización de pedido: {}", pedidoExistente.getNpedido());
         
         pedidoExistente.setObservacion(observacion);
@@ -494,33 +500,16 @@ public class PedidoController {
         log.info("📋 Datos actualizados - Estado: {}, Peso: {}, Cobrado: {},tipo:{}", estado, peso, cobrado,tipo);
 
         try {
-            if ("Fin".equalsIgnoreCase(pedidoExistente.getEstado()) && !pedidoExistente.getEnviadoSms()) {
-                enviarSms(pedidoExistente);
-            }
+            // P-126: el servicio decide (Fin, no enviado, opción activa, teléfono) y no guarda el pedido.
+            AvisoPedidoTerminadoService.ResultadoSms resultadoSms = avisoPedidoTerminadoService.notificarSiProcede(pedidoExistente);
             pedidoService.save(pedidoExistente);
             flash.addFlashAttribute("info", "Pedido actualizado con éxito");
             log.info("Pedido {} actualizado correctamente", pedidoExistente.getNpedido());
+            return resultadoSms.getAviso();
         } catch (Exception e) {
             log.error("Error al actualizar el pedido {}: {}", pedidoExistente.getNpedido(), e.getMessage(), e);
             flash.addFlashAttribute("error", "Error al actualizar el pedido: " + e.getMessage());
-        }
-    }
-
-    private void enviarSms(Pedido pedidoExistente) {
-        String destinatario = pedidoExistente.getCliente().getTelefono();
-        String mensaje = "Su pedido: " + pedidoExistente.getNpedido() + " ha sido finalizado. Gracias por su confianza, puede pasar a recoger cuando pueda!";
-
-        AppSms sms = new AppSms();
-        ResponseEntity<String> response = sms.sendMessage(destinatario, mensaje);
-
-        if (response.getStatusCode() == HttpStatus.OK) {
-            pedidoExistente.setEnviadoSms(true);
-            pedidoExistente.setEstadoEnvioSms("Mensaje: " + response.getStatusCode());
-            pedidoExistente.setFechaEnvioSms(new Date());
-            log.info("Mensaje enviado con éxito: " + response.getBody());
-        } else {
-            pedidoExistente.setEstadoEnvioSms("Error en el envío: " + response.getStatusCode());
-            log.error("Error al enviar el mensaje: " + response.getStatusCode());
+            return null;
         }
     }
 
@@ -611,7 +600,7 @@ public class PedidoController {
             if (esActualizacion) {
                 Pedido pedidoExistente = pedidoService.findOne(npedido);
                 if (pedidoExistente != null) {
-                    actualizarPedidoExistente(pedidoExistente, observacion, estado, tipoPedido, grupo, pieza, tipo,
+                    String avisoSms = actualizarPedidoExistente(pedidoExistente, observacion, estado, tipoPedido, grupo, pieza, tipo,
                             pesoDouble, horasSaneadas, cobradoDouble, fechaEntrega, fechaFinalizado, empleado, ref, flash);
 
                     status.setComplete();
@@ -621,7 +610,10 @@ public class PedidoController {
                     response.put("info", "Pedido actualizado con éxito");
                     response.put("npedido", pedidoExistente.getNpedido());
                     response.put("clienteId", pedidoExistente.getCliente().getId());
-                    
+                    if (avisoSms != null) {
+                        response.put("aviso", avisoSms);
+                    }
+
                     // Detectamos si hay archivos para el procesamiento en segundo plano
                     boolean hayArchivosDrive = googleDriveFileIds != null && googleDriveFileIds.length > 0;
                     response.put("tieneArchivos", (files != null && files.length > 0) || hayArchivosDrive);
