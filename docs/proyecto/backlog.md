@@ -18,7 +18,7 @@ La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga J
 | 3 | P-130 | Informe (PDF/Excel) de la página de Inventario | S | Pendiente | Si es Excel, misma librería que P-119 (Apache POI) | — |
 | 4 | P-121 | Roles Administrador, Tienda y Taller con permisos por sección | M | Pendiente | Responde en parte a P-115; afecta a menús y seguridad | — |
 | 5 | P-128 | Listas desplegables configurables desde administración | M | Pendiente | Afecta a formularios de pedidos (metales, piezas, tipos…) | — |
-| 6 | P-117 | Presupuestos: crear, imprimir (PDF) y enviar por email/WhatsApp | L (3 fases) | Pendiente | Plantillas de P-126 para WhatsApp | — |
+| 6 | P-117 | Presupuestos: crear, imprimir (PDF) y enviar por email/WhatsApp | L (3 fases + fase 4 opcional) | Esperando a Juanma — spec `specs/P-117-presupuestos.md`; D1 (estados y validez) y D5 (líneas) bloquean la fase 1; preguntas en el issue (2026-12-08) | Fase 1 independiente de #131; fases 3 y 4 dependen de #131 (plantillas, `PedidoController`) | — |
 | 7 | P-120 | Log de auditoría: accesos, navegación y acciones | L | Pendiente | Mejor después de P-121; reutilizable por P-119 | — |
 | 8 | P-125 | Pedidos automáticos al proveedor por stock mínimo | M | Pendiente | Inventario y proveedores | — |
 | 9 | P-119 | Contabilidad del taller: ingresos, gastos, saldo e informe trimestral | XL (4 fases) | Pendiente | Auditoría (P-120), Excel (P-130) | — |
@@ -32,7 +32,7 @@ La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga J
 
 | ID | Prioridad | Tarea | Área | Responsable | Estado | Notas |
 |---|---|---|---|---|---|---|
-| T-001 | 🔴 | Sacar credenciales del repositorio (`configVaraiblesEntorno.env`, Redis y BD en `application.properties`, `cred.json`, `service-account.json`) y usar solo variables de entorno | backend | dev-backend | Bloqueado — necesita a Juanma | Antes de quitar los valores por defecto, Juanma debe confirmar que las Config Vars de Heroku están completas y rotar cada clave (BD, Redis, Cloudinary, Google, Gmail, Infobip). Si no, producción se cae. |
+| T-001 | 🔴 | Sacar credenciales del repositorio (`configVaraiblesEntorno.env`, Redis y BD en `application.properties`, `cred.json`, `service-account.json`) y usar solo variables de entorno | backend | dev-backend | Bloqueado — necesita a Juanma | Antes de quitar los valores por defecto, Juanma debe confirmar que las Config Vars de Heroku están completas y rotar cada clave (BD, Redis, Cloudinary, Google, Gmail, Infobip). Si no, producción se cae. Detectado el 2026-12-08 (spec P-117): `application-dev.properties:71-72` lleva como valor por defecto de `MAIL_USER`/`MAIL_PASS` una cuenta de Gmail y su contraseña de aplicación en claro; conviene rotarla antes de la fase 2 de P-117. |
 | T-002 | 🟠 | `Procfile` correcto (sustituye `Procfile.txt`; JAR `spring-boot-data-jpa-0.0.1-SNAPSHOT.jar`) | despliegue | dev-backend | En revisión (PR) — P-114 | Al fusionar redepliega Heroku: comprobar que arranca. |
 | T-003 | 🟡 | Limpieza: ficheros de `DELETE_THESE_FILES.txt`, `.exe`, `.winmd`, `dependency-reduced-pom.xml`, `COMMIT_MSG*.txt`, resúmenes antiguos | general | dev-backend | Pendiente | Comprobar que nada referencia a `ChecklistTranslation*` antes de borrar. |
 | T-004 | 🟡 | `Dockerfile` usa Java 11 y el proyecto es Java 17 | despliegue | dev-backend | Pendiente | Solo relevante si se usa Render/Docker (ver T-005). |
