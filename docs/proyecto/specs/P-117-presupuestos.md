@@ -290,6 +290,7 @@ Reglas:
 - `PresupuestoConversionService.convertirEnPedido(presupuesto)` (transaccional e idempotente), usado por "Aceptar" del taller y por la aceptación del cliente.
 - Estado `CONVERTIDO` en `EstadoPresupuesto`; un convertido no se puede reabrir ni editar.
 - Notificación al taller y enlaces cruzados presupuesto ↔ pedido ↔ factura.
+- Checklist del taller (D4): al convertir, rellenar "Presupuesto orientativo" (A013) con el total y marcar "Presupuesto final aceptado" (E005), solo si están vacíos.
 - `FacturaController`: si el pedido viene de un presupuesto, precargar las líneas en el formulario de factura.
 - **Pruebas:** conversión idempotente, líneas copiadas a la factura, aislamiento por empresa.
 
@@ -300,7 +301,7 @@ Reglas:
 | D1 | Estados y fecha de validez | **Respondida por Juanma (2026-12-09): "como lo hacen las aplicaciones de presupuestos"** (S1–S3). | Resuelta. |
 | D2 | Convertir un presupuesto aceptado en pedido o factura | **Respondida por Juanma (2026-12-09): "la lógica de otras aplicaciones de gestión de presupuesto, pedido y factura"**, y que el cliente acepte desde su enlace recibido por SMS y se cree automáticamente el pedido al taller. Ver "Flujo presupuesto → pedido → factura" y fases 3 y 4. | Resuelta. |
 | D3 | WhatsApp: `wa.me` o API de WhatsApp Business | **Resuelta por la respuesta de D2:** el canal principal es **SMS (Infobip)** con el enlace a la página del cliente; WhatsApp `wa.me` queda como botón complementario gratuito. | Resuelta. |
-| D4 | Enlace con el checklist del taller ("Presupuesto orientativo" A013 y "Presupuesto final aceptado" E005) | En la fase 1, ninguno. Más adelante, cuando un presupuesto enlazado a un pedido pase a `ACEPTADO`, se marcaría E005 y se pondría el total en A013 del checklist de ese pedido (si existe y el ítem no está en solo lectura). El checklist es por pedido, así que solo tiene sentido con el enlace de D2. | **No.** |
+| D4 | Enlace con el checklist del taller ("Presupuesto orientativo" A013 y "Presupuesto final aceptado" E005) | **Respondida por Juanma (2026-12-09): OK.** En la fase 4, al convertir el presupuesto en pedido se pone el total en A013 y se marca E005 en el checklist de ese pedido, solo si esos ítems están vacíos y no son de solo lectura (no se pisa lo rellenado a mano). | Resuelta. |
 | D5 | Líneas del presupuesto: texto libre o solo productos del catálogo | **Respondida por Juanma (2026-12-09): solo productos del catálogo** (S4). Cantidad decimal, precio editable, descuento por línea; nunca descuenta inventario. Consecuencia: la mano de obra, engastes o diseño tienen que existir como productos del catálogo para poder presupuestarlos. | Resuelta. |
 | D6 | Enlace público al presupuesto | **Resuelta por la respuesta de D2:** página del cliente `/p/presupuesto/{token}` con token aleatorio que caduca con la validez, donde descarga el PDF y acepta o rechaza. | Resuelta. |
 | D7 | ¿Guardar copia del PDF tal como se envió? | Sí, en la fase 2 (`pdf_enviado`): permite demostrar qué precio se ofreció si el presupuesto se edita después. | **No** (fase 2). |
