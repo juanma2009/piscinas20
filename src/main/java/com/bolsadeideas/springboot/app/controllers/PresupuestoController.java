@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 
 /**
@@ -101,11 +102,12 @@ public class PresupuestoController {
             // Un filtro mal formado (estado o fecha inválidos) se ignora en vez de dar 400.
             model.addAttribute(WARNING, "Se han ignorado filtros no válidos.");
         }
-        Page<Presupuesto> encontrados = presupuestoService.buscar(filtro, PageRequest.of(Math.max(page, 0), TAMANO_PAGINA));
-        Page<Presupuesto> presupuestos = encontrados != null ? encontrados : Page.empty();
+        Page<Presupuesto> presupuestos = Objects.requireNonNull(
+                presupuestoService.buscar(filtro, PageRequest.of(Math.max(page, 0), TAMANO_PAGINA)));
+        String urlListado = Objects.requireNonNull(filtro.urlListado("/presupuestos/listar"));
         model.addAttribute(TITULO, "Presupuestos");
         model.addAttribute("presupuestos", presupuestos);
-        model.addAttribute("page", new PageRender<>(filtro.urlListado("/presupuestos/listar"), presupuestos));
+        model.addAttribute("page", new PageRender<>(urlListado, presupuestos));
         model.addAttribute("filtro", filtro);
         List<Cliente> clientes = presupuestoService.clientesDeEmpresa();
         model.addAttribute("clientes", clientes);
