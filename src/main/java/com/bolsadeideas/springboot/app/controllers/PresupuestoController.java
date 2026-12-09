@@ -92,10 +92,11 @@ public class PresupuestoController {
     // ---------------------------------------------------------------- listado
 
     @GetMapping({"", "/", "/listar"})
-    public String listar(@ModelAttribute("filtro") FiltroPresupuesto filtro,
+    public String listar(@ModelAttribute("filtro") FiltroPresupuesto filtroRecibido,
                          BindingResult filtroErrores,
                          @RequestParam(name = "page", defaultValue = "0") int page,
                          Model model) {
+        FiltroPresupuesto filtro = filtroRecibido != null ? filtroRecibido : new FiltroPresupuesto();
         if (filtroErrores.hasErrors()) {
             // Un filtro mal formado (estado o fecha inválidos) se ignora en vez de dar 400.
             model.addAttribute(WARNING, "Se han ignorado filtros no válidos.");
