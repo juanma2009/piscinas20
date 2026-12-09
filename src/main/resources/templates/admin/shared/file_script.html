@@ -24,12 +24,51 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.css" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.js"></script>
 <script>
+    // Textos de DataTables 1.13 / Responsive 2.5 en castellano (es-ES), definidos aquí una sola vez.
+    // No se descarga el JSON de traducción del CDN de DataTables: la CSP (connect-src) lo bloquea y la
+    // tabla se quedaba en inglés. Las páginas que configuran su propia tabla usan
+    // `language: window.DATATABLES_ES` (o heredan los defaults de abajo).
+    window.DATATABLES_ES = window.DATATABLES_ES || {
+        processing: "Procesando...",
+        search: "Buscar:",
+        searchPlaceholder: "",
+        lengthMenu: "Mostrar _MENU_ registros",
+        info: "Mostrando _START_ a _END_ de _TOTAL_ registros",
+        infoEmpty: "Mostrando 0 a 0 de 0 registros",
+        infoFiltered: "(filtrado de un total de _MAX_ registros)",
+        infoPostFix: "",
+        thousands: ".",
+        decimal: ",",
+        loadingRecords: "Cargando...",
+        zeroRecords: "No se encontraron resultados",
+        emptyTable: "No hay datos disponibles",
+        paginate: {
+            first: "Primero",
+            previous: "Anterior",
+            next: "Siguiente",
+            last: "Último"
+        },
+        aria: {
+            sortAscending: ": activar para ordenar la columna de manera ascendente",
+            sortDescending: ": activar para ordenar la columna de manera descendente",
+            paginate: {
+                first: "Primero",
+                previous: "Anterior",
+                next: "Siguiente",
+                last: "Último"
+            }
+        },
+        select: {
+            rows: { _: "%d filas seleccionadas", 1: "1 fila seleccionada" }
+        }
+    };
+
     (function () {
         if (!$.fn.dataTable) return;
 
         // Defaults globales (base)
         $.extend(true, $.fn.dataTable.defaults, {
-            language: { url: "//cdn.datatables.net/plug-ins/1.13.8/i18n/es-ES.json" },
+            language: window.DATATABLES_ES,
             paging: true,
             searching: true,
             lengthMenu: [5, 10, 15, 25],

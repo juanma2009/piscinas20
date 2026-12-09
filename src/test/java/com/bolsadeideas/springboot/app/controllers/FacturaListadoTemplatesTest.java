@@ -8,6 +8,8 @@ import nz.net.ultraq.thymeleaf.LayoutDialect;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -228,6 +230,54 @@ class FacturaListadoTemplatesTest {
             assertEquals(2, html.split("class=\"btn btn-outline-primary btn-sm factura-accion\"", -1).length - 1, "Ver en cada fila");
             assertEquals(2, html.split("class=\"btn btn-outline-success btn-sm factura-accion\"", -1).length - 1, "Enviar/Reenviar en cada fila");
             assertEquals(2, html.split("aria-label=\"Ver factura\"", -1).length - 1, "aria-label de Ver");
+        }
+    }
+
+    // ------------------------------------------------------------------ DataTables en castellano (sin CDN de traducciones)
+
+    private static String leer(Resource r) throws Exception {
+        return new String(r.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void fileScriptDefineLosTextosDeDataTablesEnCastellanoSinCdn() throws Exception {
+        String js = leer(new ClassPathResource("templates/admin/shared/file_script.html"));
+        assertFalse(js.contains("cdn.datatables.net/plug-ins"), "La CSP bloquea el JSON de traducciones del CDN");
+        assertTrue(js.contains("window.DATATABLES_ES"), "Objeto global de traducciones");
+        assertTrue(js.contains("language: window.DATATABLES_ES"), "Los defaults usan el objeto global");
+        for (String texto : new String[]{"\"Buscar:\"", "\"Siguiente\"", "\"Anterior\"",
+                "\"Mostrar _MENU_ registros\"", "\"Mostrando _START_ a _END_ de _TOTAL_ registros\"",
+                "\"No se encontraron resultados\"", "\"No hay datos disponibles\""}) {
+            assertTrue(js.contains(texto), "file_script define " + texto);
+        }
+        // Se define antes que los defaults (y antes de cualquier página cargada por AJAX).
+        assertTrue(js.indexOf("window.DATATABLES_ES =") < js.indexOf("$.fn.dataTable.defaults"));
+    }
+
+    @Test
+    void ningunaPlantillaNiScriptPropioCargaTraduccionesDeDataTablesDelCdn() throws Exception {
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        int revisados = 0;
+        for (String patron : new String[]{"classpath*:templates/**/*.html", "classpath*:static/js/**/*.js"}) {
+            for (Resource r : resolver.getResources(patron)) {
+                String texto = leer(r);
+                assertFalse(texto.contains("cdn.datatables.net/plug-ins"), "Traducción por CDN en " + r.getFilename());
+                assertFalse(Pattern.compile("language\\s*:\\s*\\{\\s*\"?url\"?\\s*:").matcher(texto).find(),
+                        "language.url en " + r.getFilename());
+                revisados++;
+            }
+        }
+        assertTrue(revisados > 10, "Se han revisado las plantillas");
+    }
+
+    @Test
+    void paginadorDelServidorEnCastellano() throws Exception {
+        String nav = leer(new ClassPathResource("templates/paginator-nav.html"));
+        assertTrue(nav.contains(">Primera<"));
+        assertTrue(nav.contains(">&Uacute;ltima<"));
+        assertTrue(nav.contains("&laquo;") && nav.contains("&raquo;"));
+        for (String ingles : new String[]{"First", "Last", "Previous", "Next"}) {
+            assertFalse(nav.contains(">" + ingles + "<"), "Sin " + ingles);
         }
     }
 
