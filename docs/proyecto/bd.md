@@ -67,3 +67,55 @@ Siguiente número libre: `V1006__`. Sin Flyway: se aplican a mano en producción
 - NumeracionFacturaJpaTest.java
 - NumeracionRegistroJpaTest.java
 - TenantIsolationJpaTest.java
+
+## Presupuestos (P-117, fase 1)
+
+Entidades nuevas: `Presupuesto` (tabla `presupuestos`), `ItemPresupuesto` (tabla `presupuestos_items`) y el enum `EstadoPresupuesto`. Repositorio `PresupuestoDao` (+ `PresupuestoSpecs`). Tests: `PresupuestoDaoJpaTest` y `TenantIsolationJpaTest` (incluye presupuestos). _(Las listas generales de arriba se completarán cuando se fusione el PR #131, para no generar conflictos.)_
+
+Script de referencia: `V1009__presupuestos.sql` (`V1008` queda reservada para P-126 fase 2, PR #131; siguiente libre tras ambos: `V1010__`) (idempotente, se aplica a mano en producción; `ddl-auto=update` crea las tablas, pero no el `ON DELETE CASCADE` ni los `DEFAULT`).
+
+### `presupuestos` (`Presupuesto`)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | BIGSERIAL PK | |
+| empresa_id | BIGINT NOT NULL → empresas(id) | multiempresa; `@PrePersist` la toma de `TenantContext` si falta |
+| cliente_id | BIGINT NOT NULL → clientes(id) | |
+| pedido_id | BIGINT NULL → pedido(npedido) | pedido asociado opcional (S8) |
+| numero | VARCHAR(20) NOT NULL | `PR-AAAA-NNNNNN` |
+| ejercicio, numero_serie | INTEGER NOT NULL | contador por empresa y año |
+| fecha_emision, fecha_validez | DATE NOT NULL | `LocalDate` |
+| estado | VARCHAR(20) NOT NULL | `BORRADOR`, `ENVIADO`, `ACEPTADO`, `RECHAZADO`. `CADUCADO` nunca se guarda (la entidad lo impide) |
+| concepto | VARCHAR(255) | |
+| observaciones, condiciones | VARCHAR(2000) | |
+| iva_porcentaje | NUMERIC(5,2) NOT NULL | 21/10/4 |
+| retencion_irpf | NUMERIC(5,2) NULL | solo clientes empresa; null = sin retención |
+| cuota_retencion | NUMERIC(12,2) NOT NULL DEFAULT 0 | |
+| base_imponible, cuota_iva, total | NUMERIC(12,2) NOT NULL | calculados y guardados por el servicio |
+| creado_por | VARCHAR(100) | |
+| create_at, update_at | TIMESTAMP | `@PrePersist` / `@PreUpdate` |
+| fecha_envio, fecha_respuesta | TIMESTAMP NULL | envío (fases 2-3) y aceptación/rechazo |
+
+- Clave única `uk_presupuestos_empresa_ejercicio_numero (empresa_id, ejercicio, numero_serie)`.
+- Índices `ix_presupuestos_empresa_fecha`, `ix_presupuestos_empresa_cliente`, `ix_presupuestos_empresa_estado`.
+- `@Filter(tenantFilter)` (el `@FilterDef` está en `Factura`).
+
+### `presupuestos_items` (`ItemPresupuesto`)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | BIGSERIAL PK | |
+| presupuesto_id | BIGINT NOT NULL → presupuestos(id) ON DELETE CASCADE | índice `ix_presupuestos_items_presupuesto` |
+| producto_id | BIGINT NOT NULL → productos(id) | solo productos del catálogo (S4) |
+| orden | INTEGER NOT NULL | `@OrderBy("orden")` |
+| concepto | VARCHAR(500) NOT NULL | snapshot del nombre del producto |
+| cantidad | NUMERIC(12,3) NOT NULL | |
+| precio_unitario | NUMERIC(12,2) NOT NULL | snapshot, sin IVA |
+| descuento | NUMERIC(5,2) NOT NULL DEFAULT 0 | % |
+| importe | NUMERIC(12,2) NOT NULL | calculado por el servicio |
+
+### `PresupuestoDao` y `PresupuestoSpecs`
+- `Optional<Presupuesto> findByIdAndEmpresaId(Long id, Long empresaId)`
+- `Optional<Presupuesto> findDetalle(Long id, Long empresaId)`: carga cliente, empresa, pedido y líneas.
+- `Integer ultimoNumero(Long empresaId, Integer ejercicio)`: 0 si no hay ninguno.
+- `Page<Presupuesto> findByEmpresaIdAndClienteId(Long empresaId, Long clienteId, Pageable pageable)`
+- `findAll(PresupuestoSpecs.filtrar(empresaId, clienteId, estado, desde, hasta, numero, hoy), pageable)`: el primer predicado es siempre la empresa (lanza `IllegalArgumentException` si es null). `CADUCADO` = `BORRADOR`/`ENVIADO` con validez < hoy; filtrar por `BORRADOR` o `ENVIADO` excluye los caducados. `numero` busca por texto contenido sin distinguir mayúsculas (escapa `%` y `_`). Orden del listado: `PresupuestoSpecs.ORDEN_LISTADO` (fecha de emisión desc, número desc).
+- No usar `findById`/`findAll()` heredados sin empresa.

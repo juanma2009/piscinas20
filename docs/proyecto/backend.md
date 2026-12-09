@@ -64,6 +64,51 @@ AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService Arc
 - ServletInitializer.java
 - SpringBootDataJpaApplication.java
 
+## Presupuestos (P-117 fase 1)
+
+Spec: `docs/proyecto/specs/P-117-presupuestos.md`. Entidades y DAO en `bd.md`. Controladores nuevos: `PresupuestoController` (`/presupuestos`) y `RestPresupuestoController` (`/api/presupuesto/`). Servicios nuevos: `NumeracionPresupuestoService`, `PresupuestoCalculoService`, `PresupuestoService`, `PresupuestoPdfService` (y la excepción `PresupuestoValidacionException`). _(Las tablas generales de arriba se completarán cuando se fusione el PR #131, para no generar conflictos.)_
+
+### Servicios
+- `NumeracionPresupuestoService.asignar(p, empresaId)`: bloquea la empresa (`bloquearParaNumeracion`) y asigna `PR-AAAA-NNNNNN` con `ultimoNumero(empresa, año de emisión) + 1`. Lanza `IllegalArgumentException` si ya tiene número.
+- `PresupuestoCalculoService` (sin estado): `calcular(p)` rellena `importe` de cada línea, `baseImponible`, `cuotaIva`, `cuotaRetencion` y `total` (S5, `BigDecimal` `HALF_UP`); `validar(p)` devuelve los mensajes del criterio 5 (cliente, fechas, IVA 21/10/4, IRPF solo empresa y 0–100, al menos una línea, producto, cantidad > 0, precio ≥ 0, descuento 0–100, longitudes). `TIPOS_IVA` para el selector.
+- `PresupuestoService` (`@Transactional`, empresa de `TenantContext.requireTenant()`; sin tenant lanza `AccessDeniedException`):
+  - `buscar(FiltroPresupuesto, Pageable)` (orden `PresupuestoSpecs.ORDEN_LISTADO`, cliente inicializado), `obtener(id)` (null si no es de la empresa; carga cliente, empresa, pedido y líneas), `listarPorCliente`, `clientesDeEmpresa`, `pedidosDeCliente`, `buscarProductos(term)` (nombre o código, máx. 30), `nuevo(clienteId)` (hoy, hoy + 30, IVA 21, BORRADOR; cliente ajeno se ignora). `idsClientesEmpresa(clientes)` (ids de clientes empresa para las plantillas) y `completarLineas(presupuestoId, lineas)` (concepto e importe para repintar el formulario; solo lectura).
+  - `guardar(PresupuestoForm form, List<LineaPresupuestoForm>)` → `PresupuestoGuardado` (presupuesto, `alta`, `aviso`). Recarga cliente/pedido/productos con `findByIdAndEmpresaId`/`findByNpedidoAndEmpresaId` (ajeno → `AccessDeniedException`), pedido de otro cliente → error de validación, errores → `PresupuestoValidacionException(getErrores())` sin guardar nada. Edición: solo BORRADOR/ENVIADO (si no, `IllegalStateException(NO_EDITABLE)`); un ENVIADO sigue ENVIADO y devuelve `aviso = AVISO_REENVIAR`. El concepto de cada línea se copia del producto; al editar se conserva el snapshot guardado para el mismo producto. El número no cambia.
+  - `cambiarEstado(id, destino)`: solo transiciones de `EstadoPresupuesto.puedePasarA`; ACEPTADO/RECHAZADO ponen `fechaRespuesta`, Reabrir (→ BORRADOR) la vacía. `duplicar(id)`: BORRADOR nuevo con número nuevo, fechas de hoy y las mismas líneas. `eliminar(id)`: solo BORRADOR. Ids ajenos → `AccessDeniedException`; reglas incumplidas → `IllegalStateException` con el mensaje para el flash.
+  - Nunca modifica `Producto` (sin movimientos de stock).
+- `PresupuestoPdfService.generar(p)`: OpenPDF con el estilo de `FacturaPdfService` (título PRESUPUESTO, número, fecha, "Válido hasta", logo y datos de la empresa, cliente con NIF si es empresa, líneas, base, IVA, "Retención IRPF (x %)" y "TOTAL A PAGAR" si hay retención —si no, "TOTAL"—, observaciones, condiciones y pie "Este documento no es una factura."). Solo usa datos ya cargados (sirve fuera de transacción). Error → `IllegalStateException("No se pudo generar el PDF del presupuesto", e)`.
+
+### Endpoints (`PresupuestoController`, sin `@SessionAttributes`)
+| Método y ruta | Respuesta |
+|---|---|
+| `GET /presupuestos/listar?cliente=&estado=&desde=&hasta=&numero=&page=` | vista `presupuesto/listar` (10 por página). Filtros inválidos se ignoran (atributo `warning`). |
+| `GET /presupuestos/form[?clienteId=X]` | vista `presupuesto/form` (alta) |
+| `GET /presupuestos/editar/{id}` | vista `presupuesto/form`; ACEPTADO/RECHAZADO → `redirect:/presupuestos/ver/{id}` con flash `error` "Un presupuesto aceptado o rechazado no se puede modificar" |
+| `POST /presupuestos/form` | OK → `redirect:/presupuestos/ver/{id}` con flash `success` (y `warning` = aviso de reenviar si era ENVIADO); errores → vista `presupuesto/form` con `errores` |
+| `GET /presupuestos/ver/{id}` | vista `presupuesto/ver` |
+| `POST /presupuestos/{id}/estado` (param `estado` = `ENVIADO`, `ACEPTADO`, `RECHAZADO` o `BORRADOR` para Reabrir) | `redirect:/presupuestos/ver/{id}` con flash `success` o `error` |
+| `POST /presupuestos/{id}/duplicar` | `redirect:/presupuestos/editar/{nuevoId}` con flash `success` |
+| `POST /presupuestos/{id}/eliminar` | `redirect:/presupuestos/listar` (`success`) o `redirect:/presupuestos/ver/{id}` (`error` si no es BORRADOR) |
+| `GET /presupuestos/pdf/{id}` | `application/pdf`, `inline; filename="presupuesto-PR-AAAA-NNNNNN.pdf"`, `Cache-Control: private, no-store`; 404 si no es de la empresa; 500 si falla la generación |
+| `GET /presupuestos/cargar-productos/{term}` | JSON `[{id, nombre, codigo, precio, descuento}]` (catálogo de la empresa, por nombre o código) |
+| `GET /presupuestos/pedidos-cliente/{clienteId}` | JSON `[{npedido, numero, fecha (dd/MM/yyyy), estado, tipoPedido, pieza}]`; cliente ajeno → `[]` |
+| `GET /api/presupuesto/listarPorCliente?clienteId=X[&page=&size=]` | JSON `{recordsTotal, recordsFiltered, data:[{id, numero, fechaEmision, fechaValidez (ISO), concepto, baseImponible, total, estado (visible, incl. CADUCADO), estadoEtiqueta, caducado}]}`; cliente ajeno → `data` vacío. `size` máx. 500 |
+
+Presupuesto de otra empresa (o inexistente): `pdf` → 404; `ver`, `editar`, `POST form`, `estado`, `duplicar`, `eliminar` → `redirect:/presupuestos/listar` con flash `error` "El presupuesto no existe". Errores inesperados: `log.error` con el id y flash `error` no vacío.
+
+### Atributos de modelo (para `dev-frontend`)
+- `presupuesto/listar`: `titulo`, `presupuestos` (`Page<Presupuesto>`; usar `p.estadoVisible` —`CADUCADO` incluido— y `p.estadoVisible.etiqueta`, `p.cliente.nombre`, `p.total`, `p.fechaEmision`, `p.fechaValidez`, `p.numero`), `page` (`PageRender`, URL con los filtros; `paginator-nav :: paginator`), `filtro` (`FiltroPresupuesto`: `cliente`, `estado`, `desde`, `hasta`, `numero`), `clientes` (`List<Cliente>` de la empresa), `clientesEmpresa` (`Set<Long>` de ids de clientes empresa, calculado con `FacturaFiscalService.esEmpresa`; las plantillas no replican la regla), `estados` (`EstadoPresupuesto.values()`), opcional `warning`.
+- `presupuesto/form`: `titulo`, `presupuesto` (campos `id`, `numero`, `estado`, `fechaEmision`, `fechaValidez`, `ivaPorcentaje`, `retencionIrpf`, `concepto`, `observaciones`, `condiciones`, `cliente`), `edicion` (boolean), `lineas` (`List<LineaPresupuestoForm>`: `productoId`, `concepto`, `cantidad`, `precio`, `descuento`, `importe`; usar esto y no `presupuesto.items`. Al volver con errores, `PresupuestoService.completarLineas` rellena `concepto` desde el snapshot guardado o el producto de la empresa —nunca desde `linea_concepto[]`— e `importe`), `clientes`, `clientesEmpresa` (igual que en el listado; `data-empresa` de cada opción), `pedidos` (mapas como en `pedidos-cliente`), `pedidoSeleccionado` (npedido o null), `clienteEmpresa` (mostrar "IRPF %" solo si es true), `tiposIva` (21, 10, 4), `avisoEnviado` (true si se edita un ENVIADO: mostrar "Has modificado un presupuesto ya enviado; vuelve a enviarlo al cliente"), `errores` (`List<String>`, vacía si no hay).
+- `presupuesto/ver`: `titulo`, `presupuesto` (con `cliente`, `empresa`, `pedido`, `items` cargados; importes `baseImponible`, `cuotaIva`, `cuotaRetencion`, `total`, `retencionIrpf`), `lineas`, `estadoVisible`, `transiciones` (`Set<EstadoPresupuesto>` permitidas: pintar un botón por cada una; `BORRADOR` = "Reabrir"), `puedeEditar`, `puedeEliminar`, `clienteEmpresa`, `nifCliente`.
+
+### Calidad (SonarCloud)
+- Comentarios: Sonar (S1135) marca como TODO la palabra española "todo"; en estos ficheros se ha reformulado. No queda trabajo pendiente marcado en el código: lo que falta de P-117 (envío por email, SMS y conversión a pedido) está en las fases 2–4 de la spec.
+- `PresupuestoService.guardar`, `PresupuestoCalculoService.validar` y `PresupuestoSpecs.filtrar` están divididos en métodos privados para bajar la complejidad cognitiva, sin cambios de comportamiento (los cubren los mismos tests).
+
+### Campos del formulario `POST /presupuestos/form`
+- Cabecera: `id` (oculto, solo en edición), `clienteId`, `pedidoId` (opcional), `fechaEmision`, `fechaValidez` (`yyyy-MM-dd` o `dd/MM/yyyy`), `ivaPorcentaje` (21/10/4), `retencionIrpf` (vacío = sin retención), `concepto`, `observaciones`, `condiciones`. Se enlazan en el DTO `models/dto/PresupuestoForm` (atributo `presupuestoForm`), nunca en la entidad `Presupuesto` (regla Sonar S4684): estado, número, importes o empresa no existen en el DTO y cualquier parámetro con esos nombres se ignora. Al volver con errores, el controlador construye un `Presupuesto` solo para pintar (`presupuesto` en el modelo) y no lo guarda.
+- Líneas (arrays paralelos, mismo orden): `linea_producto[]` (id de producto, obligatorio), `linea_cantidad[]`, `linea_precio[]` (sin IVA), `linea_descuento[]` (vacío = 0). Admiten coma o punto decimal. `linea_concepto[]` se puede enviar pero se ignora (el concepto sale del producto). Las filas completamente vacías se descartan.
+
 ## Manejo de errores
 
 - Log con SLF4J (`LoggerFactory.getLogger(getClass())` o Lombok `@Slf4j`); nunca `catch` vacío, `printStackTrace()` ni `System.out`: `log.error("mensaje {}", id, e)` con la excepción como último argumento, y al usuario un flash `error` (o código HTTP en endpoints binarios) con texto no vacío. En el log solo identificadores técnicos, sin datos personales (P-116).

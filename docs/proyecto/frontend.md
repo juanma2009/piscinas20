@@ -16,6 +16,7 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-frontend`._
 - `metodo/`: listarMetodo.html metodoForm.html 
 - `notificaciones/`: notifications.html 
 - `pedido/`: pedidofotolistar.html pedidolistar.html pedidoform.html pedidover.html 
+- `presupuesto/`: listar.html form.html ver.html plantilla-lineas.html fragmentos.html (P-117)
 - `produccion/`: historialLote.html formCerrarOrden.html listar.html formOrden.html 
 - `productos/`: materialForm.html listarMaterial.html 
 - `proveedor/`: proveedorForm.html listarProveedor.html 
@@ -31,7 +32,7 @@ Layout de administración: `admin/admin_layout.html`.
 
 ## JavaScript y CSS (`src/main/resources/static/`)
 
-- js: albaranlistar.js app.js bootstrap-datepicker.es-PE.min.js bootstrap-datepicker.js bootstrap-datepicker.min.js bootstrap.min.js demo.js factura-items.js google-drive-connect.js jquery-3.3.1.min.js jquery-ui.min.js jquery.slimscroll.min.js pages pedidolistar.js popper.min.js region.js select2.full.min.js 
+- js: albaranlistar.js app.js bootstrap-datepicker.es-PE.min.js bootstrap-datepicker.js bootstrap-datepicker.min.js bootstrap.min.js demo.js factura-items.js google-drive-connect.js jquery-3.3.1.min.js jquery-ui.min.js jquery.slimscroll.min.js pages pedidolistar.js popper.min.js presupuesto-lineas.js presupuestos.js region.js select2.full.min.js 
 - css: `css/`, `style.css`, `stylePage.css`; `shared.js`
 
 ## Convenciones
@@ -40,4 +41,30 @@ Layout de administración: `admin/admin_layout.html`.
 - Scripts de página compatibles con la navegación SPA por AJAX.
 - Modales `mostrarMensaje` / `mostrarConfirmacion` en vez de `alert`/`confirm`.
 - Detectar sesión caducada en respuestas AJAX.
-- Avisos flash (`error`, `warning`, `success`, `info`): `admin/admin_layout.html` no los pinta, así que cada plantilla que reciba un redirect con flash debe incluirlos con `<div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>` (y `alert-warning`/`role="alert"`, `alert-success`/`role="status"`, `alert-info`/`role="status"`). Ejemplos: `factura/ver.html`, `factura/listarFacturaCon.html`, `albaran/form.html` (P-116).
+- Avisos flash (`error`, `warning`, `success`, `info`): `admin/admin_layout.html` no los pinta, así que cada plantilla que reciba un redirect con flash debe incluirlos con `<div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>` (y `alert-warning`/`role="alert"`, `alert-success`/`role="status"`, `alert-info`/`role="status"`). En plantillas nuevas, para `success`/`info` y avisos informativos usar `<output class="d-block alert alert-success">` (rol `status` implícito; lo pide SonarCloud; `d-block` porque `<output>` es inline), como en `presupuesto/*.html`. Ejemplos: `factura/ver.html`, `factura/listarFacturaCon.html`, `albaran/form.html` (P-116).
+
+## Presupuestos (P-117 fase 1)
+
+Spec: `docs/proyecto/specs/P-117-presupuestos.md`. Endpoints y atributos de modelo: `backend.md`, sección "Presupuestos (P-117 fase 1)".
+
+### Pantallas
+- **Menú**: entrada "Presupuestos" (`fas fa-file-signature`) justo después de "Facturas" en `admin/shared/left_side.html`, a `/presupuestos/listar`.
+- **`presupuesto/listar.html`** (`GET /presupuestos/listar`): filtros por GET (`cliente` con Select2, `estado` con todos los valores de `EstadoPresupuesto` incluido Caducado, `desde`/`hasta` con bootstrap-datepicker en `dd/mm/aaaa`, `numero`); "Limpiar filtros" vuelve a `/presupuestos/listar`. Tabla: número (enlace a ver), fecha, cliente, total con IVA, badge de estado, validez (en naranja si está caducado) y acciones Ver, PDF (`target="_blank"`) y Duplicar (POST). Paginador `paginator-nav :: paginator` con la URL de `PageRender`, que conserva los filtros. Estado vacío con botón "Crear el primero".
+- **`presupuesto/form.html`** (alta y edición): cliente (Select2; cada opción lleva `data-empresa`), pedido opcional (se recarga por AJAX al cambiar de cliente), fecha de emisión y validez (`input type="date"`), IVA 21/10/4, "IRPF %" (solo visible y habilitado si el cliente es empresa; al cambiar a particular se vacía y se deshabilita, así que no se envía), concepto, observaciones y condiciones. Tabla de líneas editable (concepto de solo lectura, cantidad, precio sin IVA, descuento %, importe, quitar) y buscador de productos del catálogo que añade una línea: no hay línea libre. Totales en vivo (base, IVA, retención, "TOTAL" o "TOTAL A PAGAR" si hay retención), solo orientativos: el servidor recalcula. Errores del servidor (`errores`) en una lista arriba y marcados por campo (cliente, fechas, IVA, IRPF, pedido) y por fila (`Línea N: ...` pinta la fila en rojo). Aviso de `avisoEnviado` al editar un ENVIADO. El `id` oculto solo va en edición.
+- **`presupuesto/ver.html`**: cabecera con número y badge; barra de acciones (`data-mobile-fab="static"`): Imprimir/PDF (`target="_blank"`), Editar (si `puedeEditar`), Duplicar (POST), un botón POST `/presupuestos/{id}/estado` por cada valor de `transiciones` (`BORRADOR` se rotula "Reabrir"; Reabrir y Rechazar piden confirmación) y Eliminar (si `puedeEliminar`, con `mostrarConfirmacion`). Datos del cliente (NIF solo si es empresa), fechas, pedido asociado, líneas (de `lineas`, no de `presupuesto.items`), observaciones, condiciones y totales con "Retención IRPF (x %)" y "TOTAL A PAGAR" si hay retención. Aviso si está caducado y aviso de solo lectura en ACEPTADO/RECHAZADO. Lugar reservado para "Enviar por email" (fase 2) y SMS/WhatsApp (fase 3).
+- **Ficha del cliente (`ver.html`)**: pestaña "Presupuestos" (`#presupuestosCliente`) con DataTable cargado al abrir la pestaña desde `GET /api/presupuesto/listarPorCliente?clienteId=` (`dataSrc: data`; número, fecha, concepto, total, badge de estado, validez, Ver y PDF) y botón "Nuevo presupuesto" a `/presupuestos/form?clienteId=`. Si la respuesta es la página de login avisa con `mostrarMensaje`.
+
+### Fragmentos
+- `presupuesto/plantilla-lineas.html :: fila(linea, conError)`: fila de línea con los campos `linea_producto[]` (oculto, obligatorio), `linea_concepto[]` (solo lectura; el servidor lo ignora), `linea_cantidad[]`, `linea_precio[]`, `linea_descuento[]`. La usan las filas guardadas del formulario y la `<template id="plantillaLineaPresupuesto">` que clona el JS (el contenido de `<template>` no se envía).
+- Los ficheros de fragmentos llevan `lang="es"` y `<title>` (no afecta al render; lo pide SonarCloud). Todas las tablas tienen `<th scope="col">`, también la plantilla de líneas y la tabla de presupuestos de la ficha del cliente.
+- `presupuesto/fragmentos.html`: `badgeEstado(estado)` (Borrador gris, Enviado azul, Aceptado verde, Rechazado rojo, Caducado naranja con icono de reloj) y `nombreCliente(c)` (empresa: solo el nombre; particular: nombre y apellido).
+
+### JavaScript
+- `static/js/presupuestos.js` (`window.Presupuestos`): utilidades comunes (`getJSON` con detección de sesión caducada: estado 401, `Content-Type` HTML o cuerpo que empieza por `<`; `numero` admite coma o punto; `round2` HALF_UP; `euros` en formato `1.234,56`; `mensaje`/`confirmar` sobre `mostrarMensaje`/`mostrarConfirmacion`), inicialización de los filtros del listado y confirmación de los formularios `form.js-confirmar` (delegada en `document`). `Presupuestos.init(root)` es idempotente; se llama al cargar el script y en `ajaxComplete` para la navegación SPA.
+- `static/js/presupuesto-lineas.js` (requiere `presupuestos.js`; no reutiliza `factura-items.js`): líneas, cálculo en vivo con la fórmula de S5, IRPF según `data-empresa`, pedidos del cliente (`GET /presupuestos/pedidos-cliente/{id}`), buscador de productos (`GET /presupuestos/cargar-productos/{term}`, mínimo 2 caracteres, sin `/` en el término; desplegable propio con ratón y teclado, Enter no envía el formulario) y validación previa al envío con los mismos mensajes que el servidor.
+- Librerías: Select2 4.0.13 local (`/admin/plugins/select2`, con `i18n/es.js`); bootstrap-datepicker 1.7.1 local (`/js/bootstrap-datepicker.min.js` + `es-PE`) y su CSS también local (`/css/bootstrap-datepicker3.standalone.min.css`, copiada del paquete npm 1.7.1, cuyo JS es idéntico byte a byte al de `static/js`), sin CDN ni SRI. Se usa `$.fn.datepicker.noConflict()` y se guarda como `$.fn.bootstrapDP`.
+- **Aviso sobre el layout**: `admin/shared/header.html` y `left_side.html` vuelven a cargar jQuery 3.5.1 después de jQuery UI, así que en las páginas de administración `$.fn.autocomplete`, `$.fn.sortable` y el datepicker de jQuery UI no están disponibles. Por eso el buscador de productos no usa jQuery UI.
+
+### Pruebas
+- `src/test/java/.../controllers/PresupuestoTemplatesTest.java`: procesa `presupuesto/listar`, `form`, `ver` y la ficha del cliente con el layout (Thymeleaf + Layout Dialect + Java 8 Time, sin contexto de Spring) y comprueba badges, filtros y paginador, IRPF solo empresa, nombres de campos, errores por línea, transiciones/Reabrir/Eliminar y la pestaña del cliente.
+

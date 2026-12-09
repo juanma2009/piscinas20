@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title>Fragmentos de presupuestos</title>
+</head>
+<body>
+
+<!-- Badge del estado visible de un presupuesto (P-117). CADUCADO se calcula al leer y va en naranja. -->
+<span th:fragment="badgeEstado(estado)"
+      th:with="nombre=${estado == null ? '' : estado.name()}"
+      class="badge px-2 py-1 badge-estado-presupuesto"
+      th:classappend="${nombre == 'BORRADOR' ? 'badge-secondary' : (nombre == 'ENVIADO' ? 'badge-info' : (nombre == 'ACEPTADO' ? 'badge-success' : (nombre == 'RECHAZADO' ? 'badge-danger' : (nombre == 'CADUCADO' ? 'badge-warning text-dark' : 'badge-light'))))}"
+      th:attr="data-estado=${nombre}"><i th:if="${nombre == 'CADUCADO'}" class="fas fa-hourglass-end mr-1" aria-hidden="true"></i><th:block th:text="${estado == null ? '' : estado.etiqueta}">Borrador</th:block></span>
+
+<!-- Nombre del cliente: si es empresa (dato calculado en el servidor con FacturaFiscalService.esEmpresa), solo el nombre; particular, nombre y apellido. -->
+<th:block th:fragment="nombreCliente(c, empresa)"><th:block
+        th:text="${c == null ? '' : (empresa or c.apellido == null ? c.nombre : c.nombre + ' ' + c.apellido)}">Cliente</th:block></th:block>
+
+</body>
+</html>

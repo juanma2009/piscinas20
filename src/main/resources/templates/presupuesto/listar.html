@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo}">Presupuestos</title>
+    <link rel="stylesheet" th:href="@{/admin/plugins/select2/css/select2.min.css}"/>
+    <link rel="stylesheet" th:href="@{/css/bootstrap-datepicker3.standalone.min.css}"/>
+    <style>
+        .presupuestos-card { border: none; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.08); overflow: hidden; }
+        .presupuestos-card > .card-header { background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #fff; }
+        #filtrosPresupuestos .select2-container .select2-selection--single { height: calc(1.5em + .5rem + 2px); padding: .2rem .25rem; border-color: #ced4da; }
+        #filtrosPresupuestos .select2-container--default .select2-selection--single .select2-selection__arrow { height: calc(1.5em + .5rem); }
+        .tabla-presupuestos td, .tabla-presupuestos th { vertical-align: middle; }
+        .tabla-presupuestos .acciones { white-space: nowrap; }
+        .tabla-presupuestos .acciones form { display: inline; }
+        .texto-caducado { color: #c2410c; font-weight: 700; }
+    </style>
+</head>
+<body>
+
+<div layout:fragment="content">
+    <div class="container-fluid pt-3 px-2 px-md-3">
+
+        <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
+        <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+        <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
+        <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
+
+        <div class="card presupuestos-card">
+            <div class="card-header d-flex flex-wrap align-items-center justify-content-between">
+                <h4 class="mb-0 font-weight-bold"><i class="fas fa-file-signature text-warning mr-2" aria-hidden="true"></i><span th:text="${titulo}">Presupuestos</span></h4>
+                <div>
+                    <a th:href="@{/presupuestos/form}" class="btn btn-success btn-sm">
+                        <i class="fas fa-plus mr-1" aria-hidden="true"></i> Nuevo presupuesto
+                    </a>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <!-- Filtros (GET: la paginación los conserva) -->
+                <form id="filtrosPresupuestos" th:action="@{/presupuestos/listar}" method="get" class="mb-3" role="search" aria-label="Filtros de presupuestos">
+                    <div class="form-row">
+                        <div class="form-group col-md-4 mb-2">
+                            <label for="filtroPresupuestoCliente" class="small font-weight-bold mb-1">Cliente</label>
+                            <select id="filtroPresupuestoCliente" name="cliente" class="form-control form-control-sm">
+                                <option value="">Todos los clientes</option>
+                                <option th:each="c : ${clientes}" th:value="${c.id}"
+                                        th:selected="${filtro.cliente != null and filtro.cliente == c.id}"
+                                        th:text="${c.nombre + (c.apellido == null ? '' : ' ' + c.apellido)}">Cliente</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-6 col-md-2 mb-2">
+                            <label for="filtroPresupuestoEstado" class="small font-weight-bold mb-1">Estado</label>
+                            <select id="filtroPresupuestoEstado" name="estado" class="form-control form-control-sm">
+                                <option value="">Todos</option>
+                                <option th:each="e : ${estados}" th:value="${e.name()}" th:text="${e.etiqueta}"
+                                        th:selected="${filtro.estado != null and filtro.estado == e}">Estado</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-6 col-md-2 mb-2">
+                            <label for="filtroPresupuestoDesde" class="small font-weight-bold mb-1">Emitido desde</label>
+                            <input type="text" id="filtroPresupuestoDesde" name="desde" class="form-control form-control-sm js-fecha-filtro"
+                                   placeholder="dd/mm/aaaa" autocomplete="off" inputmode="numeric"
+                                   th:value="${filtro.desde == null ? '' : #temporals.format(filtro.desde, 'dd/MM/yyyy')}"/>
+                        </div>
+                        <div class="form-group col-6 col-md-2 mb-2">
+                            <label for="filtroPresupuestoHasta" class="small font-weight-bold mb-1">Hasta</label>
+                            <input type="text" id="filtroPresupuestoHasta" name="hasta" class="form-control form-control-sm js-fecha-filtro"
+                                   placeholder="dd/mm/aaaa" autocomplete="off" inputmode="numeric"
+                                   th:value="${filtro.hasta == null ? '' : #temporals.format(filtro.hasta, 'dd/MM/yyyy')}"/>
+                        </div>
+                        <div class="form-group col-6 col-md-2 mb-2">
+                            <label for="filtroPresupuestoNumero" class="small font-weight-bold mb-1">Número</label>
+                            <input type="search" id="filtroPresupuestoNumero" name="numero" class="form-control form-control-sm"
+                                   placeholder="PR-2026-…" maxlength="30" th:value="${filtro.numero}"/>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap">
+                        <button type="submit" class="btn btn-primary btn-sm mr-2 mb-1"><i class="fas fa-filter mr-1" aria-hidden="true"></i> Filtrar</button>
+                        <a th:href="@{/presupuestos/listar}" class="btn btn-outline-secondary btn-sm mb-1" id="limpiarFiltrosPresupuesto">Limpiar filtros</a>
+                    </div>
+                </form>
+
+                <div th:if="${presupuestos.totalElements == 0}" class="text-center text-muted py-5">
+                    <i class="fas fa-file-signature fa-3x d-block mb-3" style="opacity:.35" aria-hidden="true"></i>
+                    <p class="mb-2">No hay presupuestos con estos filtros.</p>
+                    <a th:href="@{/presupuestos/form}" class="btn btn-success btn-sm"><i class="fas fa-plus mr-1" aria-hidden="true"></i> Crear el primero</a>
+                </div>
+
+                <div class="table-responsive" th:if="${presupuestos.totalElements > 0}">
+                    <table class="table table-striped table-hover table-sm tabla-presupuestos">
+                        <thead class="thead-dark">
+                        <tr>
+                            <th scope="col">Número</th>
+                            <th scope="col">Fecha</th>
+                            <th scope="col">Cliente</th>
+                            <th scope="col" class="text-right">Total (IVA incl.)</th>
+                            <th scope="col">Estado</th>
+                            <th scope="col">Válido hasta</th>
+                            <th scope="col" class="text-right">Acciones</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="p : ${presupuestos.content}">
+                            <td><a th:href="@{'/presupuestos/ver/' + ${p.id}}" class="font-weight-bold" th:text="${p.numero}">PR-2026-000001</a></td>
+                            <td th:text="${p.fechaEmision == null ? '' : #temporals.format(p.fechaEmision, 'dd/MM/yyyy')}">01/01/2026</td>
+                            <td><th:block th:replace="presupuesto/fragmentos :: nombreCliente(${p.cliente}, ${p.cliente != null and clientesEmpresa != null and clientesEmpresa.contains(p.cliente.id)})"></th:block></td>
+                            <td class="text-right text-nowrap" th:text="${#numbers.formatDecimal(p.total == null ? 0 : p.total, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                            <td><span th:replace="presupuesto/fragmentos :: badgeEstado(${p.estadoVisible})"></span></td>
+                            <td th:text="${p.fechaValidez == null ? '' : #temporals.format(p.fechaValidez, 'dd/MM/yyyy')}"
+                                th:classappend="${p.caducado} ? 'texto-caducado' : ''">31/01/2026</td>
+                            <td class="text-right acciones">
+                                <a th:href="@{'/presupuestos/ver/' + ${p.id}}" class="btn btn-info btn-sm" title="Ver" aria-label="Ver">
+                                    <i class="fas fa-eye" aria-hidden="true"></i>
+                                </a>
+                                <a th:href="@{'/presupuestos/pdf/' + ${p.id}}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm" title="PDF" aria-label="PDF">
+                                    <i class="fas fa-file-pdf" aria-hidden="true"></i>
+                                </a>
+                                <form th:action="@{'/presupuestos/' + ${p.id} + '/duplicar'}" method="post" class="js-accion-presupuesto">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm" title="Duplicar" aria-label="Duplicar">
+                                        <i class="fas fa-copy" aria-hidden="true"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center" th:if="${presupuestos.totalElements > 0}">
+                    <small class="text-muted mb-2" th:text="${presupuestos.totalElements + (presupuestos.totalElements == 1 ? ' presupuesto' : ' presupuestos')}">0 presupuestos</small>
+                    <nav th:replace="paginator-nav :: paginator" aria-label="Paginación de presupuestos"></nav>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="script">
+    <script th:src="@{/admin/plugins/select2/js/select2.full.min.js}"></script>
+    <script th:src="@{/admin/plugins/select2/js/i18n/es.js}"></script>
+    <script th:src="@{/js/bootstrap-datepicker.min.js}"></script>
+    <script th:src="@{/js/bootstrap-datepicker.es-PE.min.js}"></script>
+    <script th:src="@{/js/presupuestos.js}"></script>
+</th:block>
+</body>
+</html>
