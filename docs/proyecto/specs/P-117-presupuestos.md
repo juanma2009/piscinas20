@@ -55,7 +55,7 @@ Se entrega en tres fases, con un PR por fase:
 - Varios tipos de IVA en un mismo presupuesto.
 
 ## Supuestos por defecto de la fase 1
-Se avanza con ellos si Juanma da el visto bueno a D1 y D5.
+D1 y D5 respondidas por Juanma el 2026-12-09: la fase 1 está desbloqueada.
 - **S1. Estados** (decidido por Juanma el 2026-12-09: "como lo hacen las aplicaciones de presupuestos"; se sigue el ciclo habitual de las aplicaciones de facturación y presupuestos):
   - `BORRADOR`, `ENVIADO`, `ACEPTADO`, `RECHAZADO` y `CADUCADO`. En la fase 4 se añadirá `CONVERTIDO` (presupuesto pasado a pedido).
   - `CADUCADO` **no se guarda**: se calcula al leer. Un presupuesto está caducado si su estado es `BORRADOR` o `ENVIADO` y `fechaValidez < hoy`. Así no hace falta ningún proceso programado. Para "revivirlo" basta con ampliar la fecha de validez.
@@ -69,9 +69,10 @@ Se avanza con ellos si Juanma da el visto bueno a D1 y D5.
 - **S2. Fecha de validez:** por defecto es la fecha de emisión + 30 días y se puede editar en cada presupuesto. Tiene que ser igual o posterior a la emisión. Un plazo por defecto distinto por empresa queda fuera de la fase 1.
 - **S3. Edición:** se puede editar en `BORRADOR` y en `ENVIADO`. Si se edita uno `ENVIADO`, **sigue como `ENVIADO`** y la pantalla avisa "Has modificado un presupuesto ya enviado; vuelve a enviarlo al cliente". `ACEPTADO` y `RECHAZADO` son de solo lectura (hay que "Reabrir" o "Duplicar"). El número no cambia nunca.
 - **S4. Líneas:**
-  - Concepto en texto libre (obligatorio), cantidad decimal > 0, precio unitario sin IVA ≥ 0 y descuento entre 0 y 100.
-  - Opcionalmente, una línea puede venir del catálogo de productos de la empresa: el autocompletado rellena concepto y precio, que luego se pueden editar.
-  - Se guarda el snapshot del concepto y del precio, no solo la referencia al producto.
+  - Decidido por Juanma el 2026-12-09: **solo productos del catálogo** de la empresa. No hay líneas de texto libre.
+  - Cada línea lleva un producto obligatorio (`IProductoDao.findByIdAndEmpresaId`), elegido con el buscador de productos. Al elegirlo se rellenan el concepto (nombre del producto, solo lectura) y el precio unitario sin IVA (editable, por si se negocia).
+  - Cantidad decimal > 0, precio unitario sin IVA ≥ 0 y descuento entre 0 y 100.
+  - Se guarda el snapshot del concepto y del precio, además de la referencia al producto, para que el presupuesto no cambie si luego cambia el catálogo.
   - Al menos una línea.
 - **S5. IVA:** un único tipo por presupuesto (21, 10 o 4; por defecto 21). Precios sin IVA. Los importes se calculan así:
   - `base = Σ round2(cantidad × precio × (1 − dto/100))`;
@@ -134,7 +135,7 @@ Se avanza con ellos si Juanma da el visto bueno a D1 y D5.
    - `presupuestos_items`:
      - `id BIGSERIAL PK`;
      - `presupuesto_id BIGINT NOT NULL REFERENCES presupuestos(id) ON DELETE CASCADE`;
-     - `producto_id BIGINT NULL REFERENCES productos(id)`;
+     - `producto_id BIGINT NOT NULL REFERENCES productos(id)`;
      - `orden INTEGER NOT NULL`;
      - `concepto VARCHAR(500) NOT NULL`;
      - `cantidad NUMERIC(12,3) NOT NULL`, `precio_unitario NUMERIC(12,2) NOT NULL`, `descuento NUMERIC(5,2) NOT NULL DEFAULT 0`, `importe NUMERIC(12,2) NOT NULL`;
@@ -149,7 +150,7 @@ Se avanza con ellos si Juanma da el visto bueno a D1 y D5.
    - `@PrePersist`/`@PreUpdate` para `createAt` y `updateAt`. En `@PrePersist`, si falta la empresa, se asigna la de `TenantContext`, como hace `Factura`.
    - `@Transient boolean isCaducado()` y `@Transient EstadoPresupuesto getEstadoVisible()`.
    - **No** debe haber getters que recalculen importes.
-4. **`models/entity/ItemPresupuesto.java`**: `@Table(name="presupuestos_items")`, `@ManyToOne(LAZY) presupuesto` y `producto` (`nullable`), además de `orden`, `concepto`, `cantidad`, `precioUnitario`, `descuento` e `importe` (`BigDecimal`).
+4. **`models/entity/ItemPresupuesto.java`**: `@Table(name="presupuestos_items")`, `@ManyToOne(LAZY) presupuesto` y `producto` (obligatorio, `optional=false`), además de `orden`, `concepto`, `cantidad`, `precioUnitario`, `descuento` e `importe` (`BigDecimal`).
 5. **`models/dao/PresupuestoDao.java`** (`PagingAndSortingRepository<Presupuesto, Long>` y `JpaSpecificationExecutor<Presupuesto>` para los filtros). Todas las consultas reciben `empresaId`:
    - `Optional<Presupuesto> findByIdAndEmpresaId(Long id, Long empresaId)`.
    - `@Query("select distinct p from Presupuesto p left join fetch p.cliente left join fetch p.empresa left join fetch p.items where p.id = ?1 and p.empresa.id = ?2") Optional<Presupuesto> findDetalle(Long id, Long empresaId)`.
@@ -202,7 +203,7 @@ Se avanza con ellos si Juanma da el visto bueno a D1 y D5.
 3. **`templates/presupuesto/form.html`**:
    - alta y edición: cliente (Select2), pedido opcional (cargado por AJAX al elegir cliente), fechas, IVA (21/10/4), concepto, observaciones y condiciones;
    - tabla de líneas editable: concepto, cantidad, precio, descuento, importe y botón para quitar;
-   - botón "Añadir línea libre" y buscador de producto que rellena una línea;
+   - buscador de producto (obligatorio) que añade una línea; no hay "línea libre";
    - base, IVA y total calculados en vivo (solo como ayuda: **el servidor recalcula**);
    - errores de validación por campo y lista de errores generales.
 4. **`templates/presupuesto/ver.html`**:
@@ -211,7 +212,7 @@ Se avanza con ellos si Juanma da el visto bueno a D1 y D5.
    - en las fases 2 y 3 se añadirán aquí "Enviar por email" y "Enviar por WhatsApp".
 5. **`templates/presupuesto/plantilla-lineas.html`** y **`static/js/presupuesto-lineas.js`**:
    - el JS es nuevo y no reutiliza `factura-items.js`, porque las líneas de factura dependen de `item_id[]` de producto;
-   - campos `linea_concepto[]`, `linea_cantidad[]`, `linea_precio[]`, `linea_descuento[]` y `linea_producto[]` (vacío si es libre);
+   - campos `linea_concepto[]`, `linea_cantidad[]`, `linea_precio[]`, `linea_descuento[]` y `linea_producto[]` (obligatorio);
    - compatible con la navegación SPA (inicializar en cada carga de contenido, sin `document.ready` global);
    - `mostrarMensaje` en vez de `alert`;
    - detectar la sesión caducada en las llamadas AJAX.
@@ -277,11 +278,11 @@ Para iterar: `mvn test -Dtest='Presupuesto*,NumeracionPresupuestoJpaTest,TenantI
 
 | # | Duda | Propuesta | ¿Bloquea la fase 1? |
 |---|---|---|---|
-| D1 | Estados y fecha de validez | Los 5 estados, con `CADUCADO` calculado (no guardado ni programado), las transiciones de S1, una validez por defecto de 30 días editable y edición solo en `BORRADOR`/`ENVIADO` (S1–S3). Motivo: cubre el ciclo real del taller sin procesos programados, y el listado puede filtrar los caducados. | **Sí.** Define columnas, enum y reglas de edición. Basta con un "OK a la propuesta" o con los cambios concretos. |
+| D1 | Estados y fecha de validez | **Respondida por Juanma (2026-12-09): "como lo hacen las aplicaciones de presupuestos"** (S1–S3). | Resuelta. |
 | D2 | Convertir un presupuesto aceptado en pedido o factura con un clic | **Sí a pedido, no a factura directa.** Un botón "Crear pedido" en un presupuesto `ACEPTADO` sin pedido abriría `/pedidos/form` con el cliente y las observaciones copiadas y dejaría el enlace `presupuesto.pedido_id`. La factura se seguiría haciendo desde el pedido como hoy (`/facturas/form/{pedido}`), porque `FacturaController` exige un pedido y los datos fiscales. Se haría en una **fase 4** aparte, después de #131, porque toca `PedidoController`. | **No.** La columna `pedido_id` ya va en la fase 1. |
 | D3 | WhatsApp: `wa.me` o API de WhatsApp Business (Infobip, con coste) | **`wa.me`**. Es gratis, no hace falta alta en Meta ni plantillas aprobadas, y el mensaje sale del WhatsApp del propio taller, que es lo que espera el cliente. La API solo compensaría con envíos masivos o automáticos, y además obliga a validar un número de empresa y a gestionar plantillas con coste por conversación. Se puede reconsiderar más adelante. | **No** (solo afecta a la fase 3). |
 | D4 | Enlace con el checklist del taller ("Presupuesto orientativo" A013 y "Presupuesto final aceptado" E005) | En la fase 1, ninguno. Más adelante, cuando un presupuesto enlazado a un pedido pase a `ACEPTADO`, se marcaría E005 y se pondría el total en A013 del checklist de ese pedido (si existe y el ítem no está en solo lectura). El checklist es por pedido, así que solo tiene sentido con el enlace de D2. | **No.** |
-| D5 | Líneas del presupuesto: texto libre o solo productos del catálogo | **Texto libre con autocompletado opcional del catálogo** (S4) y cantidad decimal. Motivo: un presupuesto de joyería suele incluir mano de obra, engastes y diseño, que no son productos con stock. Además, nunca descuenta inventario. | **Sí** (define tabla y formulario). Basta con un "OK". |
+| D5 | Líneas del presupuesto: texto libre o solo productos del catálogo | **Respondida por Juanma (2026-12-09): solo productos del catálogo** (S4). Cantidad decimal, precio editable, descuento por línea; nunca descuenta inventario. Consecuencia: la mano de obra, engastes o diseño tienen que existir como productos del catálogo para poder presupuestarlos. | Resuelta. |
 | D6 | WhatsApp con enlace al PDF: exige una URL pública sin login | Enlace con token aleatorio y caducidad igual a la validez del presupuesto, o bien solo texto y adjuntar el PDF a mano. Es una decisión de seguridad: abre la primera ruta pública con datos de cliente. | **No** (fase 3). |
 | D7 | ¿Guardar copia del PDF tal como se envió? | Sí, en la fase 2 (`pdf_enviado`): permite demostrar qué precio se ofreció si el presupuesto se edita después. | **No** (fase 2). |
 | D8 | IVA e IRPF | Un tipo de IVA por presupuesto (21/10/4), precios sin IVA y sin retención IRPF. | **No.** Si se quiere IRPF o IVA por línea, se avisa antes del PR. |
