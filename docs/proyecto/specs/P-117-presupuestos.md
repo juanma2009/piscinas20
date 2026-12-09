@@ -277,7 +277,7 @@ Reglas:
 - **Caducado:** pasada la validez, el enlace muestra "Este presupuesto ha caducado; contacta con el taller" y no deja aceptar.
 
 ## Fase 3 — Envío por SMS y página del cliente para aceptar o rechazar (resumen; depende de #131)
-- **Página del cliente** (sin usuario ni contraseña, como en las aplicaciones de presupuestos online): `GET /p/presupuesto/{token}`.
+- **Página del cliente** (sin usuario ni contraseña, como en las aplicaciones de presupuestos online; **confirmado por Juanma el 2026-12-09**). Un área de cliente con login queda para P-118 y reutilizará esta página: `GET /p/presupuesto/{token}`.
   - Token aleatorio (32 bytes, Base64 URL) en `presupuestos.token_publico`, válido hasta `fecha_validez`. Es la única barrera: nunca se usan ids en la URL.
   - Muestra los datos del taller, el presupuesto (líneas, IVA, total, validez y condiciones) y botones **Descargar PDF**, **Aceptar** y **Rechazar**. Para aceptar, el cliente escribe su nombre y marca "Acepto el presupuesto y sus condiciones"; se guardan fecha, hora, nombre e IP como prueba de aceptación.
   - Cambios en `SecurityConfig` (`permitAll` solo en `/p/presupuesto/**`) y en `util/TenantFilter` (ruta exenta; la empresa se obtiene del presupuesto del token). Límite de intentos por IP. Base común para la futura web de clientes (P-118) y el seguimiento de pedidos (P-122).
@@ -307,6 +307,7 @@ Reglas:
 | D8 | IVA e IRPF | Un tipo de IVA por presupuesto (21/10/4), precios sin IVA y sin retención IRPF. | **No.** Si se quiere IRPF o IVA por línea, se avisa antes del PR. |
 | D9 | Formato del número | `PR-AAAA-NNNNNN`, que se reinicia cada año. | **No.** |
 | D10 | Preferencia de contacto | `ContactPreference` **no está en el cliente**: solo existe como ítem del checklist de cada pedido y el enum no se usa. Propuesta: en las fases 2 y 3 se muestran los dos botones siempre. Si Juanma quiere que la preferencia sea un dato del cliente, sería otra tarea (columna `clientes.preferencia_contacto`). | **No.** |
+| D11 | Entorno del cliente: enlace sin registro o área con login | **Respondida por Juanma (2026-12-09): OK al enlace sin registro** (token secreto que caduca con la validez). El área con login va con P-118. | Resuelta. |
 
 **Riesgos:**
 - **Seguridad (para Juanma, urgente aunque no bloquea):** `src/main/resources/application-dev.properties:71-72` tiene como valores por defecto de `MAIL_USER` y `MAIL_PASS` una cuenta de Gmail y su contraseña de aplicación, en claro y versionadas. Antes de la fase 2 conviene que Juanma **rote esa contraseña de aplicación** y que un desarrollador deje esos valores por defecto vacíos (`${MAIL_PASS:}`), como ya están en `application-prod.properties`. No se ha copiado el valor en esta spec.
