@@ -259,31 +259,50 @@ Para iterar: `mvn test -Dtest='Presupuesto*,NumeracionPresupuestoJpaTest,TenantI
 - **dev-frontend:** en `ver.html`, botón "Enviar por email" con un modal que confirma el destinatario (editable solo para ese envío) y el asunto.
 - **Pruebas:** `PresupuestoEmailTest`, con `JavaMailSender` en mock: adjunto `application/pdf`, aviso cuando falta el email, aislamiento por empresa y estado sin cambiar si falla el envío.
 
-## Fase 3 — Envío por WhatsApp (resumen; depende de D3)
-- **Propuesta (D3):** enlace `https://wa.me/<telefono>?text=<mensaje>` que se abre en una pestaña nueva. Sin API de pago.
-- **Teléfono:**
-  - se normaliza quitando espacios, guiones y paréntesis;
-  - si tiene 9 dígitos y empieza por 6, 7, 8 o 9, se antepone `34`;
-  - si empieza por `+` o `00`, se usa el prefijo que traiga;
-  - si no tiene teléfono o no es válido, aparece el aviso "El cliente no tiene teléfono" y no se abre nada.
-- **Mensaje:** se construye con una plantilla por empresa. Si el PR #131 (P-126, `PlantillaMensaje` / `TipoMensaje`) está fusionado, se añade un `TipoMensaje.PRESUPUESTO_WHATSAPP`. **No se abre el PR de la fase 3 hasta que #131 esté en master.**
-- **Enlace al PDF** (D6): endpoint público `GET /p/presupuesto/{token}`, donde el token es aleatorio (32 bytes, Base64 URL) y se guarda en `presupuestos.token_publico` con caducidad igual a `fecha_validez`. Hay que:
-  - cambiar `SecurityConfig` (`permitAll` solo para esa ruta) y `util/TenantFilter` (ruta exenta), con mucho cuidado: el token es la única barrera;
-  - usar `APP_BASE_URL` para la URL absoluta.
-  - Alternativa sin endpoint público: solo el texto con el resumen (número, total y validez), y el usuario adjunta el PDF a mano.
-- Al pulsar el botón, el presupuesto pasa a `ENVIADO`. Como no se puede saber si el usuario llegó a enviarlo en WhatsApp, se pregunta "¿Lo has enviado?" antes de cambiar el estado.
-- **Pruebas:** normalización del teléfono, codificación URL del texto, token ajeno o caducado da 404, y aislamiento.
+## Flujo presupuesto → pedido → factura (decidido por Juanma el 2026-12-09)
+Juanma pidió "aplicar la lógica de otras aplicaciones de gestión de presupuesto, pedido y factura" y que **el cliente reciba el presupuesto por SMS en su entorno de cliente y, al aceptarlo, se cree automáticamente el pedido al taller**. Se sigue el ciclo habitual de las aplicaciones de gestión (documentos encadenados y trazables):
+
+```
+Presupuesto ──(cliente acepta online o el taller lo marca)──▶ Pedido al taller ──▶ Albarán (opcional) ──▶ Factura
+     │                                                                  ▲
+     └──────────────────────(botón "Facturar")──────────────────────────┘  (crea/usa el pedido y abre la factura)
+```
+
+Reglas:
+- **Trazabilidad:** cada documento guarda de dónde viene (`presupuestos.pedido_id`; el pedido y la factura muestran "Viene del presupuesto PR-AAAA-NNNNNN" con enlace). Un presupuesto solo se convierte una vez.
+- **Aceptar = crear pedido automáticamente.** Tanto si acepta el cliente desde su enlace como si el taller pulsa "Aceptar", se crea el pedido en la empresa del presupuesto, en estado inicial `Pendiente`, con el cliente, la fecha de entrega prevista (si se indica) y en observaciones el número de presupuesto y el resumen de líneas. El presupuesto pasa a `CONVERTIDO`. `Pedido` no tiene líneas propias: las líneas siguen en el presupuesto enlazado.
+- **Aviso al taller:** al aceptar el cliente, el taller ve una notificación en la app ("El cliente X ha aceptado el presupuesto PR-… → pedido nº …") y el pedido aparece en la lista de pedidos.
+- **Facturar:** la factura se sigue creando desde el pedido (`/facturas/form/{pedido}`), pero si el pedido viene de un presupuesto, **las líneas del presupuesto (productos, cantidades, precios y descuentos) se copian a la factura** para no teclearlas otra vez. Botón "Facturar" en el presupuesto convertido, que lleva a esa pantalla.
+- **Rechazar:** el cliente puede rechazar con un comentario opcional; el presupuesto pasa a `RECHAZADO` y el taller recibe el aviso.
+- **Caducado:** pasada la validez, el enlace muestra "Este presupuesto ha caducado; contacta con el taller" y no deja aceptar.
+
+## Fase 3 — Envío por SMS y página del cliente para aceptar o rechazar (resumen; depende de #131)
+- **Página del cliente** (sin usuario ni contraseña, como en las aplicaciones de presupuestos online): `GET /p/presupuesto/{token}`.
+  - Token aleatorio (32 bytes, Base64 URL) en `presupuestos.token_publico`, válido hasta `fecha_validez`. Es la única barrera: nunca se usan ids en la URL.
+  - Muestra los datos del taller, el presupuesto (líneas, IVA, total, validez y condiciones) y botones **Descargar PDF**, **Aceptar** y **Rechazar**. Para aceptar, el cliente escribe su nombre y marca "Acepto el presupuesto y sus condiciones"; se guardan fecha, hora, nombre e IP como prueba de aceptación.
+  - Cambios en `SecurityConfig` (`permitAll` solo en `/p/presupuesto/**`) y en `util/TenantFilter` (ruta exenta; la empresa se obtiene del presupuesto del token). Límite de intentos por IP. Base común para la futura web de clientes (P-118) y el seguimiento de pedidos (P-122).
+- **Envío por SMS:** botón "Enviar por SMS" con Infobip (`apisms/AppSms`, el mismo proveedor del SMS de pedido terminado). Texto con plantilla por empresa (`TipoMensaje.PRESUPUESTO_SMS` sobre `PlantillaMensaje` del PR #131), por ejemplo: "Taller X: tu presupuesto PR-2026-000012 (350,00 €) está listo. Revísalo y acéptalo aquí: <enlace>". Al enviarlo pasa a `ENVIADO`. Avisa si el cliente no tiene teléfono. Cada SMS tiene coste en Infobip.
+- **WhatsApp (complemento):** botón con enlace `wa.me` y el mismo texto y enlace, gratis, desde el WhatsApp del taller.
+- **No se abre el PR de la fase 3 hasta que #131 esté en master** (plantillas de mensaje y `SecurityConfig`).
+- **Pruebas:** token ajeno o caducado da 404; aceptar dos veces no crea dos pedidos; aceptación crea el pedido en la empresa correcta; aislamiento; normalización del teléfono.
+
+## Fase 4 — Conversión a pedido y factura (resumen; depende de #131 y de la fase 3)
+- `PresupuestoConversionService.convertirEnPedido(presupuesto)` (transaccional e idempotente), usado por "Aceptar" del taller y por la aceptación del cliente.
+- Estado `CONVERTIDO` en `EstadoPresupuesto`; un convertido no se puede reabrir ni editar.
+- Notificación al taller y enlaces cruzados presupuesto ↔ pedido ↔ factura.
+- `FacturaController`: si el pedido viene de un presupuesto, precargar las líneas en el formulario de factura.
+- **Pruebas:** conversión idempotente, líneas copiadas a la factura, aislamiento por empresa.
 
 ## Riesgos y dudas para Juanma
 
 | # | Duda | Propuesta | ¿Bloquea la fase 1? |
 |---|---|---|---|
 | D1 | Estados y fecha de validez | **Respondida por Juanma (2026-12-09): "como lo hacen las aplicaciones de presupuestos"** (S1–S3). | Resuelta. |
-| D2 | Convertir un presupuesto aceptado en pedido o factura con un clic | **Sí a pedido, no a factura directa.** Un botón "Crear pedido" en un presupuesto `ACEPTADO` sin pedido abriría `/pedidos/form` con el cliente y las observaciones copiadas y dejaría el enlace `presupuesto.pedido_id`. La factura se seguiría haciendo desde el pedido como hoy (`/facturas/form/{pedido}`), porque `FacturaController` exige un pedido y los datos fiscales. Se haría en una **fase 4** aparte, después de #131, porque toca `PedidoController`. | **No.** La columna `pedido_id` ya va en la fase 1. |
-| D3 | WhatsApp: `wa.me` o API de WhatsApp Business (Infobip, con coste) | **`wa.me`**. Es gratis, no hace falta alta en Meta ni plantillas aprobadas, y el mensaje sale del WhatsApp del propio taller, que es lo que espera el cliente. La API solo compensaría con envíos masivos o automáticos, y además obliga a validar un número de empresa y a gestionar plantillas con coste por conversación. Se puede reconsiderar más adelante. | **No** (solo afecta a la fase 3). |
+| D2 | Convertir un presupuesto aceptado en pedido o factura | **Respondida por Juanma (2026-12-09): "la lógica de otras aplicaciones de gestión de presupuesto, pedido y factura"**, y que el cliente acepte desde su enlace recibido por SMS y se cree automáticamente el pedido al taller. Ver "Flujo presupuesto → pedido → factura" y fases 3 y 4. | Resuelta. |
+| D3 | WhatsApp: `wa.me` o API de WhatsApp Business | **Resuelta por la respuesta de D2:** el canal principal es **SMS (Infobip)** con el enlace a la página del cliente; WhatsApp `wa.me` queda como botón complementario gratuito. | Resuelta. |
 | D4 | Enlace con el checklist del taller ("Presupuesto orientativo" A013 y "Presupuesto final aceptado" E005) | En la fase 1, ninguno. Más adelante, cuando un presupuesto enlazado a un pedido pase a `ACEPTADO`, se marcaría E005 y se pondría el total en A013 del checklist de ese pedido (si existe y el ítem no está en solo lectura). El checklist es por pedido, así que solo tiene sentido con el enlace de D2. | **No.** |
 | D5 | Líneas del presupuesto: texto libre o solo productos del catálogo | **Respondida por Juanma (2026-12-09): solo productos del catálogo** (S4). Cantidad decimal, precio editable, descuento por línea; nunca descuenta inventario. Consecuencia: la mano de obra, engastes o diseño tienen que existir como productos del catálogo para poder presupuestarlos. | Resuelta. |
-| D6 | WhatsApp con enlace al PDF: exige una URL pública sin login | Enlace con token aleatorio y caducidad igual a la validez del presupuesto, o bien solo texto y adjuntar el PDF a mano. Es una decisión de seguridad: abre la primera ruta pública con datos de cliente. | **No** (fase 3). |
+| D6 | Enlace público al presupuesto | **Resuelta por la respuesta de D2:** página del cliente `/p/presupuesto/{token}` con token aleatorio que caduca con la validez, donde descarga el PDF y acepta o rechaza. | Resuelta. |
 | D7 | ¿Guardar copia del PDF tal como se envió? | Sí, en la fase 2 (`pdf_enviado`): permite demostrar qué precio se ofreció si el presupuesto se edita después. | **No** (fase 2). |
 | D8 | IVA e IRPF | Un tipo de IVA por presupuesto (21/10/4), precios sin IVA y sin retención IRPF. | **No.** Si se quiere IRPF o IVA por línea, se avisa antes del PR. |
 | D9 | Formato del número | `PR-AAAA-NNNNNN`, que se reinicia cada año. | **No.** |
