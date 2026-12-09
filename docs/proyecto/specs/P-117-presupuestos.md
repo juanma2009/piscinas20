@@ -238,7 +238,7 @@ D1 y D5 respondidas por Juanma el 2026-12-09: la fase 1 está desbloqueada.
    - un cliente, pedido o producto de otra empresa lanza `AccessDeniedException` y no se llama a `save`;
    - un pedido de otro cliente se rechaza;
    - las transiciones válidas e inválidas (S1);
-   - editar un `ENVIADO` lo devuelve a `BORRADOR`;
+   - editar un `ENVIADO` lo deja en `ENVIADO` (S3) y devuelve el aviso de reenviar;
    - `ACEPTADO` no se puede editar;
    - eliminar solo funciona en `BORRADOR`;
    - duplicar genera un número nuevo;

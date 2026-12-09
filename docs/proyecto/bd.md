@@ -13,6 +13,7 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-bd`._
 - `Comentario`
 - `CompraInventario` → tabla `compras_inventario`
 - `Empresa` → tabla `EMPRESAS`
+- `EstadoPresupuesto` (enum, no es tabla)
 - `EnvioGestor` → tabla `envios_gestor`
 - `Estados`
 - `Factura` → tabla `facturas`
@@ -33,6 +34,8 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-bd`._
 - `OrdenProduccion` → tabla `orden_produccion`
 - `OrdenProduccionLote` → tabla `orden_produccion_lote`
 - `Pedido` → tabla `PEDIDO`
+- `Presupuesto` → tabla `presupuestos` (P-117)
+- `ItemPresupuesto` → tabla `presupuestos_items` (P-117)
 - `Producto` → tabla `productos`
 - `Proveedor` → tabla `PROVEEDOR`
 - `Role` → tabla `roles`
@@ -43,7 +46,7 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-bd`._
 
 ## Repositorios (`models/dao/`)
 
-ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository CitaHistorialDao CitaRepository ComentarioRepository CompraInventarioRepository ConfiguracionForm EmpresaRepository EnvioGestorRepository GastoAppRepository GastoTallerRepository GestorRepository GoogleOAuthTokenRepository IClienteDao IFacturaDao IProductoDao IncidenciaAppRepository IngresoEmpresaRepository LoteUsoRepository MetodoDao MovimientoStockRepository NotificacionRepository OrdenProduccionLoteRepository OrdenProduccionRepository PedidoDao ProveedorDao RoleRepository UserRepository EstadoDao GrupoDao MetalDao ServicioDao SubgrupoDao ChecklistInstanceDao ChecklistItemInstanceDao ChecklistTemplateDao ChecklistTemplateItemDao ChecklistTemplateSectionDao OrderStoneDao 
+ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository CitaHistorialDao CitaRepository ComentarioRepository CompraInventarioRepository ConfiguracionForm EmpresaRepository EnvioGestorRepository GastoAppRepository GastoTallerRepository GestorRepository GoogleOAuthTokenRepository IClienteDao IFacturaDao IProductoDao IncidenciaAppRepository IngresoEmpresaRepository LoteUsoRepository MetodoDao MovimientoStockRepository NotificacionRepository OrdenProduccionLoteRepository OrdenProduccionRepository PedidoDao PresupuestoDao (+ `PresupuestoSpecs`) ProveedorDao RoleRepository UserRepository EstadoDao GrupoDao MetalDao ServicioDao SubgrupoDao ChecklistInstanceDao ChecklistItemInstanceDao ChecklistTemplateDao ChecklistTemplateItemDao ChecklistTemplateSectionDao OrderStoneDao 
 
 ## Scripts SQL (`src/main/resources/db/migration/`)
 
@@ -54,16 +57,69 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 - V1004__numeracion_registros_empresa.sql
 - V1005__configuracion_por_empresa.sql
 - V1006__notificaciones_por_empresa.sql
+- V1007__plantillas_mensaje.sql (PR #131, sin fusionar)
+- V1008__presupuestos.sql (P-117 fase 1)
 - V999__update_checklist_to_spanish.sql
 - add_sort_order_to_checklist_item_instance.sql
 - cleanup_checklist_duplicates.sql
 - translate_checklist_items_to_spanish.sql
 
-Siguiente número libre: `V1006__`. Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
+Siguiente número libre: `V1009__`. Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
 
 ## Tests de datos
 
 - EmpresaVigenciaJpaTest.java
 - NumeracionFacturaJpaTest.java
 - NumeracionRegistroJpaTest.java
-- TenantIsolationJpaTest.java
+- PresupuestoDaoJpaTest.java (P-117: `ultimoNumero` por empresa y ejercicio, clave única, líneas, filtros, estados)
+- TenantIsolationJpaTest.java (incluye presupuestos)
+
+## Presupuestos (P-117, fase 1)
+
+Script de referencia: `V1008__presupuestos.sql` (idempotente, se aplica a mano en producción; `ddl-auto=update` crea las tablas, pero no el `ON DELETE CASCADE` ni los `DEFAULT`).
+
+### `presupuestos` (`Presupuesto`)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | BIGSERIAL PK | |
+| empresa_id | BIGINT NOT NULL → empresas(id) | multiempresa; `@PrePersist` la toma de `TenantContext` si falta |
+| cliente_id | BIGINT NOT NULL → clientes(id) | |
+| pedido_id | BIGINT NULL → pedido(npedido) | pedido asociado opcional (S8) |
+| numero | VARCHAR(20) NOT NULL | `PR-AAAA-NNNNNN` |
+| ejercicio, numero_serie | INTEGER NOT NULL | contador por empresa y año |
+| fecha_emision, fecha_validez | DATE NOT NULL | `LocalDate` |
+| estado | VARCHAR(20) NOT NULL | `BORRADOR`, `ENVIADO`, `ACEPTADO`, `RECHAZADO`. `CADUCADO` nunca se guarda (la entidad lo impide) |
+| concepto | VARCHAR(255) | |
+| observaciones, condiciones | VARCHAR(2000) | |
+| iva_porcentaje | NUMERIC(5,2) NOT NULL | 21/10/4 |
+| retencion_irpf | NUMERIC(5,2) NULL | solo clientes empresa; null = sin retención |
+| cuota_retencion | NUMERIC(12,2) NOT NULL DEFAULT 0 | |
+| base_imponible, cuota_iva, total | NUMERIC(12,2) NOT NULL | calculados y guardados por el servicio |
+| creado_por | VARCHAR(100) | |
+| create_at, update_at | TIMESTAMP | `@PrePersist` / `@PreUpdate` |
+| fecha_envio, fecha_respuesta | TIMESTAMP NULL | envío (fases 2-3) y aceptación/rechazo |
+
+- Clave única `uk_presupuestos_empresa_ejercicio_numero (empresa_id, ejercicio, numero_serie)`.
+- Índices `ix_presupuestos_empresa_fecha`, `ix_presupuestos_empresa_cliente`, `ix_presupuestos_empresa_estado`.
+- `@Filter(tenantFilter)` (el `@FilterDef` está en `Factura`).
+
+### `presupuestos_items` (`ItemPresupuesto`)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | BIGSERIAL PK | |
+| presupuesto_id | BIGINT NOT NULL → presupuestos(id) ON DELETE CASCADE | índice `ix_presupuestos_items_presupuesto` |
+| producto_id | BIGINT NOT NULL → productos(id) | solo productos del catálogo (S4) |
+| orden | INTEGER NOT NULL | `@OrderBy("orden")` |
+| concepto | VARCHAR(500) NOT NULL | snapshot del nombre del producto |
+| cantidad | NUMERIC(12,3) NOT NULL | |
+| precio_unitario | NUMERIC(12,2) NOT NULL | snapshot, sin IVA |
+| descuento | NUMERIC(5,2) NOT NULL DEFAULT 0 | % |
+| importe | NUMERIC(12,2) NOT NULL | calculado por el servicio |
+
+### `PresupuestoDao` y `PresupuestoSpecs`
+- `Optional<Presupuesto> findByIdAndEmpresaId(Long id, Long empresaId)`
+- `Optional<Presupuesto> findDetalle(Long id, Long empresaId)`: carga cliente, empresa, pedido y líneas.
+- `Integer ultimoNumero(Long empresaId, Integer ejercicio)`: 0 si no hay ninguno.
+- `Page<Presupuesto> findByEmpresaIdAndClienteId(Long empresaId, Long clienteId, Pageable pageable)`
+- `findAll(PresupuestoSpecs.filtrar(empresaId, clienteId, estado, desde, hasta, numero, hoy), pageable)`: el primer predicado es siempre la empresa (lanza `IllegalArgumentException` si es null). `CADUCADO` = `BORRADOR`/`ENVIADO` con validez < hoy; filtrar por `BORRADOR` o `ENVIADO` excluye los caducados. `numero` busca por texto contenido sin distinguir mayúsculas (escapa `%` y `_`). Orden del listado: `PresupuestoSpecs.ORDEN_LISTADO` (fecha de emisión desc, número desc).
+- No usar `findById`/`findAll()` heredados sin empresa.

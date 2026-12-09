@@ -9,6 +9,13 @@ import com.bolsadeideas.springboot.app.models.dao.AlbaranDao;
 import com.bolsadeideas.springboot.app.models.dao.NotificacionRepository;
 import com.bolsadeideas.springboot.app.models.dao.OrdenProduccionRepository;
 import com.bolsadeideas.springboot.app.models.dao.configuracion.ServicioDao;
+import com.bolsadeideas.springboot.app.models.dao.IProductoDao;
+import com.bolsadeideas.springboot.app.models.dao.PresupuestoDao;
+import com.bolsadeideas.springboot.app.models.dao.PresupuestoSpecs;
+import com.bolsadeideas.springboot.app.models.entity.EstadoPresupuesto;
+import com.bolsadeideas.springboot.app.models.entity.ItemPresupuesto;
+import com.bolsadeideas.springboot.app.models.entity.Presupuesto;
+import com.bolsadeideas.springboot.app.models.entity.Producto;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
 import com.bolsadeideas.springboot.app.models.entity.Proveedor;
@@ -24,6 +31,9 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
 import javax.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import org.springframework.data.domain.PageRequest;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,6 +48,8 @@ class TenantIsolationJpaTest {
     @Autowired AlbaranDao albaranes;
     @Autowired NotificacionRepository notificaciones;
     @Autowired OrdenProduccionRepository ordenes;
+    @Autowired IProductoDao productos;
+    @Autowired PresupuestoDao presupuestos;
     @Autowired EntityManager em;
     @MockBean IUploadFileService uploadFileService;
 
@@ -70,5 +82,38 @@ class TenantIsolationJpaTest {
         assertTrue(albaranes.findByIdAndEmpresaId(albaranAjeno.getId(), segunda.getId()).isEmpty());
         assertTrue(notificaciones.findByEmpresaId(segunda.getId()).isEmpty());
         assertTrue(ordenes.findByIdAndEmpresaId(ordenAjena.getId(), segunda.getId()).isEmpty());
+    }
+
+    @Test
+    void presupuestosDeUnaEmpresaNoSeVenDesdeOtra() {
+        Empresa primera = new Empresa(); primera.setNombre("Primera"); primera = empresas.save(primera);
+        Empresa segunda = new Empresa(); segunda.setNombre("Segunda"); segunda = empresas.save(segunda);
+        Cliente cliente = new Cliente(); cliente.setNombre("Cliente ajeno"); cliente.setEmpresa(primera); clientes.save(cliente);
+        Producto producto = new Producto(); producto.setNombre("Anillo"); producto.setCodigo("A1"); producto.setPrecio(10.0);
+        producto.setPrecioCompra(5.0); producto.setCantidad(1.0); producto.setEmpresa(primera); productos.save(producto);
+        Presupuesto ajeno = new Presupuesto();
+        ajeno.setEmpresa(primera); ajeno.setCliente(cliente);
+        ajeno.setEjercicio(2026); ajeno.setNumeroSerie(1); ajeno.setNumero("PR-2026-000001");
+        LocalDate hoy = LocalDate.of(2026, 12, 9);
+        ajeno.setFechaEmision(hoy); ajeno.setFechaValidez(hoy.plusDays(30));
+        ajeno.setIvaPorcentaje(new BigDecimal("21")); ajeno.setBaseImponible(new BigDecimal("10.00"));
+        ajeno.setCuotaIva(new BigDecimal("2.10")); ajeno.setTotal(new BigDecimal("12.10"));
+        ItemPresupuesto linea = new ItemPresupuesto(); linea.setProducto(producto); linea.setConcepto("Anillo");
+        linea.setCantidad(BigDecimal.ONE); linea.setPrecioUnitario(new BigDecimal("10.00")); linea.setImporte(new BigDecimal("10.00"));
+        ajeno.addItem(linea);
+        presupuestos.save(ajeno);
+        em.flush(); em.clear();
+
+        Long otra = segunda.getId();
+        assertTrue(presupuestos.findByIdAndEmpresaId(ajeno.getId(), otra).isEmpty());
+        assertTrue(presupuestos.findDetalle(ajeno.getId(), otra).isEmpty());
+        assertTrue(presupuestos.findByEmpresaIdAndClienteId(otra, cliente.getId(), PageRequest.of(0, 10)).isEmpty());
+        assertTrue(presupuestos.findAll(PresupuestoSpecs.filtrar(otra, null, null, null, null, null, hoy)).isEmpty());
+        assertTrue(presupuestos.findAll(PresupuestoSpecs.filtrar(otra, cliente.getId(), EstadoPresupuesto.BORRADOR,
+                hoy, hoy, "PR-2026", hoy)).isEmpty());
+        assertEquals(0, presupuestos.ultimoNumero(otra, 2026));
+        // Control: la empresa propietaria sí lo ve.
+        assertTrue(presupuestos.findDetalle(ajeno.getId(), primera.getId()).isPresent());
+        assertEquals(1, presupuestos.ultimoNumero(primera.getId(), 2026));
     }
 }
