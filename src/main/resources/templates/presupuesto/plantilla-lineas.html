@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!--
+  Fila de línea del presupuesto (P-117, S4). Solo productos del catálogo: el producto es obligatorio
+  y el concepto es de solo lectura (lo pone el servidor a partir del producto).
+  Parámetros: linea (LineaPresupuestoForm o null para la plantilla vacía) y conError (marca la fila).
+  La usan form.html (filas guardadas) y la <template> que clona static/js/presupuesto-lineas.js.
+-->
+<table class="d-none">
+    <tbody>
+    <tr th:fragment="fila(linea, conError)" class="linea-presupuesto"
+        th:classappend="${conError} ? 'table-danger' : ''">
+        <td>
+            <input type="hidden" name="linea_producto[]" class="js-linea-producto"
+                   th:value="${linea == null ? '' : linea.productoId}"/>
+            <input type="text" name="linea_concepto[]" class="form-control-plaintext font-weight-bold js-linea-concepto"
+                   readonly tabindex="-1" aria-label="Concepto"
+                   th:value="${linea == null ? '' : (linea.concepto != null ? linea.concepto : (linea.productoId != null ? 'Producto nº ' + linea.productoId : ''))}"/>
+        </td>
+        <td>
+            <input type="number" name="linea_cantidad[]" class="form-control form-control-sm text-right js-linea-cantidad"
+                   min="0" step="any" inputmode="decimal" aria-label="Cantidad" required
+                   th:value="${linea == null ? '1' : (linea.cantidad == null ? '' : linea.cantidad.stripTrailingZeros().toPlainString())}"/>
+        </td>
+        <td>
+            <input type="number" name="linea_precio[]" class="form-control form-control-sm text-right js-linea-precio"
+                   min="0" step="0.01" inputmode="decimal" aria-label="Precio sin IVA" required
+                   th:value="${linea == null or linea.precio == null ? '' : linea.precio.toPlainString()}"/>
+        </td>
+        <td>
+            <input type="number" name="linea_descuento[]" class="form-control form-control-sm text-right js-linea-descuento"
+                   min="0" max="100" step="0.01" inputmode="decimal" aria-label="Descuento %"
+                   th:value="${linea == null or linea.descuento == null ? '0' : linea.descuento.stripTrailingZeros().toPlainString()}"/>
+        </td>
+        <td class="text-right align-middle text-nowrap">
+            <span class="js-linea-importe"
+                  th:text="${linea == null or linea.importe == null ? '0,00' : #numbers.formatDecimal(linea.importe, 1, 'POINT', 2, 'COMMA')}">0,00</span> €
+        </td>
+        <td class="text-center align-middle">
+            <button type="button" class="btn btn-outline-danger btn-sm js-quitar-linea" title="Quitar línea" aria-label="Quitar línea">
+                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+            </button>
+        </td>
+    </tr>
+    </tbody>
+</table>
+
+</body>
+</html>
