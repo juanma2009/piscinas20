@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.models.dto.FiltroPresupuesto;
 import com.bolsadeideas.springboot.app.models.dto.LineaPresupuestoForm;
+import com.bolsadeideas.springboot.app.models.dto.PresupuestoForm;
 import com.bolsadeideas.springboot.app.models.dto.PresupuestoGuardado;
 import com.bolsadeideas.springboot.app.models.entity.EstadoPresupuesto;
 import com.bolsadeideas.springboot.app.models.entity.Presupuesto;
@@ -58,9 +59,9 @@ class PresupuestoControllerBindingTest {
                         .param("concepto", "Restauración")
                         .param("observaciones", "Obs")
                         .param("condiciones", "Cond")
-                        .param("estado", "ACEPTADO")          // no permitido: lo ignora
-                        .param("numero", "PR-1999-999999")   // no permitido: lo ignora
-                        .param("total", "1")                 // no permitido: lo ignora
+                        .param("estado", "ACEPTADO")          // no existe en el DTO: se ignora
+                        .param("numero", "PR-1999-999999")   // no existe en el DTO: se ignora
+                        .param("total", "1")                 // no existe en el DTO: se ignora
                         .param("linea_producto[]", "20", "21")
                         .param("linea_cantidad[]", "1,5", "2")
                         .param("linea_precio[]", "100", "12.50")
@@ -69,20 +70,20 @@ class PresupuestoControllerBindingTest {
                 .andExpect(redirectedUrl("/presupuestos/ver/5"))
                 .andExpect(flash().attribute("success", "Presupuesto PR-2026-000005 creado."));
 
-        ArgumentCaptor<Presupuesto> datos = ArgumentCaptor.forClass(Presupuesto.class);
+        ArgumentCaptor<PresupuestoForm> datos = ArgumentCaptor.forClass(PresupuestoForm.class);
         ArgumentCaptor<List<LineaPresupuestoForm>> lineas = ArgumentCaptor.forClass(List.class);
         verify(servicio).guardar(datos.capture(), lineas.capture());
-        Presupuesto d = datos.getValue();
-        assertEquals(10L, d.getCliente().getId());
-        assertEquals(30L, d.getPedido().getNpedido());
+        PresupuestoForm d = datos.getValue();
+        assertEquals(10L, d.getClienteId());
+        assertEquals(30L, d.getPedidoId());
         assertEquals(LocalDate.of(2026, 12, 9), d.getFechaEmision());
         assertEquals(LocalDate.of(2027, 1, 8), d.getFechaValidez());
         assertEquals(0, new BigDecimal("10").compareTo(d.getIvaPorcentaje()));
         assertNull(d.getRetencionIrpf());
         assertEquals("Restauración", d.getConcepto());
-        assertEquals(EstadoPresupuesto.BORRADOR, d.getEstado());
-        assertNull(d.getNumero());
-        assertEquals(0, BigDecimal.ZERO.compareTo(d.getTotal()));
+        assertEquals("Obs", d.getObservaciones());
+        assertEquals("Cond", d.getCondiciones());
+        assertNull(d.getId());
         assertEquals(2, lineas.getValue().size());
         assertEquals(20L, lineas.getValue().get(0).getProductoId());
         assertEquals(0, new BigDecimal("1.5").compareTo(lineas.getValue().get(0).getCantidad()));

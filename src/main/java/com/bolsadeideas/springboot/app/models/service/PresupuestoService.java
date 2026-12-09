@@ -7,6 +7,7 @@ import com.bolsadeideas.springboot.app.models.dao.PresupuestoDao;
 import com.bolsadeideas.springboot.app.models.dao.PresupuestoSpecs;
 import com.bolsadeideas.springboot.app.models.dto.FiltroPresupuesto;
 import com.bolsadeideas.springboot.app.models.dto.LineaPresupuestoForm;
+import com.bolsadeideas.springboot.app.models.dto.PresupuestoForm;
 import com.bolsadeideas.springboot.app.models.dto.PresupuestoGuardado;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
@@ -42,11 +43,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Presupuestos (P-117 fase 1). La empresa sale siempre de {@link TenantContext#requireTenant()}
- * y todas las consultas filtran por ella de forma explícita. Un id de otra empresa
+ * y cada consulta filtra por ella de forma explícita. Un id de otra empresa
  * (presupuesto, cliente, pedido o producto) lanza {@link AccessDeniedException}.
  * Nunca toca el stock de los productos.
  */
@@ -146,7 +146,7 @@ public class PresupuestoService {
         return productos.findByEmpresaId(empresaId).stream()
                 .filter(p -> t.isEmpty() || contiene(p.getNombre(), t) || contiene(p.getCodigo(), t))
                 .limit(MAX_PRODUCTOS_BUSQUEDA)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     /** Ids de los clientes que son empresa (regla de {@link FacturaFiscalService#esEmpresa}). */
@@ -169,30 +169,21 @@ public class PresupuestoService {
     public void completarLineas(Long presupuestoId, List<LineaPresupuestoForm> lineas) {
         if (lineas == null || lineas.isEmpty()) return;
         Long empresaId = TenantContext.requireTenant();
-        Map<Long, String> previos = new HashMap<>();
-        if (presupuestoId != null) {
-            presupuestos.findDetalle(presupuestoId, empresaId).ifPresent(p -> {
-                for (ItemPresupuesto item : p.getItems()) {
-                    if (item.getProducto() != null && item.getProducto().getId() != null) {
-                        previos.putIfAbsent(item.getProducto().getId(), item.getConcepto());
-                    }
-                }
-            });
-        }
+        Map<Long, String> previos = presupuestoId == null ? new HashMap<>()
+                : presupuestos.findDetalle(presupuestoId, empresaId).map(PresupuestoService::conceptosPrevios).orElseGet(HashMap::new);
         Map<Long, String> catalogo = new HashMap<>();
         for (LineaPresupuestoForm linea : lineas) {
-            Long productoId = linea.getProductoId();
-            String concepto = null;
-            if (productoId != null) {
-                concepto = previos.get(productoId);
-                if (concepto == null) {
-                    concepto = catalogo.computeIfAbsent(productoId, id -> productos.findByIdAndEmpresaId(id, empresaId)
-                            .map(PresupuestoService::conceptoDe).orElse(null));
-                }
-            }
-            linea.setConcepto(concepto);
+            linea.setConcepto(conceptoParaRepintar(linea.getProductoId(), previos, catalogo, empresaId));
             linea.setImporte(PresupuestoCalculoService.importeLinea(linea.getCantidad(), linea.getPrecio(), linea.getDescuento()));
         }
+    }
+
+    private String conceptoParaRepintar(Long productoId, Map<Long, String> previos, Map<Long, String> catalogo, Long empresaId) {
+        if (productoId == null) return null;
+        String previo = previos.get(productoId);
+        if (previo != null) return previo;
+        return catalogo.computeIfAbsent(productoId, id -> productos.findByIdAndEmpresaId(id, empresaId)
+                .map(PresupuestoService::conceptoDe).orElse(null));
     }
 
     public boolean esEmpresa(Cliente cliente) {
@@ -222,91 +213,131 @@ public class PresupuestoService {
     }
 
     /**
-     * Alta ({@code datos.id == null}) o edición. De {@code datos} solo se leen los campos
-     * editables y los ids de cliente y pedido; todo se vuelve a cargar filtrando por empresa.
+     * Alta ({@code form.id == null}) o edición. Del formulario solo se leen los campos editables
+     * y los ids de cliente, pedido y productos, que se vuelven a cargar filtrando por empresa.
      *
      * @throws AccessDeniedException          si el presupuesto, cliente, pedido o algún producto no es de la empresa
      * @throws IllegalStateException          si el presupuesto está ACEPTADO o RECHAZADO ({@link #NO_EDITABLE})
      * @throws PresupuestoValidacionException con los errores del criterio 5 (no se guarda nada)
      */
-    public PresupuestoGuardado guardar(Presupuesto datos, List<LineaPresupuestoForm> lineas) {
+    public PresupuestoGuardado guardar(PresupuestoForm form, List<LineaPresupuestoForm> lineas) {
         Long empresaId = TenantContext.requireTenant();
-        boolean alta = datos.getId() == null;
-
-        Presupuesto destino;
-        if (alta) {
-            destino = new Presupuesto();
-            Empresa empresa = new Empresa();
-            empresa.setId(empresaId);
-            destino.setEmpresa(empresa);
-            destino.setEstado(EstadoPresupuesto.BORRADOR);
-        } else {
-            destino = presupuestos.findDetalle(datos.getId(), empresaId)
-                    .orElseThrow(() -> new AccessDeniedException(NO_EXISTE));
-            if (!destino.getEstado().permiteEdicion()) {
-                throw new IllegalStateException(NO_EDITABLE);
-            }
-        }
-
-        Cliente cliente = null;
-        if (datos.getCliente() != null && datos.getCliente().getId() != null) {
-            cliente = clientes.findByIdAndEmpresaId(datos.getCliente().getId(), empresaId)
-                    .orElseThrow(() -> new AccessDeniedException("Cliente no válido"));
-        }
-        Pedido pedido = null;
-        if (datos.getPedido() != null && datos.getPedido().getNpedido() != null) {
-            pedido = pedidos.findByNpedidoAndEmpresaId(datos.getPedido().getNpedido(), empresaId)
-                    .orElseThrow(() -> new AccessDeniedException("Pedido no válido"));
-        }
-
-        // Snapshot del concepto ya guardado por producto (S4): editar no cambia el nombre emitido.
-        Map<Long, String> conceptosPrevios = new HashMap<>();
-        for (ItemPresupuesto previo : destino.getItems()) {
-            if (previo.getProducto() != null && previo.getProducto().getId() != null) {
-                conceptosPrevios.putIfAbsent(previo.getProducto().getId(), previo.getConcepto());
-            }
-        }
+        boolean alta = form.getId() == null;
+        Presupuesto destino = alta ? nuevoParaEmpresa(empresaId) : editableDeEmpresa(form.getId(), empresaId);
+        Cliente cliente = clienteDeEmpresa(form.getClienteId(), empresaId);
+        Pedido pedido = pedidoDeEmpresa(form.getPedidoId(), empresaId);
 
         // Candidato transitorio: se valida antes de modificar nada.
-        Presupuesto candidato = new Presupuesto();
-        candidato.setCliente(cliente);
-        candidato.setPedido(pedido);
-        candidato.setFechaEmision(datos.getFechaEmision());
-        candidato.setFechaValidez(datos.getFechaValidez());
-        candidato.setIvaPorcentaje(escala(datos.getIvaPorcentaje(), 2));
-        candidato.setRetencionIrpf(escala(datos.getRetencionIrpf(), 2));
-        candidato.setConcepto(limpio(datos.getConcepto()));
-        candidato.setObservaciones(limpio(datos.getObservaciones()));
-        candidato.setCondiciones(limpio(datos.getCondiciones()));
+        Presupuesto candidato = candidato(form, cliente, pedido);
+        Map<Long, String> previos = conceptosPrevios(destino);
         if (lineas != null) {
             for (LineaPresupuestoForm linea : lineas) {
-                ItemPresupuesto item = new ItemPresupuesto();
-                if (linea.getProductoId() != null) {
-                    Producto producto = productos.findByIdAndEmpresaId(linea.getProductoId(), empresaId)
-                            .orElseThrow(() -> new AccessDeniedException("Producto no válido"));
-                    item.setProducto(producto);
-                    String concepto = conceptosPrevios.get(producto.getId());
-                    item.setConcepto(concepto != null ? concepto : conceptoDe(producto));
-                }
-                item.setCantidad(escala(linea.getCantidad(), 3));
-                item.setPrecioUnitario(escala(linea.getPrecio(), 2));
-                item.setDescuento(linea.getDescuento() == null ? BigDecimal.ZERO.setScale(2) : escala(linea.getDescuento(), 2));
-                candidato.addItem(item);
+                candidato.addItem(item(linea, previos, empresaId));
             }
         }
+        validar(candidato);
 
+        aplicar(candidato, destino);
+        calculo.calcular(destino);
+        if (alta) {
+            destino.setCreadoPor(usuarioActual());
+            numeracion.asignar(destino, empresaId);
+        }
+        Presupuesto guardado = presupuestos.save(destino);
+        log.info("Presupuesto {} {} en empresa {}", guardado.getId(), alta ? "creado" : "modificado", empresaId);
+        String aviso = !alta && guardado.getEstado() == EstadoPresupuesto.ENVIADO ? AVISO_REENVIAR : null;
+        return new PresupuestoGuardado(guardado, alta, aviso);
+    }
+
+    private static Presupuesto nuevoParaEmpresa(Long empresaId) {
+        Presupuesto p = new Presupuesto();
+        Empresa empresa = new Empresa();
+        empresa.setId(empresaId);
+        p.setEmpresa(empresa);
+        p.setEstado(EstadoPresupuesto.BORRADOR);
+        return p;
+    }
+
+    private Presupuesto editableDeEmpresa(Long id, Long empresaId) {
+        Presupuesto p = presupuestos.findDetalle(id, empresaId)
+                .orElseThrow(() -> new AccessDeniedException(NO_EXISTE));
+        if (!p.getEstado().permiteEdicion()) {
+            throw new IllegalStateException(NO_EDITABLE);
+        }
+        return p;
+    }
+
+    private Cliente clienteDeEmpresa(Long clienteId, Long empresaId) {
+        if (clienteId == null) return null;
+        return clientes.findByIdAndEmpresaId(clienteId, empresaId)
+                .orElseThrow(() -> new AccessDeniedException("Cliente no válido"));
+    }
+
+    private Pedido pedidoDeEmpresa(Long pedidoId, Long empresaId) {
+        if (pedidoId == null) return null;
+        return pedidos.findByNpedidoAndEmpresaId(pedidoId, empresaId)
+                .orElseThrow(() -> new AccessDeniedException("Pedido no válido"));
+    }
+
+    private static Presupuesto candidato(PresupuestoForm form, Cliente cliente, Pedido pedido) {
+        Presupuesto c = new Presupuesto();
+        c.setCliente(cliente);
+        c.setPedido(pedido);
+        c.setFechaEmision(form.getFechaEmision());
+        c.setFechaValidez(form.getFechaValidez());
+        c.setIvaPorcentaje(escala(form.getIvaPorcentaje(), 2));
+        c.setRetencionIrpf(escala(form.getRetencionIrpf(), 2));
+        c.setConcepto(limpio(form.getConcepto()));
+        c.setObservaciones(limpio(form.getObservaciones()));
+        c.setCondiciones(limpio(form.getCondiciones()));
+        return c;
+    }
+
+    /** Snapshot del concepto ya guardado por producto (S4): editar no cambia el nombre emitido. */
+    private static Map<Long, String> conceptosPrevios(Presupuesto presupuesto) {
+        Map<Long, String> previos = new HashMap<>();
+        for (ItemPresupuesto item : presupuesto.getItems()) {
+            Long productoId = item.getProducto() == null ? null : item.getProducto().getId();
+            if (productoId != null) {
+                previos.putIfAbsent(productoId, item.getConcepto());
+            }
+        }
+        return previos;
+    }
+
+    private ItemPresupuesto item(LineaPresupuestoForm linea, Map<Long, String> previos, Long empresaId) {
+        ItemPresupuesto item = new ItemPresupuesto();
+        if (linea.getProductoId() != null) {
+            Producto producto = productos.findByIdAndEmpresaId(linea.getProductoId(), empresaId)
+                    .orElseThrow(() -> new AccessDeniedException("Producto no válido"));
+            item.setProducto(producto);
+            String previo = previos.get(producto.getId());
+            item.setConcepto(previo != null ? previo : conceptoDe(producto));
+        }
+        item.setCantidad(escala(linea.getCantidad(), 3));
+        item.setPrecioUnitario(escala(linea.getPrecio(), 2));
+        item.setDescuento(linea.getDescuento() == null ? BigDecimal.ZERO.setScale(2) : escala(linea.getDescuento(), 2));
+        return item;
+    }
+
+    private void validar(Presupuesto candidato) {
         List<String> errores = new ArrayList<>(calculo.validar(candidato));
-        if (pedido != null && cliente != null
-                && (pedido.getCliente() == null || !Objects.equals(pedido.getCliente().getId(), cliente.getId()))) {
+        if (pedidoDeOtroCliente(candidato.getPedido(), candidato.getCliente())) {
             errores.add("El pedido elegido no es de ese cliente.");
         }
         if (!errores.isEmpty()) {
             throw new PresupuestoValidacionException(errores);
         }
+    }
 
-        // Aplicar al destino.
-        destino.setCliente(cliente);
-        destino.setPedido(pedido);
+    private static boolean pedidoDeOtroCliente(Pedido pedido, Cliente cliente) {
+        if (pedido == null || cliente == null) return false;
+        return pedido.getCliente() == null || !Objects.equals(pedido.getCliente().getId(), cliente.getId());
+    }
+
+    private static void aplicar(Presupuesto candidato, Presupuesto destino) {
+        destino.setCliente(candidato.getCliente());
+        destino.setPedido(candidato.getPedido());
         destino.setFechaEmision(candidato.getFechaEmision());
         destino.setFechaValidez(candidato.getFechaValidez());
         destino.setIvaPorcentaje(candidato.getIvaPorcentaje());
@@ -320,16 +351,6 @@ public class PresupuestoService {
             item.setOrden(orden++);
             destino.addItem(item);
         }
-        calculo.calcular(destino);
-
-        if (alta) {
-            destino.setCreadoPor(usuarioActual());
-            numeracion.asignar(destino, empresaId);
-        }
-        Presupuesto guardado = presupuestos.save(destino);
-        log.info("Presupuesto {} {} en empresa {}", guardado.getId(), alta ? "creado" : "modificado", empresaId);
-        String aviso = !alta && guardado.getEstado() == EstadoPresupuesto.ENVIADO ? AVISO_REENVIAR : null;
-        return new PresupuestoGuardado(guardado, alta, aviso);
     }
 
     // ---------------------------------------------------------------- acciones

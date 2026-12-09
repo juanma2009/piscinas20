@@ -18,7 +18,7 @@ import java.util.List;
  *   <li>retención = round2(base × irpf/100) (0 si no hay)</li>
  *   <li>total = base + cuota − retención</li>
  * </ul>
- * Todo con {@code BigDecimal} y {@code HALF_UP}.
+ * Los importes usan {@code BigDecimal} con redondeo {@code HALF_UP}.
  */
 @Service
 public class PresupuestoCalculoService {
@@ -28,6 +28,7 @@ public class PresupuestoCalculoService {
     public static final BigDecimal IVA_POR_DEFECTO = new BigDecimal("21.00");
 
     private static final BigDecimal CIEN = new BigDecimal("100");
+    private static final String LINEA = "Línea ";
 
     private final FacturaFiscalService fiscal;
 
@@ -71,6 +72,17 @@ public class PresupuestoCalculoService {
         if (p.getCliente() == null) {
             errores.add("Selecciona un cliente.");
         }
+        validarFechas(p, errores);
+        if (!ivaValido(p.getIvaPorcentaje())) {
+            errores.add("El tipo de IVA debe ser 21 %, 10 % o 4 %.");
+        }
+        validarRetencion(p, errores);
+        validarLongitudes(p, errores);
+        validarLineas(p.getItems(), errores);
+        return errores;
+    }
+
+    private static void validarFechas(Presupuesto p, List<String> errores) {
         if (p.getFechaEmision() == null) {
             errores.add("Indica la fecha de emisión.");
         }
@@ -79,41 +91,52 @@ public class PresupuestoCalculoService {
         } else if (p.getFechaEmision() != null && p.getFechaValidez().isBefore(p.getFechaEmision())) {
             errores.add("La fecha de validez no puede ser anterior a la fecha de emisión.");
         }
-        if (!ivaValido(p.getIvaPorcentaje())) {
-            errores.add("El tipo de IVA debe ser 21 %, 10 % o 4 %.");
+    }
+
+    private void validarRetencion(Presupuesto p, List<String> errores) {
+        if (p.getRetencionIrpf() == null) return;
+        if (!fiscal.esEmpresa(p.getCliente())) {
+            errores.add("La retención IRPF solo se aplica a clientes empresa.");
+        } else if (!entre0y100(p.getRetencionIrpf())) {
+            errores.add("La retención IRPF debe estar entre 0 y 100 %.");
         }
-        if (p.getRetencionIrpf() != null) {
-            if (!fiscal.esEmpresa(p.getCliente())) {
-                errores.add("La retención IRPF solo se aplica a clientes empresa.");
-            } else if (p.getRetencionIrpf().signum() < 0 || p.getRetencionIrpf().compareTo(CIEN) > 0) {
-                errores.add("La retención IRPF debe estar entre 0 y 100 %.");
-            }
-        }
+    }
+
+    private static void validarLongitudes(Presupuesto p, List<String> errores) {
         if (largo(p.getConcepto(), 255)) errores.add("El concepto no puede superar 255 caracteres.");
         if (largo(p.getObservaciones(), 2000)) errores.add("Las observaciones no pueden superar 2000 caracteres.");
         if (largo(p.getCondiciones(), 2000)) errores.add("Las condiciones no pueden superar 2000 caracteres.");
+    }
 
-        if (p.getItems() == null || p.getItems().isEmpty()) {
+    private static void validarLineas(List<ItemPresupuesto> items, List<String> errores) {
+        if (items == null || items.isEmpty()) {
             errores.add("Añade al menos una línea con un producto del catálogo.");
-            return errores;
+            return;
         }
         int n = 0;
-        for (ItemPresupuesto item : p.getItems()) {
+        for (ItemPresupuesto item : items) {
             n++;
-            if (item.getProducto() == null) {
-                errores.add("Línea " + n + ": elige un producto del catálogo.");
-            }
-            if (item.getCantidad() == null || item.getCantidad().signum() <= 0) {
-                errores.add("Línea " + n + ": la cantidad debe ser mayor que 0.");
-            }
-            if (item.getPrecioUnitario() == null || item.getPrecioUnitario().signum() < 0) {
-                errores.add("Línea " + n + ": el precio sin IVA debe ser 0 o mayor.");
-            }
-            if (item.getDescuento() == null || item.getDescuento().signum() < 0 || item.getDescuento().compareTo(CIEN) > 0) {
-                errores.add("Línea " + n + ": el descuento debe estar entre 0 y 100 %.");
-            }
+            validarLinea(item, LINEA + n + ": ", errores);
         }
-        return errores;
+    }
+
+    private static void validarLinea(ItemPresupuesto item, String prefijo, List<String> errores) {
+        if (item.getProducto() == null) {
+            errores.add(prefijo + "elige un producto del catálogo.");
+        }
+        if (item.getCantidad() == null || item.getCantidad().signum() <= 0) {
+            errores.add(prefijo + "la cantidad debe ser mayor que 0.");
+        }
+        if (item.getPrecioUnitario() == null || item.getPrecioUnitario().signum() < 0) {
+            errores.add(prefijo + "el precio sin IVA debe ser 0 o mayor.");
+        }
+        if (item.getDescuento() == null || !entre0y100(item.getDescuento())) {
+            errores.add(prefijo + "el descuento debe estar entre 0 y 100 %.");
+        }
+    }
+
+    private static boolean entre0y100(BigDecimal valor) {
+        return valor.signum() >= 0 && valor.compareTo(CIEN) <= 0;
     }
 
     public static boolean ivaValido(BigDecimal iva) {

@@ -1,5 +1,6 @@
 package com.bolsadeideas.springboot.app.controllers;
 
+import com.bolsadeideas.springboot.app.models.dto.PresupuestoForm;
 import com.bolsadeideas.springboot.app.models.dto.PresupuestoGuardado;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.EstadoPresupuesto;
@@ -106,10 +107,9 @@ class PresupuestoAccessTest {
     @Test
     void postEditarDeOtraEmpresaRedirigeAlListado() {
         when(servicio.guardar(any(), any())).thenThrow(new AccessDeniedException(PresupuestoService.NO_EXISTE));
-        Presupuesto datos = new Presupuesto();
-        datos.setId(AJENO);
+        PresupuestoForm datos = form(AJENO, 10L);
         RedirectAttributesModelMap flash = new RedirectAttributesModelMap();
-        String vista = controller.guardar(datos, new BeanPropertyBindingResult(datos, "presupuesto"), 10L, null,
+        String vista = controller.guardar(datos, new BeanPropertyBindingResult(datos, "presupuestoForm"),
                 new String[]{"20"}, new String[]{"1"}, new String[]{"10"}, new String[]{"0"}, new ExtendedModelMap(), flash);
         assertEquals("redirect:/presupuestos/listar", vista);
         assertNoExiste(flash);
@@ -167,9 +167,9 @@ class PresupuestoAccessTest {
             p.setFechaEmision(LocalDate.now());
             return p;
         });
-        Presupuesto datos = new Presupuesto();
+        PresupuestoForm datos = new PresupuestoForm();
         ExtendedModelMap model = new ExtendedModelMap();
-        String vista = controller.guardar(datos, new BeanPropertyBindingResult(datos, "presupuesto"), null, null,
+        String vista = controller.guardar(datos, new BeanPropertyBindingResult(datos, "presupuestoForm"),
                 null, null, null, null, model, new RedirectAttributesModelMap());
         assertEquals("presupuesto/form", vista);
         assertEquals(List.of("Selecciona un cliente."), model.get("errores"));
@@ -180,13 +180,19 @@ class PresupuestoAccessTest {
     void editarEnviadoGuardaYAvisaDeReenviar() {
         Presupuesto p = propio(EstadoPresupuesto.ENVIADO);
         when(servicio.guardar(any(), any())).thenReturn(new PresupuestoGuardado(p, false, PresupuestoService.AVISO_REENVIAR));
-        Presupuesto datos = new Presupuesto();
-        datos.setId(1L);
+        PresupuestoForm datos = form(1L, 10L);
         RedirectAttributesModelMap flash = new RedirectAttributesModelMap();
-        String vista = controller.guardar(datos, new BeanPropertyBindingResult(datos, "presupuesto"), 10L, null,
+        String vista = controller.guardar(datos, new BeanPropertyBindingResult(datos, "presupuestoForm"),
                 new String[]{"20"}, new String[]{"1"}, new String[]{"10,5"}, new String[]{""}, new ExtendedModelMap(), flash);
         assertEquals("redirect:/presupuestos/ver/1", vista);
         assertEquals(PresupuestoService.AVISO_REENVIAR, flash.getFlashAttributes().get("warning"));
+    }
+
+    private static PresupuestoForm form(Long id, Long clienteId) {
+        PresupuestoForm f = new PresupuestoForm();
+        f.setId(id);
+        f.setClienteId(clienteId);
+        return f;
     }
 
     private Presupuesto propio(EstadoPresupuesto estado) {

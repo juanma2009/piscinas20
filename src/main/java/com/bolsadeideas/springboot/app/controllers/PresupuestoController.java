@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.models.dto.FiltroPresupuesto;
 import com.bolsadeideas.springboot.app.models.dto.LineaPresupuestoForm;
+import com.bolsadeideas.springboot.app.models.dto.PresupuestoForm;
 import com.bolsadeideas.springboot.app.models.dto.PresupuestoGuardado;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.EstadoPresupuesto;
@@ -47,7 +48,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Presupuestos (P-117 fase 1). Sin {@code @SessionAttributes}: el id viaja en un campo
@@ -65,9 +65,14 @@ public class PresupuestoController {
     static final String REDIRECT_LISTAR = "redirect:/presupuestos/listar";
     static final int TAMANO_PAGINA = 10;
 
-    /** Campos de {@link Presupuesto} que se aceptan del formulario (el resto los pone el servicio). */
-    private static final String[] CAMPOS_FORM = {"id", "fechaEmision", "fechaValidez", "ivaPorcentaje",
-            "retencionIrpf", "concepto", "observaciones", "condiciones"};
+    private static final String ERROR = "error";
+    private static final String SUCCESS = "success";
+    private static final String WARNING = "warning";
+    private static final String TITULO = "titulo";
+    private static final String PRESUPUESTO = "presupuesto";
+    private static final String PEDIDO_SELECCIONADO = "pedidoSeleccionado";
+    private static final String PREFIJO_PRESUPUESTO = "Presupuesto ";
+    private static final String REDIRECT_VER = "redirect:/presupuestos/ver/";
 
     private final Logger log = LoggerFactory.getLogger(getClass());
 
@@ -84,11 +89,6 @@ public class PresupuestoController {
         binder.registerCustomEditor(LocalDate.class, new FechaEditor());
     }
 
-    @InitBinder("presupuesto")
-    public void initBinderPresupuesto(WebDataBinder binder) {
-        binder.setAllowedFields(CAMPOS_FORM);
-    }
-
     // ---------------------------------------------------------------- listado
 
     @GetMapping({"", "/", "/listar"})
@@ -98,10 +98,10 @@ public class PresupuestoController {
                          Model model) {
         if (filtroErrores.hasErrors()) {
             // Un filtro mal formado (estado o fecha inválidos) se ignora en vez de dar 400.
-            model.addAttribute("warning", "Se han ignorado filtros no válidos.");
+            model.addAttribute(WARNING, "Se han ignorado filtros no válidos.");
         }
         Page<Presupuesto> presupuestos = presupuestoService.buscar(filtro, PageRequest.of(Math.max(page, 0), TAMANO_PAGINA));
-        model.addAttribute("titulo", "Presupuestos");
+        model.addAttribute(TITULO, "Presupuestos");
         model.addAttribute("presupuestos", presupuestos);
         model.addAttribute("page", new PageRender<>(filtro.urlListado("/presupuestos/listar"), presupuestos));
         model.addAttribute("filtro", filtro);
@@ -125,22 +125,20 @@ public class PresupuestoController {
     public String editar(@PathVariable Long id, Model model, RedirectAttributes flash) {
         Presupuesto presupuesto = presupuestoService.obtener(id);
         if (presupuesto == null) {
-            flash.addFlashAttribute("error", PresupuestoService.NO_EXISTE);
+            flash.addFlashAttribute(ERROR, PresupuestoService.NO_EXISTE);
             return REDIRECT_LISTAR;
         }
         if (!presupuesto.getEstado().permiteEdicion()) {
-            flash.addFlashAttribute("error", PresupuestoService.NO_EDITABLE);
-            return "redirect:/presupuestos/ver/" + id;
+            flash.addFlashAttribute(ERROR, PresupuestoService.NO_EDITABLE);
+            return REDIRECT_VER + id;
         }
         prepararFormulario(model, presupuesto, lineasDe(presupuesto), null);
         return VISTA_FORM;
     }
 
     @PostMapping("/form")
-    public String guardar(@ModelAttribute("presupuesto") Presupuesto presupuesto,
+    public String guardar(@ModelAttribute("presupuestoForm") PresupuestoForm form,
                           BindingResult result,
-                          @RequestParam(name = "clienteId", required = false) Long clienteId,
-                          @RequestParam(name = "pedidoId", required = false) Long pedidoId,
                           @RequestParam(name = "linea_producto[]", required = false) String[] productos,
                           @RequestParam(name = "linea_cantidad[]", required = false) String[] cantidades,
                           @RequestParam(name = "linea_precio[]", required = false) String[] precios,
@@ -148,44 +146,31 @@ public class PresupuestoController {
                           Model model,
                           RedirectAttributes flash) {
         List<LineaPresupuestoForm> lineas = LineaPresupuestoForm.desdeFormulario(productos, cantidades, precios, descuentos);
-        if (clienteId != null) {
-            Cliente cliente = new Cliente();
-            cliente.setId(clienteId);
-            presupuesto.setCliente(cliente);
-        }
-        if (pedidoId != null) {
-            Pedido pedido = new Pedido();
-            pedido.setNpedido(pedidoId);
-            presupuesto.setPedido(pedido);
-        }
-
         List<String> erroresFormato = erroresDeFormato(result);
         if (!erroresFormato.isEmpty()) {
-            return volverAlFormulario(presupuesto, lineas, erroresFormato, model, flash);
+            return volverAlFormulario(form, lineas, erroresFormato, model, flash);
         }
         try {
-            PresupuestoGuardado guardado = presupuestoService.guardar(presupuesto, lineas);
+            PresupuestoGuardado guardado = presupuestoService.guardar(form, lineas);
             Presupuesto p = guardado.getPresupuesto();
-            flash.addFlashAttribute("success", guardado.isAlta()
-                    ? "Presupuesto " + p.getNumero() + " creado."
-                    : "Presupuesto " + p.getNumero() + " guardado.");
+            flash.addFlashAttribute(SUCCESS, PREFIJO_PRESUPUESTO + p.getNumero() + (guardado.isAlta() ? " creado." : " guardado."));
             if (guardado.getAviso() != null) {
-                flash.addFlashAttribute("warning", guardado.getAviso());
+                flash.addFlashAttribute(WARNING, guardado.getAviso());
             }
-            return "redirect:/presupuestos/ver/" + p.getId();
+            return REDIRECT_VER + p.getId();
         } catch (PresupuestoValidacionException e) {
-            return volverAlFormulario(presupuesto, lineas, e.getErrores(), model, flash);
+            return volverAlFormulario(form, lineas, e.getErrores(), model, flash);
         } catch (IllegalStateException e) {
-            flash.addFlashAttribute("error", e.getMessage());
-            return "redirect:/presupuestos/ver/" + presupuesto.getId();
+            flash.addFlashAttribute(ERROR, e.getMessage());
+            return REDIRECT_VER + form.getId();
         } catch (AccessDeniedException e) {
-            log.warn("Formulario de presupuesto {} con datos de otra empresa o inexistentes", presupuesto.getId());
-            flash.addFlashAttribute("error", presupuesto.getId() == null
+            log.warn("Formulario de presupuesto {} con datos de otra empresa o inexistentes", form.getId());
+            flash.addFlashAttribute(ERROR, form.getId() == null
                     ? "El cliente, el pedido o algún producto no existe." : PresupuestoService.NO_EXISTE);
             return REDIRECT_LISTAR;
         } catch (RuntimeException e) {
-            log.error("Error al guardar el presupuesto {}", presupuesto.getId(), e);
-            flash.addFlashAttribute("error", "No se pudo guardar el presupuesto. Inténtalo de nuevo.");
+            log.error("Error al guardar el presupuesto {}", form.getId(), e);
+            flash.addFlashAttribute(ERROR, "No se pudo guardar el presupuesto. Inténtalo de nuevo.");
             return REDIRECT_LISTAR;
         }
     }
@@ -196,11 +181,11 @@ public class PresupuestoController {
     public String ver(@PathVariable Long id, Model model, RedirectAttributes flash) {
         Presupuesto presupuesto = presupuestoService.obtener(id);
         if (presupuesto == null) {
-            flash.addFlashAttribute("error", PresupuestoService.NO_EXISTE);
+            flash.addFlashAttribute(ERROR, PresupuestoService.NO_EXISTE);
             return REDIRECT_LISTAR;
         }
-        model.addAttribute("titulo", "Presupuesto " + presupuesto.getNumero());
-        model.addAttribute("presupuesto", presupuesto);
+        model.addAttribute(TITULO, PREFIJO_PRESUPUESTO + presupuesto.getNumero());
+        model.addAttribute(PRESUPUESTO, presupuesto);
         model.addAttribute("lineas", lineasDe(presupuesto));
         model.addAttribute("estadoVisible", presupuesto.getEstadoVisible());
         model.addAttribute("transiciones", presupuesto.getEstado().destinosPermitidos());
@@ -219,21 +204,21 @@ public class PresupuestoController {
             if (destino == null) {
                 // Comprueba la propiedad antes de responder para no distinguir ids ajenos.
                 if (presupuestoService.obtener(id) == null) throw new AccessDeniedException(PresupuestoService.NO_EXISTE);
-                flash.addFlashAttribute("error", "Estado no válido.");
-                return "redirect:/presupuestos/ver/" + id;
+                flash.addFlashAttribute(ERROR, "Estado no válido.");
+                return REDIRECT_VER + id;
             }
             Presupuesto p = presupuestoService.cambiarEstado(id, destino);
-            flash.addFlashAttribute("success", "Presupuesto " + p.getNumero() + ": " + destino.getEtiqueta().toLowerCase() + ".");
-            return "redirect:/presupuestos/ver/" + id;
+            flash.addFlashAttribute(SUCCESS, PREFIJO_PRESUPUESTO + p.getNumero() + ": " + destino.getEtiqueta().toLowerCase() + ".");
+            return REDIRECT_VER + id;
         } catch (AccessDeniedException e) {
             return noExiste(flash);
         } catch (IllegalStateException e) {
-            flash.addFlashAttribute("error", e.getMessage());
-            return "redirect:/presupuestos/ver/" + id;
+            flash.addFlashAttribute(ERROR, e.getMessage());
+            return REDIRECT_VER + id;
         } catch (RuntimeException e) {
             log.error("Error al cambiar el estado del presupuesto {} a {}", id, destino, e);
-            flash.addFlashAttribute("error", "No se pudo cambiar el estado del presupuesto.");
-            return "redirect:/presupuestos/ver/" + id;
+            flash.addFlashAttribute(ERROR, "No se pudo cambiar el estado del presupuesto.");
+            return REDIRECT_VER + id;
         }
     }
 
@@ -241,14 +226,14 @@ public class PresupuestoController {
     public String duplicar(@PathVariable Long id, RedirectAttributes flash) {
         try {
             Presupuesto copia = presupuestoService.duplicar(id);
-            flash.addFlashAttribute("success", "Presupuesto duplicado como " + copia.getNumero() + ".");
+            flash.addFlashAttribute(SUCCESS, "Presupuesto duplicado como " + copia.getNumero() + ".");
             return "redirect:/presupuestos/editar/" + copia.getId();
         } catch (AccessDeniedException e) {
             return noExiste(flash);
         } catch (RuntimeException e) {
             log.error("Error al duplicar el presupuesto {}", id, e);
-            flash.addFlashAttribute("error", "No se pudo duplicar el presupuesto.");
-            return "redirect:/presupuestos/ver/" + id;
+            flash.addFlashAttribute(ERROR, "No se pudo duplicar el presupuesto.");
+            return REDIRECT_VER + id;
         }
     }
 
@@ -256,17 +241,17 @@ public class PresupuestoController {
     public String eliminar(@PathVariable Long id, RedirectAttributes flash) {
         try {
             presupuestoService.eliminar(id);
-            flash.addFlashAttribute("success", "Presupuesto eliminado.");
+            flash.addFlashAttribute(SUCCESS, "Presupuesto eliminado.");
             return REDIRECT_LISTAR;
         } catch (AccessDeniedException e) {
             return noExiste(flash);
         } catch (IllegalStateException e) {
-            flash.addFlashAttribute("error", e.getMessage());
-            return "redirect:/presupuestos/ver/" + id;
+            flash.addFlashAttribute(ERROR, e.getMessage());
+            return REDIRECT_VER + id;
         } catch (RuntimeException e) {
             log.error("Error al eliminar el presupuesto {}", id, e);
-            flash.addFlashAttribute("error", "No se pudo eliminar el presupuesto.");
-            return "redirect:/presupuestos/ver/" + id;
+            flash.addFlashAttribute(ERROR, "No se pudo eliminar el presupuesto.");
+            return REDIRECT_VER + id;
         }
     }
 
@@ -300,61 +285,58 @@ public class PresupuestoController {
     @GetMapping(value = "/cargar-productos/{term}", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
     public List<Map<String, Object>> cargarProductos(@PathVariable String term) {
-        return presupuestoService.buscarProductos(term).stream().map(PresupuestoController::producto).collect(Collectors.toList());
+        return presupuestoService.buscarProductos(term).stream().map(PresupuestoController::producto).toList();
     }
 
     @GetMapping(value = "/pedidos-cliente/{clienteId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
     public List<Map<String, Object>> pedidosCliente(@PathVariable Long clienteId) {
-        return presupuestoService.pedidosDeCliente(clienteId).stream().map(PresupuestoController::pedido).collect(Collectors.toList());
+        return presupuestoService.pedidosDeCliente(clienteId).stream().map(PresupuestoController::pedido).toList();
     }
 
     // ---------------------------------------------------------------- utilidades
 
-    private String volverAlFormulario(Presupuesto datos, List<LineaPresupuestoForm> lineas, List<String> errores,
+    private String volverAlFormulario(PresupuestoForm form, List<LineaPresupuestoForm> lineas, List<String> errores,
                                       Model model, RedirectAttributes flash) {
         Presupuesto mostrar;
-        if (datos.getId() != null) {
-            Presupuesto guardado = presupuestoService.obtener(datos.getId());
-            if (guardado == null) {
+        if (form.getId() != null) {
+            // Se muestra lo que tecleó el usuario sobre el presupuesto guardado (número, estado...).
+            mostrar = presupuestoService.obtener(form.getId());
+            if (mostrar == null) {
                 return noExiste(flash);
             }
-            // Se muestra lo que tecleó el usuario sobre el presupuesto guardado (número, estado...).
-            guardado.setFechaEmision(datos.getFechaEmision());
-            guardado.setFechaValidez(datos.getFechaValidez());
-            guardado.setIvaPorcentaje(datos.getIvaPorcentaje());
-            guardado.setRetencionIrpf(datos.getRetencionIrpf());
-            guardado.setConcepto(datos.getConcepto());
-            guardado.setObservaciones(datos.getObservaciones());
-            guardado.setCondiciones(datos.getCondiciones());
-            mostrar = guardado;
         } else {
-            mostrar = presupuestoService.nuevo(datos.getCliente() == null ? null : datos.getCliente().getId());
-            mostrar.setFechaEmision(datos.getFechaEmision());
-            mostrar.setFechaValidez(datos.getFechaValidez());
-            mostrar.setIvaPorcentaje(datos.getIvaPorcentaje());
-            mostrar.setRetencionIrpf(datos.getRetencionIrpf());
-            mostrar.setConcepto(datos.getConcepto());
-            mostrar.setObservaciones(datos.getObservaciones());
-            mostrar.setCondiciones(datos.getCondiciones());
+            mostrar = presupuestoService.nuevo(form.getClienteId());
         }
-        Long clienteId = datos.getCliente() == null ? null : datos.getCliente().getId();
+        copiarCabecera(form, mostrar);
+        Long clienteId = form.getClienteId();
         if (clienteId == null) {
             mostrar.setCliente(null);
         } else if (mostrar.getCliente() == null || !clienteId.equals(mostrar.getCliente().getId())) {
             mostrar.setCliente(presupuestoService.nuevo(clienteId).getCliente());
         }
-        model.addAttribute("pedidoSeleccionado", datos.getPedido() == null ? null : datos.getPedido().getNpedido());
+        model.addAttribute(PEDIDO_SELECCIONADO, form.getPedidoId());
         // Concepto e importe de cada línea para repintar (del snapshot o del producto de la empresa).
-        presupuestoService.completarLineas(datos.getId(), lineas);
+        presupuestoService.completarLineas(form.getId(), lineas);
         prepararFormulario(model, mostrar, lineas, errores);
         return VISTA_FORM;
     }
 
+    /** Solo para pintar: el presupuesto mostrado no se guarda. */
+    private static void copiarCabecera(PresupuestoForm form, Presupuesto mostrar) {
+        mostrar.setFechaEmision(form.getFechaEmision());
+        mostrar.setFechaValidez(form.getFechaValidez());
+        mostrar.setIvaPorcentaje(form.getIvaPorcentaje());
+        mostrar.setRetencionIrpf(form.getRetencionIrpf());
+        mostrar.setConcepto(form.getConcepto());
+        mostrar.setObservaciones(form.getObservaciones());
+        mostrar.setCondiciones(form.getCondiciones());
+    }
+
     private void prepararFormulario(Model model, Presupuesto presupuesto, List<LineaPresupuestoForm> lineas, List<String> errores) {
         boolean edicion = presupuesto.getId() != null;
-        model.addAttribute("titulo", edicion ? "Editar presupuesto " + presupuesto.getNumero() : "Nuevo presupuesto");
-        model.addAttribute("presupuesto", presupuesto);
+        model.addAttribute(TITULO, edicion ? "Editar presupuesto " + presupuesto.getNumero() : "Nuevo presupuesto");
+        model.addAttribute(PRESUPUESTO, presupuesto);
         model.addAttribute("lineas", lineas);
         model.addAttribute("edicion", edicion);
         List<Cliente> clientes = presupuestoService.clientesDeEmpresa();
@@ -362,9 +344,9 @@ public class PresupuestoController {
         model.addAttribute("clientesEmpresa", presupuestoService.idsClientesEmpresa(clientes));
         Cliente cliente = presupuesto.getCliente();
         model.addAttribute("pedidos", cliente == null ? new ArrayList<>()
-                : presupuestoService.pedidosDeCliente(cliente.getId()).stream().map(PresupuestoController::pedido).collect(Collectors.toList()));
-        if (!model.containsAttribute("pedidoSeleccionado")) {
-            model.addAttribute("pedidoSeleccionado", presupuesto.getPedido() == null ? null : presupuesto.getPedido().getNpedido());
+                : presupuestoService.pedidosDeCliente(cliente.getId()).stream().map(PresupuestoController::pedido).toList());
+        if (!model.containsAttribute(PEDIDO_SELECCIONADO)) {
+            model.addAttribute(PEDIDO_SELECCIONADO, presupuesto.getPedido() == null ? null : presupuesto.getPedido().getNpedido());
         }
         model.addAttribute("clienteEmpresa", presupuestoService.esEmpresa(cliente));
         model.addAttribute("tiposIva", PresupuestoCalculoService.TIPOS_IVA);
@@ -412,7 +394,7 @@ public class PresupuestoController {
     }
 
     private static String noExiste(RedirectAttributes flash) {
-        flash.addFlashAttribute("error", PresupuestoService.NO_EXISTE);
+        flash.addFlashAttribute(ERROR, PresupuestoService.NO_EXISTE);
         return REDIRECT_LISTAR;
     }
 

@@ -6,6 +6,7 @@ import com.bolsadeideas.springboot.app.models.dao.IProductoDao;
 import com.bolsadeideas.springboot.app.models.dao.PresupuestoDao;
 import com.bolsadeideas.springboot.app.models.dto.FiltroPresupuesto;
 import com.bolsadeideas.springboot.app.models.dto.LineaPresupuestoForm;
+import com.bolsadeideas.springboot.app.models.dto.PresupuestoForm;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
 import com.bolsadeideas.springboot.app.models.entity.EstadoPresupuesto;
@@ -84,7 +85,7 @@ class PresupuestoServiceJpaTest {
         // Edición: cambia el catálogo (no afecta al snapshot) y se sustituyen las líneas.
         anillo.setNombre("Anillo renombrado");
         productos.save(anillo);
-        Presupuesto editar = datos(creado.getId(), clienteA);
+        PresupuestoForm editar = datos(creado.getId(), clienteA);
         servicio.guardar(editar, List.of(linea(anillo, "1", "80", "0")));
         em.flush();
         em.clear();
@@ -144,12 +145,10 @@ class PresupuestoServiceJpaTest {
         assertEquals(1, servicio.buscarProductos("anillo").size());
     }
 
-    private static Presupuesto datos(Long id, Cliente cliente) {
-        Presupuesto d = new Presupuesto();
+    private static PresupuestoForm datos(Long id, Cliente cliente) {
+        PresupuestoForm d = new PresupuestoForm();
         d.setId(id);
-        Cliente c = new Cliente();
-        c.setId(cliente.getId());
-        d.setCliente(c);
+        d.setClienteId(cliente.getId());
         d.setFechaEmision(LocalDate.now());
         d.setFechaValidez(LocalDate.now().plusDays(30));
         d.setIvaPorcentaje(new BigDecimal("21"));

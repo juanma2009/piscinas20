@@ -80,7 +80,7 @@ public class PresupuestoPdfService {
             boolean clienteEmpresa = FISCAL.esEmpresa(cliente);
             String nif = clienteEmpresa ? FISCAL.nifRegistrado(cliente) : null;
             partes.addCell(bloque(clienteEmpresa ? "CLIENTE · EMPRESA" : "CLIENTE",
-                    cliente == null ? null : (clienteEmpresa ? valor(cliente.getNombre()) : nombreCliente(cliente)),
+                    nombreVisible(cliente, clienteEmpresa),
                     vacio(nif) ? null : "NIF: " + nif,
                     cliente == null ? null : cliente.getDireccion(),
                     cliente == null || vacio(cliente.getTelefono()) ? null : "Tel.: " + cliente.getTelefono(),
@@ -201,6 +201,13 @@ public class PresupuestoPdfService {
 
     private static String fecha(LocalDate fecha) {
         return fecha == null ? "—" : FECHA.format(fecha);
+    }
+
+    /** Empresa: solo el nombre (razón social); particular: nombre y apellido. */
+    private static String nombreVisible(Cliente cliente, boolean empresa) {
+        if (cliente == null) return null;
+        if (empresa) return valor(cliente.getNombre());
+        return nombreCliente(cliente);
     }
 
     private static String nombreCliente(Cliente cliente) {

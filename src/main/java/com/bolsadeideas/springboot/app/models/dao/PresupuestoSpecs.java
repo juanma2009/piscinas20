@@ -5,7 +5,9 @@ import com.bolsadeideas.springboot.app.models.entity.Presupuesto;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
+import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,32 +52,42 @@ public final class PresupuestoSpecs {
                 predicados.add(cb.equal(root.get("cliente").get("id"), clienteId));
             }
             if (estado != null) {
-                switch (estado) {
-                    case CADUCADO:
-                        predicados.add(root.get("estado").in(VIVOS));
-                        predicados.add(cb.lessThan(root.get("fechaValidez"), referencia));
-                        break;
-                    case BORRADOR:
-                    case ENVIADO:
-                        predicados.add(cb.equal(root.get("estado"), estado));
-                        predicados.add(cb.greaterThanOrEqualTo(root.get("fechaValidez"), referencia));
-                        break;
-                    default:
-                        predicados.add(cb.equal(root.get("estado"), estado));
-                }
+                predicadosEstado(root, cb, estado, referencia, predicados);
             }
-            if (desde != null) {
-                predicados.add(cb.greaterThanOrEqualTo(root.get("fechaEmision"), desde));
-            }
-            if (hasta != null) {
-                predicados.add(cb.lessThanOrEqualTo(root.get("fechaEmision"), hasta));
-            }
-            if (numero != null && !numero.trim().isEmpty()) {
-                String patron = "%" + escaparLike(numero.trim().toUpperCase(Locale.ROOT)) + "%";
-                predicados.add(cb.like(cb.upper(root.get("numero")), patron, '\\'));
-            }
+            predicadosFechaYNumero(root, cb, desde, hasta, numero, predicados);
             return cb.and(predicados.toArray(new Predicate[0]));
         };
+    }
+
+    private static void predicadosEstado(Root<Presupuesto> root, CriteriaBuilder cb, EstadoPresupuesto estado,
+                                         LocalDate referencia, List<Predicate> predicados) {
+        switch (estado) {
+            case CADUCADO:
+                predicados.add(root.get("estado").in(VIVOS));
+                predicados.add(cb.lessThan(root.get("fechaValidez"), referencia));
+                break;
+            case BORRADOR:
+            case ENVIADO:
+                predicados.add(cb.equal(root.get("estado"), estado));
+                predicados.add(cb.greaterThanOrEqualTo(root.get("fechaValidez"), referencia));
+                break;
+            default:
+                predicados.add(cb.equal(root.get("estado"), estado));
+        }
+    }
+
+    private static void predicadosFechaYNumero(Root<Presupuesto> root, CriteriaBuilder cb, LocalDate desde,
+                                               LocalDate hasta, String numero, List<Predicate> predicados) {
+        if (desde != null) {
+            predicados.add(cb.greaterThanOrEqualTo(root.get("fechaEmision"), desde));
+        }
+        if (hasta != null) {
+            predicados.add(cb.lessThanOrEqualTo(root.get("fechaEmision"), hasta));
+        }
+        if (numero != null && !numero.trim().isEmpty()) {
+            String patron = "%" + escaparLike(numero.trim().toUpperCase(Locale.ROOT)) + "%";
+            predicados.add(cb.like(cb.upper(root.get("numero")), patron, '\\'));
+        }
     }
 
     private static String escaparLike(String texto) {

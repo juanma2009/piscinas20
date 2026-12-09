@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * JSON de presupuestos para la ficha del cliente (P-117, criterio 14). La empresa sale de
@@ -40,7 +39,7 @@ public class RestPresupuestoController {
         Page<Presupuesto> presupuestos = presupuestoService.listarPorCliente(clienteId, PageRequest.of(Math.max(page, 0), tamano));
         List<Map<String, Object>> data = presupuestos.getContent().stream()
                 .map(RestPresupuestoController::fila)
-                .collect(Collectors.toList());
+                .toList();
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("recordsTotal", presupuestos.getTotalElements());
         respuesta.put("recordsFiltered", presupuestos.getTotalElements());

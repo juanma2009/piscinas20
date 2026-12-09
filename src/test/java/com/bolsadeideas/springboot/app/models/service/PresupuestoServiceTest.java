@@ -5,6 +5,7 @@ import com.bolsadeideas.springboot.app.models.dao.IProductoDao;
 import com.bolsadeideas.springboot.app.models.dao.PedidoDao;
 import com.bolsadeideas.springboot.app.models.dao.PresupuestoDao;
 import com.bolsadeideas.springboot.app.models.dto.LineaPresupuestoForm;
+import com.bolsadeideas.springboot.app.models.dto.PresupuestoForm;
 import com.bolsadeideas.springboot.app.models.dto.PresupuestoGuardado;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
@@ -130,7 +131,7 @@ class PresupuestoServiceTest {
 
     @Test
     void validacionFallidaNoGuardaNada() {
-        Presupuesto d = datos(null, 10L, null);
+        PresupuestoForm d = datos(null, 10L, null);
         d.setIvaPorcentaje(new BigDecimal("7"));
         PresupuestoValidacionException e = assertThrows(PresupuestoValidacionException.class,
                 () -> servicio.guardar(d, List.of()));
@@ -185,7 +186,7 @@ class PresupuestoServiceTest {
 
     @Test
     void retencionAParticularSeRechaza() {
-        Presupuesto d = datos(null, 10L, null);
+        PresupuestoForm d = datos(null, 10L, null);
         d.setRetencionIrpf(new BigDecimal("15"));
         assertThrows(PresupuestoValidacionException.class, () -> servicio.guardar(d, List.of(linea())));
         verify(presupuestos, never()).save(any());
@@ -406,19 +407,11 @@ class PresupuestoServiceTest {
 
     // ------------------------------------------------------------ utilidades
 
-    private static Presupuesto datos(Long id, Long clienteId, Long pedidoId) {
-        Presupuesto d = new Presupuesto();
+    private static PresupuestoForm datos(Long id, Long clienteId, Long pedidoId) {
+        PresupuestoForm d = new PresupuestoForm();
         d.setId(id);
-        if (clienteId != null) {
-            Cliente c = new Cliente();
-            c.setId(clienteId);
-            d.setCliente(c);
-        }
-        if (pedidoId != null) {
-            Pedido pe = new Pedido();
-            pe.setNpedido(pedidoId);
-            d.setPedido(pe);
-        }
+        d.setClienteId(clienteId);
+        d.setPedidoId(pedidoId);
         d.setFechaEmision(LocalDate.of(2026, 12, 9));
         d.setFechaValidez(LocalDate.of(2027, 1, 8));
         d.setIvaPorcentaje(new BigDecimal("21"));
