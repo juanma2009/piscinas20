@@ -86,7 +86,7 @@
                                 <td th:text="${factura.dfechaAlbaran}"></td>
                                 <td th:text="${factura.cliente != null ? factura.cliente.nombre : ''}"></td>
                                 <td th:text="${factura.tipoPedido}"></td>
-                                <td class="text-right font-weight-bold" th:text="${#numbers.formatDecimal(factura.subTotal, 0, 'DEFAULT', 2, 'DEFAULT')} + ' €'"></td>
+                                <td class="text-right font-weight-bold" th:text="${#numbers.formatDecimal(factura.totalAPagar, 0, 'DEFAULT', 2, 'DEFAULT')} + ' €'"></td>
                                 <td class="text-center">
                                     <a class="btn btn-sm btn-link text-primary" th:href="@{'/facturas/ver/' + ${factura.id}}" title="Ver factura" aria-label="Ver factura">
                                         <i class="fas fa-eye"></i>
