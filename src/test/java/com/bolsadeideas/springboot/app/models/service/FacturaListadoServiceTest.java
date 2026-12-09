@@ -188,7 +188,8 @@ class FacturaListadoServiceTest {
 
     private Empresa empresa(String nombre) {
         Empresa e = new Empresa();
-        e.setNombre(nombre);
+        // Sin transacción de test los datos no se deshacen: nombre único por ejecución (empresas.nombre es único).
+        e.setNombre(nombre + " " + java.util.UUID.randomUUID());
         return empresas.save(e);
     }
 
