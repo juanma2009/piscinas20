@@ -445,18 +445,18 @@
                                 </h6>
                                 <div class="totals-row">
                                     <span>Base Imponible:</span>
-                                    <span class="font-weight-bold"><span id="subtotal_calc" th:text="${modoVista ? #numbers.formatDecimal(factura.total, 1, 2) : '0.00'}">0.00</span> €</span>
+                                    <span class="font-weight-bold"><span id="subtotal_calc" th:text="${modoVista ? #numbers.formatDecimal(factura.baseImponible, 1, 2) : '0.00'}">0.00</span> €</span>
                                 </div>
                                 <div class="totals-row">
                                     <span>Cuota de IVA:</span>
                                     <span class="font-weight-bold"><span id="iva_calc" th:text="${modoVista ? #numbers.formatDecimal(factura.ivaTotal == null ? 0 : factura.ivaTotal, 1, 2) : '0.00'}">0.00</span> €</span>
                                 </div>
                                 <div class="totals-row" th:if="${clienteEmpresa}">
-                                    <span>Retención IRPF:</span><span><span id="irpf_calc">0.00</span> €</span>
+                                    <span>Retención IRPF:</span><span><span id="irpf_calc" th:text="${modoVista and factura.retencionIrpf != null ? #numbers.formatDecimal(T(java.math.BigDecimal).valueOf(factura.baseImponible).multiply(T(java.math.BigDecimal).valueOf(factura.retencionIrpf)).movePointLeft(2).setScale(2, T(java.math.RoundingMode).HALF_UP), 1, 2) : '0.00'}">0.00</span> €</span>
                                 </div>
                                 <div class="totals-row total-final">
                                     <span>TOTAL:</span>
-                                    <span class="text-primary"><span id="gran_total" th:text="${modoVista ? #numbers.formatDecimal(factura.total + (factura.ivaTotal == null ? 0 : factura.ivaTotal) - (factura.retencionIrpf == null ? 0 : factura.total * factura.retencionIrpf / 100), 1, 2) : '0.00'}">0.00</span> €</span>
+                                    <span class="text-primary"><span id="gran_total" th:text="${modoVista ? #numbers.formatDecimal(factura.totalAPagar, 1, 2) : '0.00'}">0.00</span> €</span>
                                 </div>
                             </div>
                         </div>

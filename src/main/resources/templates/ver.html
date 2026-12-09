@@ -504,41 +504,62 @@
         });
     }
 
+    // Facturas del cliente (P-133): /api/factura/listarPorCliente devuelve {data: [{id, nfactura, dfechaAlbaran, tipoPedido, subTotal}]}
+    // donde subTotal es el total a pagar (base + IVA - retención). Una factura emitida no se edita: solo "Ver".
     function cargarTablaFacturas() {
         $('#tableAlbaran').DataTable({
             ajax: {
                 url: '/api/factura/listarPorCliente',
                 type: 'GET',
+                dataType: 'json',
                 data: { clienteId: clienteId },
-                dataSrc: json => json.data ?? json.factura?.content ?? []
+                dataSrc: json => (json && Array.isArray(json.data)) ? json.data : (json && json.factura && json.factura.content) || [],
+                error: function (xhr) {
+                    const tipo = xhr.getResponseHeader('Content-Type') || '';
+                    const html = tipo.includes('text/html') || String(xhr.responseText || '').trim().charAt(0) === '<';
+                    if (xhr.status === 401 || html) {
+                        window.mostrarMensaje('Sesión caducada', 'Tu sesión ha caducado. Recarga la página e inicia sesión de nuevo.', 'warning');
+                    } else {
+                        window.mostrarMensaje('Error', 'No se pudieron cargar las facturas del cliente.', 'danger');
+                    }
+                    $('#tableAlbaran_processing').hide();
+                }
             },
             columns: [
-                { data: 'id', title: 'N° Factura' },
+                {
+                    data: 'nfactura',
+                    title: 'N° Factura',
+                    defaultContent: '',
+                    render: (data, type, row) => {
+                        const numero = (data != null && String(data).trim() !== '') ? data : row.id;
+                        return type === 'display' ? escaparHtmlPresupuesto(numero) : numero;
+                    }
+                },
                 {
                     data: 'dfechaAlbaran',
                     title: 'F. Factura',
-                    render: data => data ? new Date(data).toLocaleDateString('es-ES') : ''
+                    render: (data, type) => (type === 'display' || type === 'filter') ? (data ? new Date(data).toLocaleDateString('es-ES') : '') : data
                 },
-                { data: 'tipoPedido', title: 'Tipo de Pedido' },
+                { data: 'tipoPedido', title: 'Tipo de Pedido', defaultContent: '', render: data => escaparHtmlPresupuesto(data) },
                 {
                     data: 'subTotal',
                     title: 'Total',
-                    render: data => parseFloat(data).toFixed(2) + ' €'
+                    className: 'text-right',
+                    render: (data, type) => type === 'display' ? (parseFloat(data || 0).toFixed(2).replace('.', ',') + ' €') : data
                 },
                 {
                     data: 'id',
                     title: 'Acciones',
                     orderable: false,
                     render: data => `
-                        <a href="/facturas/ver/${data}" class="btn btn-info btn-sm" title="Ver"><i class="fas fa-eye"></i></a>
-                        <a href="/facturas/formEditar/${data}" class="btn btn-warning btn-sm" title="Editar"><i class="fas fa-pencil-alt"></i></a>
+                        <a href="/facturas/ver/${encodeURIComponent(data)}" class="btn btn-info btn-sm" title="Ver factura" aria-label="Ver factura"><i class="fas fa-eye"></i></a>
                     `
                 }
             ],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.4/i18n/es-ES.json' },
             pageLength: 5,
             responsive: true,
-            order: [[0, 'desc']]
+            order: [[1, 'desc']]
         });
     }
 

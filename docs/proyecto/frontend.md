@@ -68,3 +68,16 @@ Spec: `docs/proyecto/specs/P-117-presupuestos.md`. Endpoints y atributos de mode
 ### Pruebas
 - `src/test/java/.../controllers/PresupuestoTemplatesTest.java`: procesa `presupuesto/listar`, `form`, `ver` y la ficha del cliente con el layout (Thymeleaf + Layout Dialect + Java 8 Time, sin contexto de Spring) y comprueba badges, filtros y paginador, IRPF solo empresa, nombres de campos, errores por línea, transiciones/Reabrir/Eliminar y la pestaña del cliente.
 
+
+## Facturas: totales y listados (P-133 fase 1)
+
+Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes de `Factura` (dev-bd, `bd.md`): `baseImponible` = suma de las líneas; `totalAPagar` = total guardado o, si es null, base + IVA − retención redondeado a 2 decimales (HALF_UP); `total` es el valor guardado (puede ser null en facturas antiguas); `subTotal` está obsoleto. **En plantillas no usar `factura.total` ni `factura.subTotal` para pintar importes.**
+
+### Pantallas
+- **`factura/listarFactura.html`** (sin contabilizar) y **`factura/listarFacturaCon.html`** (contabilizadas): la columna "Total" pinta `factura.totalAPagar` (`#numbers.formatDecimal(..., 0, 'DEFAULT', 2, 'DEFAULT')` + " €"). Antes pintaba `subTotal`, que fuera de transacción lanzaba `LazyInitializationException` y cortaba la fila (sin Total ni acciones); el backend carga ahora las líneas en el servicio.
+- **`factura/form.html` en modo vista** (`modoVista`): "Base Imponible" (`#subtotal_calc`) = `factura.baseImponible`; "Retención IRPF" (`#irpf_calc`, solo `clienteEmpresa`) = base × `retencionIrpf` / 100 con `BigDecimal` y `RoundingMode.HALF_UP` a 2 decimales, igual que `FacturaFiscalService` (antes salía siempre 0.00); "TOTAL" (`#gran_total`) = `factura.totalAPagar` (no falla con `total` null). El cálculo en vivo del modo creación (`factura-items.js`) no cambia.
+- **`factura/ver.html`** (plantilla sin uso en la app, la cubre `FacturaVerTemplateTest`): base imponible con `factura.baseImponible` y total a pagar con `factura.totalAPagar` (ya no depende de `totalConImpuestos`).
+- **Ficha del cliente (`ver.html`, pestaña de facturas `#tableAlbaran`)**: columna "N° Factura" con `nfactura` del JSON de `GET /api/factura/listarPorCliente` (si viene vacío, el `id`), escapada; "Total" con `subTotal` (el backend lo rellena con `getTotalAPagar()`) en formato `1234,56 €`; solo la acción "Ver" (se quitó "Editar", que apuntaba a `/facturas/formEditar/{id}`, ruta inexistente: una factura emitida no se edita). Orden inicial por fecha descendente. Si la respuesta AJAX es la página de login (401, `Content-Type` HTML o cuerpo que empieza por `<`) avisa con `mostrarMensaje` en vez de pintarla.
+
+### Pruebas
+- `src/test/java/.../controllers/FacturaListadoTemplatesTest.java`: procesa `factura/listarFactura` y `factura/listarFacturaCon` con el layout y dos facturas (una con `total` null, base 100, IVA 21 €, IRPF 15 % → "106,00 €"; otra sin líneas con `total` 121,0 → "121,00 €") y comprueba el Total y las acciones (Ver, Enviar al gestor / Reenviar) en ambas filas; y las líneas de totales de `factura/form.html` en modo vista (base 100,00, retención 15,00, total 106,00; redondeo HALF_UP 10,30 × 15 % → 1,55; total guardado 121,00).

@@ -58,10 +58,10 @@
                         <p><strong>Estado de pago:</strong> <span th:text="${factura.npagadaFactura}"></span></p>
                         <p><strong>Estado:</strong> <span th:text="${factura.enviadoagestor == 'SI' ? 'Contabilizada y enviada al gestor' : 'Pendiente de envío'}"></span></p>
                         <p><strong>Fecha de Albaran:</strong> <span th:text="${factura.dfechaAlbaran}"></span></p>
-                        <p><strong>Base imponible:</strong> <span th:text="${#numbers.formatDecimal(factura.subTotal, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span></p>
+                        <p><strong>Base imponible:</strong> <span th:text="${#numbers.formatDecimal(factura.baseImponible, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span></p>
                         <p><strong>IVA:</strong> <span th:text="${factura.iva}+' %'"></span> · cuota <span th:text="${factura.ivaTotal}+' €'"></span></p>
                         <p th:if="${factura.retencionIrpf}"><strong>IRPF:</strong> <span th:text="${factura.retencionIrpf}+' %'"></span></p>
-                        <p><strong>Total a pagar:</strong> <span th:text="${#numbers.formatDecimal(totalConImpuestos, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
+                        <p><strong>Total a pagar:</strong> <span th:text="${#numbers.formatDecimal(factura.totalAPagar, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
                         </p>
 
                         <!-- Agrega aquí otros detalles de la factura según sea necesario -->
@@ -103,10 +103,10 @@
                            class="table table-striped table-hover table-bordered my-3">
                         <thead>
                         <tr>
-                            <td>SubTotal</td>
+                            <td>Base imponible</td>
                             <td>
                                 <h6>
-                                    <span th:text="${#numbers.formatDecimal(factura.subTotal, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
+                                    <span th:text="${#numbers.formatDecimal(factura.baseImponible, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
                                 </h6>
                             </td>
                         </tr>
@@ -133,7 +133,7 @@
                             <td><h6>
 
 									<span
-                                            th:text="${#numbers.formatDecimal(totalConImpuestos, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
+                                            th:text="${#numbers.formatDecimal(factura.totalAPagar, 0, 'DEFAULT', 2, 'DEFAULT')}+' €'"></span>
                             </h6></td>
 
                         </tr>
