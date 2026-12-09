@@ -241,7 +241,7 @@ public class ClienteServiceImpl implements IClienteService {
      */
     private Page<Factura> inicializarLineas(Page<Factura> facturas) {
         if (facturas == null) {
-            return null;
+            return Page.empty();
         }
         for (Factura factura : facturas.getContent()) {
             if (factura == null) {
