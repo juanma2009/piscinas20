@@ -237,7 +237,17 @@
                             </div>
                             <div class="table-responsive mt-2">
                                 <table id="tablePresupuestosCliente" class="table table-striped table-bordered w-100">
-                                    <thead class="table-dark"></thead>
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th scope="col">Número</th>
+                                            <th scope="col">Fecha</th>
+                                            <th scope="col">Concepto</th>
+                                            <th scope="col">Total</th>
+                                            <th scope="col">Estado</th>
+                                            <th scope="col">Válido hasta</th>
+                                            <th scope="col">Acciones</th>
+                                        </tr>
+                                    </thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
@@ -554,7 +564,7 @@
                 dataSrc: json => (json && Array.isArray(json.data)) ? json.data : [],
                 error: function (xhr) {
                     const tipo = xhr.getResponseHeader('Content-Type') || '';
-                    const html = tipo.indexOf('text/html') !== -1 || String(xhr.responseText || '').trim().charAt(0) === '<';
+                    const html = tipo.includes('text/html') || String(xhr.responseText || '').trim().charAt(0) === '<';
                     if (xhr.status === 401 || html) {
                         window.mostrarMensaje('Sesión caducada', 'Tu sesión ha caducado. Recarga la página e inicia sesión de nuevo.', 'warning');
                     } else {

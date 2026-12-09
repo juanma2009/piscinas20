@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title>Plantilla de líneas de presupuesto</title>
+</head>
 <body>
 
 <!--
@@ -9,6 +13,16 @@
   La usan form.html (filas guardadas) y la <template> que clona static/js/presupuesto-lineas.js.
 -->
 <table class="d-none">
+    <thead>
+    <tr>
+        <th scope="col">Concepto</th>
+        <th scope="col">Cantidad</th>
+        <th scope="col">Precio sin IVA</th>
+        <th scope="col">Dto. %</th>
+        <th scope="col">Importe</th>
+        <th scope="col">Acciones</th>
+    </tr>
+    </thead>
     <tbody>
     <tr th:fragment="fila(linea, conError)" class="linea-presupuesto"
         th:classappend="${conError} ? 'table-danger' : ''">

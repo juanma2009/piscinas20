@@ -35,10 +35,10 @@
                   errPedido=${!errores.?[#this.contains('pedido')].isEmpty()},
                   errLineas=${!errores.?[#this.contains('al menos una línea')].isEmpty()}">
 
-        <div th:if="${success}" class="alert alert-success" role="status" th:text="${success}"></div>
+        <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
         <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
         <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
-        <div th:if="${info}" class="alert alert-info" role="status" th:text="${info}"></div>
+        <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
 
         <div class="card presupuesto-card">
             <div class="presupuesto-header d-flex flex-wrap align-items-center justify-content-between">
@@ -176,12 +176,12 @@
                         <table class="table table-sm table-hover tabla-lineas-presupuesto mb-0" id="tablaLineasPresupuesto">
                             <thead>
                             <tr>
-                                <th>Concepto</th>
-                                <th style="width: 110px;" class="text-right">Cantidad</th>
-                                <th style="width: 130px;" class="text-right">Precio sin IVA (€)</th>
-                                <th style="width: 100px;" class="text-right">Dto. %</th>
-                                <th style="width: 130px;" class="text-right">Importe</th>
-                                <th style="width: 60px;"><span class="sr-only">Acciones</span></th>
+                                <th scope="col">Concepto</th>
+                                <th scope="col" style="width: 110px;" class="text-right">Cantidad</th>
+                                <th scope="col" style="width: 130px;" class="text-right">Precio sin IVA (€)</th>
+                                <th scope="col" style="width: 100px;" class="text-right">Dto. %</th>
+                                <th scope="col" style="width: 130px;" class="text-right">Importe</th>
+                                <th scope="col" style="width: 60px;"><span class="sr-only">Acciones</span></th>
                             </tr>
                             </thead>
                             <tbody id="lineasPresupuesto">

@@ -6,7 +6,7 @@
     <meta charset="utf-8"/>
     <title th:text="${titulo}">Presupuestos</title>
     <link rel="stylesheet" th:href="@{/admin/plugins/select2/css/select2.min.css}"/>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-datepicker/1.7.1/css/bootstrap-datepicker3.standalone.min.css"/>
+    <link rel="stylesheet" th:href="@{/css/bootstrap-datepicker3.standalone.min.css}"/>
     <style>
         .presupuestos-card { border: none; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.08); overflow: hidden; }
         .presupuestos-card > .card-header { background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #fff; }
@@ -23,10 +23,10 @@
 <div layout:fragment="content">
     <div class="container-fluid pt-3 px-2 px-md-3">
 
-        <div th:if="${success}" class="alert alert-success" role="status" th:text="${success}"></div>
+        <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
         <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
         <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
-        <div th:if="${info}" class="alert alert-info" role="status" th:text="${info}"></div>
+        <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
 
         <div class="card presupuestos-card">
             <div class="card-header d-flex flex-wrap align-items-center justify-content-between">

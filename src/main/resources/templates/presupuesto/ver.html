@@ -24,10 +24,10 @@
          th:with="conRetencion=${presupuesto.retencionIrpf != null},
                   caducado=${estadoVisible != null and estadoVisible.name() == 'CADUCADO'}">
 
-        <div th:if="${success}" class="alert alert-success" role="status" th:text="${success}"></div>
+        <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
         <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
         <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
-        <div th:if="${info}" class="alert alert-info" role="status" th:text="${info}"></div>
+        <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
 
         <div class="card presupuesto-card">
             <div class="card-header">
@@ -77,15 +77,15 @@
             </div>
 
             <div class="card-body">
-                <div th:if="${caducado}" class="alert alert-warning" role="status">
+                <output th:if="${caducado}" class="d-block alert alert-warning">
                     <i class="fas fa-hourglass-end mr-1" aria-hidden="true"></i>
                     Este presupuesto ha caducado
                     (<span th:text="${#temporals.format(presupuesto.fechaValidez, 'dd/MM/yyyy')}"></span>).
                     <th:block th:if="${puedeEditar}">Para reactivarlo, edítalo y amplía la fecha de validez.</th:block>
-                </div>
-                <div th:if="${!puedeEditar}" class="alert alert-light border" role="status">
+                </output>
+                <output th:if="${!puedeEditar}" class="d-block alert alert-light border">
                     Un presupuesto aceptado o rechazado es de solo lectura: usa <strong>Reabrir</strong> o <strong>Duplicar</strong> para cambiarlo.
-                </div>
+                </output>
 
                 <div class="row">
                     <div class="col-md-6 mb-3">

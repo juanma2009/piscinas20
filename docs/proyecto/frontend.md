@@ -41,7 +41,7 @@ Layout de administración: `admin/admin_layout.html`.
 - Scripts de página compatibles con la navegación SPA por AJAX.
 - Modales `mostrarMensaje` / `mostrarConfirmacion` en vez de `alert`/`confirm`.
 - Detectar sesión caducada en respuestas AJAX.
-- Avisos flash (`error`, `warning`, `success`, `info`): `admin/admin_layout.html` no los pinta, así que cada plantilla que reciba un redirect con flash debe incluirlos con `<div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>` (y `alert-warning`/`role="alert"`, `alert-success`/`role="status"`, `alert-info`/`role="status"`). Ejemplos: `factura/ver.html`, `factura/listarFacturaCon.html`, `albaran/form.html` (P-116).
+- Avisos flash (`error`, `warning`, `success`, `info`): `admin/admin_layout.html` no los pinta, así que cada plantilla que reciba un redirect con flash debe incluirlos con `<div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>` (y `alert-warning`/`role="alert"`, `alert-success`/`role="status"`, `alert-info`/`role="status"`). En plantillas nuevas, para `success`/`info` y avisos informativos usar `<output class="d-block alert alert-success">` (rol `status` implícito; lo pide SonarCloud; `d-block` porque `<output>` es inline), como en `presupuesto/*.html`. Ejemplos: `factura/ver.html`, `factura/listarFacturaCon.html`, `albaran/form.html` (P-116).
 
 ## Presupuestos (P-117 fase 1)
 
@@ -56,12 +56,13 @@ Spec: `docs/proyecto/specs/P-117-presupuestos.md`. Endpoints y atributos de mode
 
 ### Fragmentos
 - `presupuesto/plantilla-lineas.html :: fila(linea, conError)`: fila de línea con los campos `linea_producto[]` (oculto, obligatorio), `linea_concepto[]` (solo lectura; el servidor lo ignora), `linea_cantidad[]`, `linea_precio[]`, `linea_descuento[]`. La usan las filas guardadas del formulario y la `<template id="plantillaLineaPresupuesto">` que clona el JS (el contenido de `<template>` no se envía).
+- Los ficheros de fragmentos llevan `lang="es"` y `<title>` (no afecta al render; lo pide SonarCloud). Todas las tablas tienen `<th scope="col">`, también la plantilla de líneas y la tabla de presupuestos de la ficha del cliente.
 - `presupuesto/fragmentos.html`: `badgeEstado(estado)` (Borrador gris, Enviado azul, Aceptado verde, Rechazado rojo, Caducado naranja con icono de reloj) y `nombreCliente(c)` (empresa: solo el nombre; particular: nombre y apellido).
 
 ### JavaScript
 - `static/js/presupuestos.js` (`window.Presupuestos`): utilidades comunes (`getJSON` con detección de sesión caducada: estado 401, `Content-Type` HTML o cuerpo que empieza por `<`; `numero` admite coma o punto; `round2` HALF_UP; `euros` en formato `1.234,56`; `mensaje`/`confirmar` sobre `mostrarMensaje`/`mostrarConfirmacion`), inicialización de los filtros del listado y confirmación de los formularios `form.js-confirmar` (delegada en `document`). `Presupuestos.init(root)` es idempotente; se llama al cargar el script y en `ajaxComplete` para la navegación SPA.
 - `static/js/presupuesto-lineas.js` (requiere `presupuestos.js`; no reutiliza `factura-items.js`): líneas, cálculo en vivo con la fórmula de S5, IRPF según `data-empresa`, pedidos del cliente (`GET /presupuestos/pedidos-cliente/{id}`), buscador de productos (`GET /presupuestos/cargar-productos/{term}`, mínimo 2 caracteres, sin `/` en el término; desplegable propio con ratón y teclado, Enter no envía el formulario) y validación previa al envío con los mismos mensajes que el servidor.
-- Librerías: Select2 4.0.13 local (`/admin/plugins/select2`, con `i18n/es.js`); bootstrap-datepicker 1.7.1 local (`/js/bootstrap-datepicker.min.js` + `es-PE`) con su CSS de cdnjs (permitido por la CSP). Se usa `$.fn.datepicker.noConflict()` y se guarda como `$.fn.bootstrapDP`.
+- Librerías: Select2 4.0.13 local (`/admin/plugins/select2`, con `i18n/es.js`); bootstrap-datepicker 1.7.1 local (`/js/bootstrap-datepicker.min.js` + `es-PE`) y su CSS también local (`/css/bootstrap-datepicker3.standalone.min.css`, copiada del paquete npm 1.7.1, cuyo JS es idéntico byte a byte al de `static/js`), sin CDN ni SRI. Se usa `$.fn.datepicker.noConflict()` y se guarda como `$.fn.bootstrapDP`.
 - **Aviso sobre el layout**: `admin/shared/header.html` y `left_side.html` vuelven a cargar jQuery 3.5.1 después de jQuery UI, así que en las páginas de administración `$.fn.autocomplete`, `$.fn.sortable` y el datepicker de jQuery UI no están disponibles. Por eso el buscador de productos no usa jQuery UI.
 
 ### Pruebas
