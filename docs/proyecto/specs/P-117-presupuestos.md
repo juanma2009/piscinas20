@@ -74,10 +74,14 @@ D1 y D5 respondidas por Juanma el 2026-12-09: la fase 1 está desbloqueada.
   - Cantidad decimal > 0, precio unitario sin IVA ≥ 0 y descuento entre 0 y 100.
   - Se guarda el snapshot del concepto y del precio, además de la referencia al producto, para que el presupuesto no cambie si luego cambia el catálogo.
   - Al menos una línea.
-- **S5. IVA:** un único tipo por presupuesto (21, 10 o 4; por defecto 21). Precios sin IVA. Los importes se calculan así:
+- **S5. IVA e IRPF** (decidido por Juanma el 2026-12-09: "IVA para particulares y retención para empresas"; igual que ya hace la factura):
+  - IVA: un único tipo por presupuesto (21, 10 o 4; por defecto 21) para todos los clientes. Precios sin IVA.
+  - Retención IRPF: el campo "IRPF %" **solo aparece si el cliente es una empresa** (`FacturaFiscalService.esEmpresa`); vacío = sin retención, valor entre 0 y 100. A un particular nunca se le aplica (error de validación, como en `FacturaFiscalService.pendientes`). El PDF muestra la línea "Retención IRPF (x %)" y "TOTAL A PAGAR".
+  - Al convertir en pedido y facturar, el IVA y la retención se copian a la factura. Los importes se calculan así:
   - `base = Σ round2(cantidad × precio × (1 − dto/100))`;
   - `cuota = round2(base × iva/100)`;
-  - `total = base + cuota`;
+  - `retencion = round2(base × irpf/100)` (0 si no hay retención);
+  - `total = base + cuota − retencion`;
   - todo con `BigDecimal` y `HALF_UP`.
 - **S6. Numeración:**
   - Formato `PR-AAAA-NNNNNN` (por ejemplo, `PR-2026-000001`).
@@ -126,7 +130,7 @@ D1 y D5 respondidas por Juanma el 2026-12-09: la fase 1 está desbloqueada.
      - `fecha_emision DATE NOT NULL`, `fecha_validez DATE NOT NULL`;
      - `estado VARCHAR(20) NOT NULL`;
      - `concepto VARCHAR(255)`, `observaciones VARCHAR(2000)`, `condiciones VARCHAR(2000)`;
-     - `iva_porcentaje NUMERIC(5,2) NOT NULL`;
+     - `iva_porcentaje NUMERIC(5,2) NOT NULL`, `retencion_irpf NUMERIC(5,2) NULL`, `cuota_retencion NUMERIC(12,2) NOT NULL DEFAULT 0`;
      - `base_imponible NUMERIC(12,2) NOT NULL`, `cuota_iva NUMERIC(12,2) NOT NULL`, `total NUMERIC(12,2) NOT NULL`;
      - `creado_por VARCHAR(100)`, `create_at TIMESTAMP`, `update_at TIMESTAMP`;
      - `fecha_envio TIMESTAMP NULL` y `fecha_respuesta TIMESTAMP NULL` (se reservan ya para las fases 2 y 3, para no tener que migrar otra vez);
@@ -305,7 +309,7 @@ Reglas:
 | D5 | Líneas del presupuesto: texto libre o solo productos del catálogo | **Respondida por Juanma (2026-12-09): solo productos del catálogo** (S4). Cantidad decimal, precio editable, descuento por línea; nunca descuenta inventario. Consecuencia: la mano de obra, engastes o diseño tienen que existir como productos del catálogo para poder presupuestarlos. | Resuelta. |
 | D6 | Enlace público al presupuesto | **Resuelta por la respuesta de D2:** página del cliente `/p/presupuesto/{token}` con token aleatorio que caduca con la validez, donde descarga el PDF y acepta o rechaza. | Resuelta. |
 | D7 | ¿Guardar copia del PDF tal como se envió? | Sí, en la fase 2 (`pdf_enviado`): permite demostrar qué precio se ofreció si el presupuesto se edita después. | **No** (fase 2). |
-| D8 | IVA e IRPF | Un tipo de IVA por presupuesto (21/10/4), precios sin IVA y sin retención IRPF. | **No.** Si se quiere IRPF o IVA por línea, se avisa antes del PR. |
+| D8 | IVA e IRPF | **Respondida por Juanma (2026-12-09):** IVA para todos (21/10/4, uno por presupuesto) y **retención IRPF para clientes empresa**, igual que en las facturas (S5). | Resuelta. Afecta a la fase 1. |
 | D9 | Formato del número | `PR-AAAA-NNNNNN`, que se reinicia cada año. | **No.** |
 | D10 | Preferencia de contacto | `ContactPreference` **no está en el cliente**: solo existe como ítem del checklist de cada pedido y el enum no se usa. Propuesta: en las fases 2 y 3 se muestran los dos botones siempre. Si Juanma quiere que la preferencia sea un dato del cliente, sería otra tarea (columna `clientes.preferencia_contacto`). | **No.** |
 | D11 | Entorno del cliente: enlace sin registro o área con login | **Respondida por Juanma (2026-12-09): OK al enlace sin registro** (token secreto que caduca con la validez). El área con login va con P-118. | Resuelta. |
