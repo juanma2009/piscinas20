@@ -102,9 +102,9 @@ public class PresupuestoController {
             // Un filtro mal formado (estado o fecha inválidos) se ignora en vez de dar 400.
             model.addAttribute(WARNING, "Se han ignorado filtros no válidos.");
         }
+        String urlListado = filtro.urlListado("/presupuestos/listar");
         Page<Presupuesto> presupuestos = Objects.requireNonNull(
                 presupuestoService.buscar(filtro, PageRequest.of(Math.max(page, 0), TAMANO_PAGINA)));
-        String urlListado = Objects.requireNonNull(filtro.urlListado("/presupuestos/listar"));
         model.addAttribute(TITULO, "Presupuestos");
         model.addAttribute("presupuestos", presupuestos);
         model.addAttribute("page", new PageRender<>(urlListado, presupuestos));
