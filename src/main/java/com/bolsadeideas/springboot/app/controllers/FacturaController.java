@@ -187,7 +187,7 @@ public class FacturaController {
         log.info("urlActual: " + urlActual);
         //fechadefactura = factura.getDfechaFactura().substring(2,4);
         //anticipo =factura.getNanticipo();
-        total = factura.getTotal();
+        total = factura.getBaseImponible();
 
         model.addAttribute("uriAnterior", urlActual); // Pasamos la URI del controlador anterior al modelo
 
@@ -195,7 +195,7 @@ public class FacturaController {
         model.addAttribute("clienteEmpresa", facturaFiscalService.esEmpresa(factura.getCliente()));
         model.addAttribute("modoVista", true);
         model.addAttribute("empresaEmisora", factura.getEmpresa());
-        model.addAttribute("totalConImpuestos", factura.getTotal() + (factura.getIvaTotal() == null ? 0 : factura.getIvaTotal()) - facturaFiscalService.retencion(factura).doubleValue());
+        model.addAttribute("totalConImpuestos", factura.getBaseImponible() + (factura.getIvaTotal() == null ? 0 : factura.getIvaTotal()) - facturaFiscalService.retencion(factura).doubleValue());
         Long empresaGestorId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
         model.addAttribute("gestorConfirmacion", empresaGestorId == null ? null : gestorService.gestorDe(empresaGestorId));
         model.addAttribute("titulo", "FACTURA : ".concat(factura.getId().toString()));

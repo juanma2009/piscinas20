@@ -108,13 +108,13 @@ public class FacturaPdfService {
                 if (precio != null && item.getCantidad() != null) subtotal += precio * item.getCantidad();
             }
             importe(importes, "Subtotal sin descuentos", subtotal);
-            importe(importes, "Descuentos", subtotal - factura.getTotal());
-            importe(importes, "Base imponible", factura.getTotal());
+            importe(importes, "Descuentos", subtotal - factura.getBaseImponible());
+            importe(importes, "Base imponible", factura.getBaseImponible());
             if (factura.getIva() != null && !particular) texto(importes, "Tipo de IVA", factura.getIva() + " %");
             if (factura.getIvaTotal() != null) importe(importes, particular ? "IVA " + factura.getIva() + " % · cuota" : "Cuota de IVA", factura.getIvaTotal());
             double retencion = factura.getRetencionIrpf() == null ? 0 : FISCAL.retencion(factura).doubleValue();
             if (factura.getRetencionIrpf() != null) importe(importes, "Retención IRPF (" + factura.getRetencionIrpf() + " %)", -retencion);
-            if (factura.getIvaTotal() != null) importe(importes, "TOTAL A PAGAR", factura.getTotal() + factura.getIvaTotal() - retencion);
+            if (factura.getIvaTotal() != null) importe(importes, "TOTAL A PAGAR", factura.getBaseImponible() + factura.getIvaTotal() - retencion);
             if (factura.getNanticipo() != null) importe(importes, "Anticipo registrado", factura.getNanticipo());
             documento.add(importes);
             espacio(documento);
