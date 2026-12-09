@@ -109,6 +109,21 @@ Presupuesto de otra empresa (o inexistente): `pdf` → 404; `ver`, `editar`, `PO
 - Cabecera: `id` (oculto, solo en edición), `clienteId`, `pedidoId` (opcional), `fechaEmision`, `fechaValidez` (`yyyy-MM-dd` o `dd/MM/yyyy`), `ivaPorcentaje` (21/10/4), `retencionIrpf` (vacío = sin retención), `concepto`, `observaciones`, `condiciones`. Se enlazan en el DTO `models/dto/PresupuestoForm` (atributo `presupuestoForm`), nunca en la entidad `Presupuesto` (regla Sonar S4684): estado, número, importes o empresa no existen en el DTO y cualquier parámetro con esos nombres se ignora. Al volver con errores, el controlador construye un `Presupuesto` solo para pintar (`presupuesto` en el modelo) y no lo guarda.
 - Líneas (arrays paralelos, mismo orden): `linea_producto[]` (id de producto, obligatorio), `linea_cantidad[]`, `linea_precio[]` (sin IVA), `linea_descuento[]` (vacío = 0). Admiten coma o punto decimal. `linea_concepto[]` se puede enviar pero se ignora (el concepto sale del producto). Las filas completamente vacías se descartan.
 
+## Facturas (P-133 fase 1)
+
+Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): `Factura.getTotal()` = total guardado (Lombok), `getBaseImponible()` = suma de líneas, `getTotalAPagar()` = total guardado o, si es null, base + cuota IVA (0 si no hay) − retención IRPF (2 decimales, HALF_UP). `getSubTotal()` @Deprecated (= base).
+
+- **Causa raíz del listado cortado**: con `spring.jpa.open-in-view=false`, las vistas leían `Factura.items` sin sesión (`LazyInitializationException`). `ClienteServiceImpl.findByvenviadoagestor`, `findByvenviadoagestorS`, `findByClienteAndProveedorAndTipo` y `findFacturaByIdPage` son ahora `@Transactional(readOnly = true)` y, antes de devolver, el helper privado `inicializarLineas(Page<Factura>)` inicializa cliente, líneas y el producto de las líneas sin snapshot (`precioEmitido` null). Las líneas se cargan por lotes (`@BatchSize(50)`). Siguen filtrando por `empresaActual()`.
+- `FacturaController`:
+  - `GET /facturas/listarFacturasSinContabilizar` y `GET /facturas/listarFacturasContabilizadas`: 10 por página, `id` descendente (constantes `TAMANO_PAGINA`, `ORDEN_RECIENTES`). Atributos del modelo sin cambios: `facturas` (`Page<Factura>`), `page` (`PageRender`), `titulo`, `clientes`, `tipos` (sin contabilizar), `date` (contabilizadas).
+  - `POST /facturas/buscar`: misma paginación y orden; la URL del `PageRender` pasa de `/listarFactura` (inexistente) a `/facturas/listarFacturasSinContabilizar`. Una sola consulta (antes tres). Atributos sin cambios (`facturas`, `page`, `cantidad`, `textoR`, `titulo`, `clientes`, `tipos`, `countMaterial`, `countProveedor`).
+  - `GET /facturas/ver/{id}`: `totalConImpuestos` = `factura.getTotalAPagar()`; `total` = `factura.getBaseImponible()`.
+  - En las plantillas usar `factura.totalAPagar` (Total) y `factura.baseImponible` (Base imponible).
+- `GET /api/factura/listarPorCliente` (`RestFacturaController`): cada elemento de `data` lleva `id`, `nfactura` (nuevo, puede ser null), `dfechaAlbaran`, `cliente.nombre`, `tipoPedido`, `subTotal` (ahora = total a pagar; se mantiene la clave por compatibilidad con `ver.html`) y `totalAPagar` (nuevo, mismo valor).
+- `FacturaPdfService`: "TOTAL A PAGAR" se pinta siempre con `getTotalAPagar()` (facturas antiguas sin `ivaTotal`: cuota 0).
+- `GestorService` (envío al gestor): el ZIP lleva `Factura.pdfEmitido` si existe (el PDF entregado al cliente); solo si no hay PDF emitido se regenera con `FacturaPdfService.generar`.
+- Pendiente (fase 2): F10–F14 de la spec (página `Integer.MAX_VALUE` en la ficha del cliente, campos de instancia en `FacturaController`, `factura/ver.html` sin uso, `/api/cliente/ver/{id}` fuera de transacción, `@SessionAttributes("factura")`).
+
 ## Manejo de errores
 
 - Log con SLF4J (`LoggerFactory.getLogger(getClass())` o Lombok `@Slf4j`); nunca `catch` vacío, `printStackTrace()` ni `System.out`: `log.error("mensaje {}", id, e)` con la excepción como último argumento, y al usuario un flash `error` (o código HTTP en endpoints binarios) con texto no vacío. En el log solo identificadores técnicos, sin datos personales (P-116).
@@ -133,6 +148,8 @@ Presupuesto de otra empresa (o inexistente): `pdf` → 404; `ver`, `editar`, `PO
 - NumeracionRegistroJpaTest.java
 - TenantIsolationJpaTest.java
 - VigenciaEmpresaServiceTest.java
+- FacturaListadoServiceTest.java (P-133: `@DataJpaTest` sin transacción de test; listados, búsqueda y facturas del cliente leídas fuera de sesión y sin facturas de otra empresa)
+- FacturaPdfServiceTest.java y GestorPdfExportTest.java ampliados en P-133 (TOTAL A PAGAR siempre; PDF emitido en el ZIP; facturas de otra empresa no se envían)
 - AccessModeFilterTest.java
 - TenantFilterVigenciaTest.java
 

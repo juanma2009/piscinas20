@@ -11,6 +11,7 @@ import com.bolsadeideas.springboot.app.models.entity.*;
 import com.bolsadeideas.springboot.app.util.TenantContext;
 import net.sf.jasperreports.engine.*;
 import net.sf.jasperreports.engine.data.JRBeanCollectionDataSource;
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -138,8 +139,9 @@ public class ClienteServiceImpl implements IClienteService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<Factura> findFacturaByIdPage(Long id, Pageable pageRequestFactura) {
-        return facturaDao.findByEmpresaIdAndClienteId(empresaActual(), id, pageRequestFactura);
+        return inicializarLineas(facturaDao.findByEmpresaIdAndClienteId(empresaActual(), id, pageRequestFactura));
     }
 
     @Override
@@ -220,13 +222,43 @@ public class ClienteServiceImpl implements IClienteService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<Factura> findByvenviadoagestor(Pageable pageRequest) {
-        return facturaDao.pendientesDeEmpresa(empresaActual(), pageRequest);
+        return inicializarLineas(facturaDao.pendientesDeEmpresa(empresaActual(), pageRequest));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<Factura> findByvenviadoagestorS(Pageable pageRequest) {
-        return facturaDao.contabilizadasDeEmpresa(empresaActual(), pageRequest);
+        return inicializarLineas(facturaDao.contabilizadasDeEmpresa(empresaActual(), pageRequest));
+    }
+
+    /**
+     * P-133: con {@code spring.jpa.open-in-view=false} las vistas leen las facturas sin sesión de Hibernate.
+     * Carga aquí (dentro de la transacción) el cliente, las líneas y el producto de las líneas sin snapshot
+     * para que {@code getBaseImponible()} y {@code getTotalAPagar()} no lancen LazyInitializationException.
+     * Las líneas se cargan por lotes gracias a {@code @BatchSize} en {@code Factura.items}.
+     */
+    private Page<Factura> inicializarLineas(Page<Factura> facturas) {
+        if (facturas == null) {
+            return null;
+        }
+        for (Factura factura : facturas.getContent()) {
+            if (factura == null) {
+                continue;
+            }
+            Hibernate.initialize(factura.getCliente());
+            Hibernate.initialize(factura.getItems());
+            if (factura.getItems() == null) {
+                continue;
+            }
+            for (ItemFactura item : factura.getItems()) {
+                if (item != null && item.getPrecioEmitido() == null) {
+                    Hibernate.initialize(item.getProducto());
+                }
+            }
+        }
+        return facturas;
     }
 
     @Override
@@ -247,8 +279,9 @@ public class ClienteServiceImpl implements IClienteService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<Factura> findByClienteAndProveedorAndTipo(String cliente, String tipo, Pageable pageable) {
-        return clienteDao.findByClienteAndProveedorAndTipos(empresaActual(), cliente, tipo, pageable);
+        return inicializarLineas(clienteDao.findByClienteAndProveedorAndTipos(empresaActual(), cliente, tipo, pageable));
     }
 
     @Override

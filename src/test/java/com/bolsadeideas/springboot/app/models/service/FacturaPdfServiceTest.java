@@ -127,4 +127,75 @@ class FacturaPdfServiceTest {
             lector.close();
         }
     }
+
+    /** P-133 (F4, criterio 8): factura antigua sin cuota de IVA ni total guardado sigue mostrando TOTAL A PAGAR. */
+    @Test
+    void totalAPagarSiempreAunqueNoHayaCuotaNiTotalGuardado() throws Exception {
+        Factura factura = facturaBase100();
+        factura.setRetencionIrpf(15.0);
+        String texto = textoPdf(factura);
+        assertTrue(texto.contains("TOTAL A PAGAR"));
+        // 100 - 15 de retención, con cuota 0.
+        assertTrue(texto.contains("85,00"), texto);
+    }
+
+    /** P-133 (criterio 6): base 100, IVA 21 %, IRPF 15 % -> 106,00 tanto calculado como guardado. */
+    @Test
+    void totalAPagarConIvaYRetencion() throws Exception {
+        Factura calculada = facturaBase100();
+        calculada.setIva(21.0);
+        calculada.setIvaTotal(21.0);
+        calculada.setRetencionIrpf(15.0);
+        String texto = textoPdf(calculada);
+        assertTrue(texto.contains("TOTAL A PAGAR"));
+        assertTrue(texto.contains("106,00"), texto);
+
+        Factura guardada = facturaBase100();
+        guardada.setIva(21.0);
+        guardada.setIvaTotal(21.0);
+        guardada.setRetencionIrpf(15.0);
+        FacturaFiscalService fiscal = new FacturaFiscalService();
+        fiscal.calcularImpuestos(guardada);
+        assertEquals(106.0, guardada.getTotal());
+        assertTrue(textoPdf(guardada).contains("106,00"));
+    }
+
+    /** P-133: si hay total guardado, el PDF muestra ese total (lo emitido), no uno recalculado. */
+    @Test
+    void totalAPagarUsaElTotalGuardado() throws Exception {
+        Factura factura = new Factura();
+        factura.setId(7L);
+        factura.setItems(new ArrayList<>());
+        factura.setTotal(121.0);
+        String texto = textoPdf(factura);
+        assertTrue(texto.contains("TOTAL A PAGAR"));
+        assertTrue(texto.contains("121,00"), texto);
+    }
+
+    private static Factura facturaBase100() {
+        Factura factura = new Factura();
+        factura.setId(8L);
+        Producto producto = new Producto();
+        producto.setNombre("Reparación");
+        producto.setPrecio(100.0);
+        ItemFactura item = new ItemFactura();
+        item.setProducto(producto);
+        item.setCantidad(1);
+        factura.setItems(new ArrayList<>(List.of(item)));
+        return factura;
+    }
+
+    private static String textoPdf(Factura factura) throws Exception {
+        PdfReader lector = new PdfReader(new FacturaPdfService().generar(factura));
+        try {
+            StringBuilder texto = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(lector);
+            for (int pagina = 1; pagina <= lector.getNumberOfPages(); pagina++) {
+                texto.append(extractor.getTextFromPage(pagina));
+            }
+            return texto.toString();
+        } finally {
+            lector.close();
+        }
+    }
 }

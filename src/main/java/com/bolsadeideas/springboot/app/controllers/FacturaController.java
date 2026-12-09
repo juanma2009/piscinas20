@@ -26,6 +26,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -103,6 +104,10 @@ public class FacturaController {
 
     private Date date = new Date();
 
+    /** P-133 (F7): 10 facturas por página, la más reciente (id mayor) primero. */
+    static final int TAMANO_PAGINA = 10;
+    static final Sort ORDEN_RECIENTES = Sort.by(Sort.Direction.DESC, "id");
+
 
     @GetMapping(value = "/uploads/{filename:.+}")
     public ResponseEntity<Resource> verFoto(@PathVariable String filename) {
@@ -122,7 +127,7 @@ public class FacturaController {
     @RequestMapping(value = "/listarFacturasSinContabilizar", method = RequestMethod.GET)
     public String listar(@RequestParam(name = "page", defaultValue = "0") int page, Model model) {
 
-        Pageable pageRequest = PageRequest.of(page, 4);
+        Pageable pageRequest = PageRequest.of(page, TAMANO_PAGINA, ORDEN_RECIENTES);
 
         Page<Factura> facturas = clienteService.findByvenviadoagestor(pageRequest);
 
@@ -142,7 +147,7 @@ public class FacturaController {
     @RequestMapping(value = "/listarFacturasContabilizadas", method = RequestMethod.GET)
     public String listarB(@RequestParam(name = "page", defaultValue = "0") int page, Model model) {
 
-        Pageable pageRequest = PageRequest.of(page, 4);
+        Pageable pageRequest = PageRequest.of(page, TAMANO_PAGINA, ORDEN_RECIENTES);
 
         Page<Factura> facturas = clienteService.findByvenviadoagestorS(pageRequest);
 
@@ -195,7 +200,7 @@ public class FacturaController {
         model.addAttribute("clienteEmpresa", facturaFiscalService.esEmpresa(factura.getCliente()));
         model.addAttribute("modoVista", true);
         model.addAttribute("empresaEmisora", factura.getEmpresa());
-        model.addAttribute("totalConImpuestos", factura.getBaseImponible() + (factura.getIvaTotal() == null ? 0 : factura.getIvaTotal()) - facturaFiscalService.retencion(factura).doubleValue());
+        model.addAttribute("totalConImpuestos", factura.getTotalAPagar());
         Long empresaGestorId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
         model.addAttribute("gestorConfirmacion", empresaGestorId == null ? null : gestorService.gestorDe(empresaGestorId));
         model.addAttribute("titulo", "FACTURA : ".concat(factura.getId().toString()));
@@ -421,10 +426,11 @@ public class FacturaController {
                          Model model) {
 
         //paginacion de las busquedas totales
-        Pageable pageRequest = PageRequest.of(page, 10);
+        Pageable pageRequest = PageRequest.of(page, TAMANO_PAGINA, ORDEN_RECIENTES);
         Page<Factura> factura = clienteService.findByClienteAndProveedorAndTipo(cliente, tipo, pageRequest);
-        log.info("NOMBRE DEL Cliente " + cliente.toString());
-        PageRender<Factura> pageRender = new PageRender<Factura>("/listarFactura", factura);
+        log.debug("Busqueda de facturas: cliente='{}', tipo='{}', encontradas={}", cliente, tipo, factura.getNumberOfElements());
+        // P-133 (F8): /listarFactura no existe; la paginación vuelve al listado de sin contabilizar.
+        PageRender<Factura> pageRender = new PageRender<Factura>("/facturas/listarFacturasSinContabilizar", factura);
 
         List<String> tipos = Arrays.asList("REDISEÑO", "DISEÑO NUEVO", "ARREGLO");
 
@@ -433,9 +439,7 @@ public class FacturaController {
         model.addAttribute("tipos", tipos);
 
         //captura la candidad buscada en el filtro
-        model.addAttribute("cantidad", clienteService.findByClienteAndProveedorAndTipo(cliente, tipo, pageRequest).getNumberOfElements());
-
-        log.info("cantidad encontrada  N :" + clienteService.findByClienteAndProveedorAndTipo(cliente, tipo, pageRequest).getNumberOfElements());
+        model.addAttribute("cantidad", factura.getNumberOfElements());
 
         model.addAttribute("titulo", "Lista de Facturas Encontradas Sin Contabilizar");
         model.addAttribute("textoR", "Resultados Encontrados: ");
