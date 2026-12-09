@@ -308,8 +308,17 @@ class FacturaListadoTemplatesTest {
         ctx.setVariable("factura", f);
         assertTrue(simple.process(lineaCon("templates/factura/form.html", "id=\"irpf_calc\""), ctx).contains(">1,55<"));
 
-        // Total guardado: se muestra tal cual.
+        // Sin líneas: se muestra el total guardado tal cual.
         ctx.setVariable("factura", facturaConTotalGuardado());
         assertTrue(simple.process(lineaCon("templates/factura/form.html", "id=\"gran_total\""), ctx).contains(">121,00<"));
+
+        // Factura 68 de producción: total guardado sin IVA (56); se calcula 56 + 11,76 = 67,76.
+        Factura f68 = facturaSinTotalGuardado();
+        f68.getItems().get(0).setPrecioEmitido(56.0);
+        f68.setIvaTotal(11.76);
+        f68.setRetencionIrpf(null);
+        f68.setTotal(56.0);
+        ctx.setVariable("factura", f68);
+        assertTrue(simple.process(lineaCon("templates/factura/form.html", "id=\"gran_total\""), ctx).contains(">67,76<"));
     }
 }

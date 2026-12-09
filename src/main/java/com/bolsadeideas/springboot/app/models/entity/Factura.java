@@ -145,7 +145,7 @@ public class Factura implements Serializable {
 	/**
 	 * Base imponible: suma de los importes de las líneas (precio con descuento x cantidad).
 	 * Devuelve 0 si no hay líneas. Necesita las líneas cargadas (fuera de sesión, cárguelas antes).
-	 * El getter de {@code total} lo genera Lombok y devuelve el total guardado (base + IVA − retención).
+	 * El getter de {@code total} lo genera Lombok y devuelve el total guardado tal cual (puede no incluir IVA en facturas antiguas).
 	 */
 	public Double getBaseImponible() {
 		double base = 0.0;
@@ -164,15 +164,26 @@ public class Factura implements Serializable {
 	}
 
 	/**
-	 * Total a pagar: el total guardado si existe; si es null, base + cuota de IVA − retención IRPF,
+	 * Total a pagar: base imponible (líneas con snapshot) + cuota de IVA − retención IRPF,
 	 * redondeado a 2 decimales (HALF_UP) igual que FacturaFiscalService.calcularImpuestos.
+	 * Se calcula siempre y no se confía en el {@code total} guardado: hay facturas (p. ej. la 68 en
+	 * producción) con el total guardado sin IVA. Cuota: {@code ivaTotal} si existe; si no, base × iva / 100;
+	 * si tampoco hay porcentaje, 0. Solo si la factura no tiene líneas (base 0) y hay total guardado
+	 * se devuelve el total guardado (facturas antiguas sin líneas).
 	 */
 	public Double getTotalAPagar() {
-		if (total != null) {
+		BigDecimal base = BigDecimal.valueOf(getBaseImponible());
+		if (base.signum() == 0 && total != null) {
 			return total;
 		}
-		BigDecimal base = BigDecimal.valueOf(getBaseImponible());
-		BigDecimal cuota = ivaTotal == null ? BigDecimal.ZERO : BigDecimal.valueOf(ivaTotal);
+		BigDecimal cuota;
+		if (ivaTotal != null) {
+			cuota = BigDecimal.valueOf(ivaTotal);
+		} else if (iva != null) {
+			cuota = base.multiply(BigDecimal.valueOf(iva)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+		} else {
+			cuota = BigDecimal.ZERO;
+		}
 		BigDecimal retencion = retencionIrpf == null ? BigDecimal.ZERO
 				: base.multiply(BigDecimal.valueOf(retencionIrpf)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
 		return base.add(cuota).subtract(retencion).setScale(2, RoundingMode.HALF_UP).doubleValue();

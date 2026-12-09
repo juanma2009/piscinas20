@@ -160,9 +160,9 @@ class FacturaPdfServiceTest {
         assertTrue(textoPdf(guardada).contains("106,00"));
     }
 
-    /** P-133: si hay total guardado, el PDF muestra ese total (lo emitido), no uno recalculado. */
+    /** P-133: factura antigua sin líneas con total guardado: el PDF muestra ese total. */
     @Test
-    void totalAPagarUsaElTotalGuardado() throws Exception {
+    void totalAPagarSinLineasUsaElTotalGuardado() throws Exception {
         Factura factura = new Factura();
         factura.setId(7L);
         factura.setItems(new ArrayList<>());
@@ -170,6 +170,24 @@ class FacturaPdfServiceTest {
         String texto = textoPdf(factura);
         assertTrue(texto.contains("TOTAL A PAGAR"));
         assertTrue(texto.contains("121,00"), texto);
+    }
+
+    /** Factura 68 en producción: total guardado 56 sin IVA; el PDF calcula 56 + 11,76 = 67,76. */
+    @Test
+    void totalAPagarNoConfiaEnElTotalGuardadoSinIva() throws Exception {
+        Factura factura = new Factura();
+        factura.setId(68L);
+        ItemFactura item = new ItemFactura();
+        item.setCantidad(1);
+        item.setPrecioEmitido(56.0);
+        item.setDescuentoEmitido(0.0);
+        factura.setItems(new ArrayList<>(List.of(item)));
+        factura.setIva(21.0);
+        factura.setIvaTotal(11.76);
+        factura.setTotal(56.0);
+        String texto = textoPdf(factura);
+        assertTrue(texto.contains("TOTAL A PAGAR"));
+        assertTrue(texto.contains("67,76"), texto);
     }
 
     private static Factura facturaBase100() {

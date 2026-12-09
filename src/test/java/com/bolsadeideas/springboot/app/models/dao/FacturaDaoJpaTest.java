@@ -111,15 +111,32 @@ class FacturaDaoJpaTest {
         Factura conTotal = factura(a, clienteA, null);
         conTotal.setTotal(121.0);
         conTotal = facturas.save(conTotal);
+        // Como la factura 68 de producción: total guardado sin IVA (56) y cuota guardada 11,76.
+        Factura totalSinIva = factura(a, clienteA, null);
+        ItemFactura linea68 = new ItemFactura();
+        linea68.setProducto(productoA);
+        linea68.setCantidad(1);
+        linea68.setPrecioEmitido(56.0);
+        linea68.setDescuentoEmitido(0.0);
+        totalSinIva.addItemFactura(linea68);
+        totalSinIva.setIva(21.0);
+        totalSinIva.setIvaTotal(11.76);
+        totalSinIva.setTotal(56.0);
+        totalSinIva = facturas.save(totalSinIva);
         em.flush();
         em.clear();
 
         Page<Factura> pagina = facturas.pendientesDeEmpresa(a.getId(), PAGINA);
-        assertEquals(2, pagina.getContent().size());
+        assertEquals(3, pagina.getContent().size());
         for (Factura f : pagina.getContent()) {
             if (f.getId().equals(conTotal.getId())) {
+                // Sin líneas: se respeta el total guardado.
                 assertEquals(0.0, f.getBaseImponible());
                 assertEquals(121.0, f.getTotalAPagar());
+            } else if (f.getId().equals(totalSinIva.getId())) {
+                assertEquals(56.0, f.getBaseImponible());
+                assertEquals(56.0, f.getTotal());
+                assertEquals(67.76, f.getTotalAPagar());
             } else {
                 assertEquals(conLineas.getId(), f.getId());
                 assertEquals(100.0, f.getBaseImponible());

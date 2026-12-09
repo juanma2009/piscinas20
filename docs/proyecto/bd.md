@@ -128,9 +128,14 @@ Script de referencia: `V1009__presupuestos.sql` (`V1008` queda reservada para P-
 Sin cambios de esquema ni de datos: no hay script SQL. `ddl-auto` no toca nada (solo cambian getters y una anotación de carga).
 
 ### Importes en `Factura`
-- `getTotal()`: ahora es el getter de Lombok y devuelve la columna `facturas.total` tal como está guardada (base + IVA − retención; la rellena `FacturaFiscalService.calcularImpuestos` al emitir). Antes devolvía la base calculada desde las líneas. Puede ser null en facturas antiguas.
+- `getTotal()`: ahora es el getter de Lombok y devuelve la columna `facturas.total` tal como está guardada (la rellena `FacturaFiscalService.calcularImpuestos` al emitir con base + IVA − retención, pero en facturas antiguas puede estar **sin IVA** o ser null). Antes devolvía la base calculada desde las líneas. No se usa para mostrar el total a pagar.
 - `getBaseImponible()`: suma de `ItemFactura.calcularImporte()` de las líneas (snapshot `precio_emitido`/`descuento_emitido` si existe; si no, precio y descuento actuales del producto). 0 si no hay líneas o `items` es null. Necesita las líneas cargadas.
-- `getTotalAPagar()`: `total` guardado si no es null; si es null, base + (`iva_total` o 0) − retención (base × `retencion_irpf` / 100, a 2 decimales), redondeado a 2 decimales `HALF_UP`, como `FacturaFiscalService`.
+- `getTotalAPagar()`: **se calcula siempre**, no se confía en `total` guardado: base imponible + cuota de IVA − retención, redondeado a 2 decimales `HALF_UP`, como `FacturaFiscalService.calcularImpuestos`.
+  - Cuota: `iva_total` si no es null; si es null y hay `iva`, base × `iva` / 100 a 2 decimales `HALF_UP`; si no, 0.
+  - Retención: base × `retencion_irpf` / 100 a 2 decimales `HALF_UP` (0 si es null).
+  - Única excepción: factura **sin líneas** (base 0) con `total` guardado → devuelve el `total` guardado (facturas antiguas sin líneas).
+  - Motivo (fallo en producción tras PR #135): la factura 68 tiene base 56,00, `iva_total` 11,76 y `total` guardado 56,00 (sin IVA); con "el total guardado gana" el listado y la pantalla mostraban 56,00 € en vez de 67,76 €. Sin cambios de datos ni de esquema: la columna `total` sigue como está.
+  - El dashboard (`IFacturaDao.totalDeEmpresa`/`totalDeEmpresaEnPeriodo`) sigue sumando la columna `total` guardada: en facturas como la 68 no coincide con lo que se muestra. La consulta de diagnóstico 2 las localiza.
 - `getSubTotal()`: `@Deprecated`, igual a `getBaseImponible()` (lo usan JSON y plantillas antiguas).
 - `items` lleva `@BatchSize(size = 50)`: al recorrer una página de facturas las líneas se cargan en lotes, no una consulta por factura (sigue haciendo falta sesión abierta: lo resuelve el servicio).
 
@@ -145,22 +150,23 @@ Para que Juanma las ejecute si quiere en producción (no modifican nada; desde a
 -- 1. Facturas sin total guardado (el listado lo calcula con getTotalAPagar)
 select f.empresa_id, count(*) from facturas f where f.total is null group by f.empresa_id;
 
--- 2. Facturas cuyo total guardado no cuadra con base + iva_total - retención (diferencia > 0,01)
+-- 2. Facturas cuyo total guardado no cuadra con base + cuota de IVA - retención (diferencia > 0,01).
+--    En ellas la aplicación muestra el total calculado (getTotalAPagar) y no el guardado; p. ej. la factura 68.
 with base as (
-  select f.id, f.empresa_id, f.nfactura, f.total, f.iva_total, f.retencion_irpf,
+  select f.id, f.empresa_id, f.nfactura, f.total, f.iva, f.iva_total, f.retencion_irpf,
          coalesce(sum(case when i.precio_emitido is not null
                            then i.cantidad * i.precio_emitido * (1 - coalesce(i.descuento_emitido, 0) / 100.0)
                            else i.cantidad * p.precio * (1 - coalesce(p.descuento, 0) / 100.0) end), 0) as base
   from facturas f
   left join facturas_items i on i.factura_id = f.id
   left join productos p on p.id = i.producto_id
-  group by f.id, f.empresa_id, f.nfactura, f.total, f.iva_total, f.retencion_irpf
+  group by f.id, f.empresa_id, f.nfactura, f.total, f.iva, f.iva_total, f.retencion_irpf
 )
 select id, empresa_id, nfactura, total, round(base::numeric, 2) as base, iva_total, retencion_irpf,
-       round((base + coalesce(iva_total, 0) - round((base * coalesce(retencion_irpf, 0) / 100.0)::numeric, 2))::numeric, 2) as calculado
+       round((base + coalesce(iva_total, round((base * coalesce(iva, 0) / 100.0)::numeric, 2)) - round((base * coalesce(retencion_irpf, 0) / 100.0)::numeric, 2))::numeric, 2) as calculado
 from base
-where total is not null
-  and abs(total - (base + coalesce(iva_total, 0) - round((base * coalesce(retencion_irpf, 0) / 100.0)::numeric, 2))) > 0.01
+where total is not null and base <> 0
+  and abs(total - (base + coalesce(iva_total, round((base * coalesce(iva, 0) / 100.0)::numeric, 2)) - round((base * coalesce(retencion_irpf, 0) / 100.0)::numeric, 2))) > 0.01
 order by empresa_id, id;
 
 -- 3. Líneas de factura sin snapshot (importe depende del precio actual del producto)
