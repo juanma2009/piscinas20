@@ -56,15 +56,18 @@ Se entrega en tres fases, con un PR por fase:
 
 ## Supuestos por defecto de la fase 1
 Se avanza con ellos si Juanma da el visto bueno a D1 y D5.
-- **S1. Estados:** `BORRADOR`, `ENVIADO`, `ACEPTADO`, `RECHAZADO` y `CADUCADO`.
-  - `CADUCADO` **no se guarda**: se calcula al leer. Un presupuesto está caducado si su estado es `BORRADOR` o `ENVIADO` y `fechaValidez < hoy`. Así no hace falta ningún proceso programado.
+- **S1. Estados** (decidido por Juanma el 2026-12-09: "como lo hacen las aplicaciones de presupuestos"; se sigue el ciclo habitual de las aplicaciones de facturación y presupuestos):
+  - `BORRADOR`, `ENVIADO`, `ACEPTADO`, `RECHAZADO` y `CADUCADO`. En la fase 4 se añadirá `CONVERTIDO` (presupuesto pasado a pedido).
+  - `CADUCADO` **no se guarda**: se calcula al leer. Un presupuesto está caducado si su estado es `BORRADOR` o `ENVIADO` y `fechaValidez < hoy`. Así no hace falta ningún proceso programado. Para "revivirlo" basta con ampliar la fecha de validez.
   - Transiciones permitidas:
     - `BORRADOR` → `ENVIADO`, `ACEPTADO` o `RECHAZADO`;
-    - `ENVIADO` → `ACEPTADO`, `RECHAZADO` o `BORRADOR` (para corregir);
-    - `ACEPTADO` y `RECHAZADO` son finales (solo lectura), salvo "Duplicar".
-  - En la fase 1 el paso a `ENVIADO` es manual. En las fases 2 y 3 lo hará el envío.
-- **S2. Fecha de validez:** por defecto es la fecha de emisión + 30 días y se puede editar. Tiene que ser igual o posterior a la emisión. Si una empresa quiere otro plazo por defecto, se configurará más adelante y queda fuera de alcance.
-- **S3. Edición:** se puede editar en `BORRADOR` y en `ENVIADO`. Si se edita uno `ENVIADO`, vuelve a `BORRADOR` y la pantalla avisa "Se ha modificado un presupuesto ya enviado; vuelve a enviarlo". El número no cambia.
+    - `ENVIADO` → `ACEPTADO` o `RECHAZADO`;
+    - `ACEPTADO` o `RECHAZADO` → `BORRADOR` con el botón **"Reabrir"** (por si el cliente cambia de opinión). Desde la fase 4, un `CONVERTIDO` ya no se puede reabrir.
+  - Al pasar a `ACEPTADO` o `RECHAZADO` se guarda `fecha_respuesta`.
+  - En la fase 1 el paso a `ENVIADO` es manual ("Marcar como enviado"). En las fases 2 y 3 lo hará el envío.
+  - Siempre se puede **Duplicar** un presupuesto (crea un borrador nuevo con número nuevo).
+- **S2. Fecha de validez:** por defecto es la fecha de emisión + 30 días y se puede editar en cada presupuesto. Tiene que ser igual o posterior a la emisión. Un plazo por defecto distinto por empresa queda fuera de la fase 1.
+- **S3. Edición:** se puede editar en `BORRADOR` y en `ENVIADO`. Si se edita uno `ENVIADO`, **sigue como `ENVIADO`** y la pantalla avisa "Has modificado un presupuesto ya enviado; vuelve a enviarlo al cliente". `ACEPTADO` y `RECHAZADO` son de solo lectura (hay que "Reabrir" o "Duplicar"). El número no cambia nunca.
 - **S4. Líneas:**
   - Concepto en texto libre (obligatorio), cantidad decimal > 0, precio unitario sin IVA ≥ 0 y descuento entre 0 y 100.
   - Opcionalmente, una línea puede venir del catálogo de productos de la empresa: el autocompletado rellena concepto y precio, que luego se pueden editar.
