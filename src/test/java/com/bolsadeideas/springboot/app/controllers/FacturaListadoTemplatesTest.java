@@ -31,6 +31,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -112,8 +114,13 @@ class FacturaListadoTemplatesTest {
     }
 
     private static Map<String, Object> modeloListado(String titulo, String url) {
+        return modeloListado(titulo, url, 2);
+    }
+
+    /** {@code totalFacturas} es el total en BD: con más de 10 hay varias páginas del servidor. */
+    private static Map<String, Object> modeloListado(String titulo, String url, long totalFacturas) {
         List<Factura> facturas = Arrays.asList(facturaSinTotalGuardado(), facturaConTotalGuardado());
-        Page<Factura> page = new PageImpl<>(facturas, PageRequest.of(0, 10), facturas.size());
+        Page<Factura> page = new PageImpl<>(facturas, PageRequest.of(0, 10), totalFacturas);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("titulo", titulo);
         m.put("facturas", page);
@@ -150,6 +157,77 @@ class FacturaListadoTemplatesTest {
         for (long id : new long[]{7L, 8L}) {
             assertTrue(html.contains("href=\"/facturas/ver/" + id + "\""), "Acción Ver de la factura " + id);
             assertTrue(html.contains("action=\"/facturas/reenviar-gestor/" + id + "\""), "Acción Reenviar de la factura " + id);
+        }
+    }
+
+    // ------------------------------------------------------------------ paginación, casillas y acciones (P-20261209-1)
+
+    private static final String SIN_CONTABILIZAR = "/facturas/listarFacturasSinContabilizar";
+    private static final String CONTABILIZADAS = "/facturas/listarFacturasContabilizadas";
+
+    private static String etiquetaTabla(String html, String id) {
+        Matcher m = Pattern.compile("<table [^>]*id=\"" + id + "\"[^>]*>").matcher(html);
+        assertTrue(m.find(), "Tabla #" + id);
+        return m.group();
+    }
+
+    /** El paginador del servidor va dentro del contenedor alineado a la derecha y es el único. */
+    private static void assertPaginadorDerecha(String html, String url) {
+        assertTrue(Pattern.compile("<div class=\"factura-paginador d-flex justify-content-end[^\"]*\">\\s*<nav[^>]*>\\s*<ul class=\"pagination\">")
+                .matcher(html).find(), "Paginador del servidor dentro del contenedor alineado a la derecha");
+        assertEquals(1, html.split("class=\"pagination\"", -1).length - 1, "Una sola paginación");
+        assertTrue(html.contains("href=\"" + url + "?page=1\""),
+                "Enlace a la página 2 del servidor");
+    }
+
+    @Test
+    void listadoSinContabilizarTieneCasillasEnCadaFilaDentroDelFormulario() {
+        String html = render("factura/listarFactura", modeloListado("Sin contabilizar", SIN_CONTABILIZAR));
+
+        assertTrue(html.contains("id=\"seleccionarTodas\""), "Casilla Seleccionar todas");
+        int inicioForm = html.indexOf("<form id=\"formEnviarGestor\"");
+        int finForm = html.indexOf("</form>", inicioForm);
+        assertTrue(inicioForm >= 0 && finForm > inicioForm, "Formulario formEnviarGestor");
+        String form = html.substring(inicioForm, finForm);
+        for (long id : new long[]{7L, 8L}) {
+            assertTrue(form.contains("<input type=\"checkbox\" name=\"facturaIds\" value=\"" + id + "\""),
+                    "Casilla facturaIds de la factura " + id + " dentro del formulario");
+        }
+        assertEquals(2, form.split("name=\"facturaIds\"", -1).length - 1, "Una casilla por fila");
+        // La columna de casillas y la de acciones no se ocultan nunca con Responsive.
+        assertTrue(html.contains("<th class=\"all text-center\" data-priority=\"1\"><input type=\"checkbox\" id=\"seleccionarTodas\""));
+        assertTrue(html.contains("<th class=\"all text-center\" data-priority=\"1\">Acciones</th>"));
+    }
+
+    @Test
+    void listadoSinContabilizarUsaSoloLaPaginacionDelServidorALaDerecha() {
+        String tabla = etiquetaTabla(render("factura/listarFactura", modeloListado("Sin contabilizar", SIN_CONTABILIZAR)), "tablaFacturas");
+        assertFalse(tabla.contains("data-dt-control"), "La columna de casillas no debe ser la de control de Responsive");
+        assertTrue(tabla.contains("data-dt-paging=\"false\""), "Sin paginación de DataTables");
+
+        assertPaginadorDerecha(render("factura/listarFactura", modeloListado("Sin contabilizar", SIN_CONTABILIZAR, 25)), SIN_CONTABILIZAR);
+        // Con una sola página no se pinta ningún paginador.
+        assertFalse(render("factura/listarFactura", modeloListado("Sin contabilizar", SIN_CONTABILIZAR)).contains("class=\"pagination\""));
+    }
+
+    @Test
+    void listadoContabilizadasUsaSoloLaPaginacionDelServidorALaDerecha() {
+        String tabla = etiquetaTabla(render("factura/listarFacturaCon", modeloListado("Contabilizadas", CONTABILIZADAS)), "tablaFacturasContabilizadas");
+        assertTrue(tabla.contains("data-dt-paging=\"false\""), "Sin paginación de DataTables");
+
+        assertPaginadorDerecha(render("factura/listarFacturaCon", modeloListado("Contabilizadas", CONTABILIZADAS, 25)), CONTABILIZADAS);
+        assertFalse(render("factura/listarFacturaCon", modeloListado("Contabilizadas", CONTABILIZADAS)).contains("class=\"pagination\""));
+    }
+
+    @Test
+    void accionesConElMismoEstiloEnLosDosListados() {
+        String sin = render("factura/listarFactura", modeloListado("Sin contabilizar", SIN_CONTABILIZAR));
+        String con = render("factura/listarFacturaCon", modeloListado("Contabilizadas", CONTABILIZADAS));
+        assertFalse(sin.contains("btn-link"), "Sin contabilizar ya no usa btn-link");
+        for (String html : new String[]{sin, con}) {
+            assertEquals(2, html.split("class=\"btn btn-outline-primary btn-sm factura-accion\"", -1).length - 1, "Ver en cada fila");
+            assertEquals(2, html.split("class=\"btn btn-outline-success btn-sm factura-accion\"", -1).length - 1, "Enviar/Reenviar en cada fila");
+            assertEquals(2, html.split("aria-label=\"Ver factura\"", -1).length - 1, "aria-label de Ver");
         }
     }
 

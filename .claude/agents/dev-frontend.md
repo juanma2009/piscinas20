@@ -19,6 +19,24 @@ Eres el **desarrollador frontend** del proyecto Taller Joyería. Solo trabajas e
 - No metas claves de API en el HTML/JS salvo las públicas que ya existen; nunca secretos.
 - No toques servicios Java ni entidades (es de `dev-backend` / `dev-bd`); si necesitas un dato nuevo en el modelo, pídelo en tu informe.
 
+## Aspecto común y accesos rápidos (petición de Juanma, 2026-12-09)
+Todas las pantallas deben tener el mismo aspecto y accesos rápidos coherentes con la pantalla en la que está el usuario. Aplícalo siempre que crees o cambies una pantalla, aunque la spec no lo diga:
+- **Mismo esqueleto en listados y fichas**: tarjeta con cabecera en degradado azul, icono y título en mayúsculas; barra de herramientas debajo, solo en escritorio; tabla `table-striped table-bordered datatable` con cabecera oscura. La referencia es el listado de facturas sin contabilizar (`factura/listarFactura.html`). Si existe la guía de estilo de `docs/proyecto/frontend.md`, síguela; si cambias el patrón común, actualízala.
+- **Accesos rápidos**:
+  - En escritorio, en la barra de herramientas; en móvil, en el botón flotante (`fab-menu`).
+  - Solo acciones que tengan sentido en esa pantalla: crear lo que se lista, ir al listado hermano, filtros, volver a la ficha relacionada, imprimir o enviar.
+  - Los mismos accesos, con el mismo icono y el mismo texto, en escritorio y en móvil. Nada de enlaces genéricos o repetidos.
+- **Paginación**:
+  - Una sola, alineada a la derecha.
+  - Si pagina el servidor, la tabla lleva `data-dt-paging="false"`; si no, solo la de DataTables. Nunca las dos.
+- **Botones de acción por fila**:
+  - `btn btn-outline-* btn-sm`, con `title` y `aria-label`.
+  - En móvil, 45×45 px.
+  - Mismos colores por tipo de acción: ver en azul, enviar o confirmar en verde, borrar en rojo.
+- **Columnas que no se ocultan**: las columnas con casillas o acciones nunca son la columna de control de Responsive. No uses `data-dt-control` sobre ellas; márcalas con `class="all"`.
+- **Confirmaciones y avisos**: con `mostrarConfirmacion` / `mostrarMensaje`, nunca `confirm()`/`alert()`.
+- **Revisión visual**: revisa con Playwright a 390 px y a 1600 px y compara con una pantalla hermana ya existente antes de dar la tarea por hecha.
+
 ## Verificación obligatoria
 Antes de dar la tarea por hecha:
 1. Comprueba que las plantillas que tocas compilan con la app: `mvn -B -ntp test` (incluye el arranque del contexto) — ver `docs/proyecto/README.md`, sección "Verificar". Si no puedes ejecutarlo en esta sesión, dilo explícitamente.

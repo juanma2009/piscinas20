@@ -77,7 +77,12 @@
                     });
                 }
 
-                $t.DataTable({
+                // Paginación del servidor (opt-in con data-dt-paging="false"): DataTables no pagina,
+                // no pinta "Mostrar N registros" ni "Mostrando X de Y" ni limita la altura (la página
+                // del servidor ya trae pocas filas). El buscador se mantiene.
+                const sinPaginacion = $t.attr("data-dt-paging") === "false";
+
+                const opciones = {
                     ordering: !esMovil,
                     scrollY: esMovil ? "45vh" : "300px",
                     responsive: responsiveOpt,     // ✅ móvil sí / escritorio no
@@ -86,7 +91,15 @@
                         $t.addClass("dt-ready");
                         this.api().columns.adjust();
                     }
-                });
+                };
+                if (sinPaginacion) {
+                    opciones.paging = false;
+                    opciones.info = false;
+                    opciones.lengthChange = false;
+                    opciones.scrollY = false;
+                }
+
+                $t.DataTable(opciones);
             });
         };
     })();
