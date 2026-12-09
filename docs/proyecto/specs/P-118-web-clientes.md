@@ -1,194 +1,360 @@
-# P-118 — Web para clientes: catálogo y pedidos personalizados sincronizados con la aplicación (issue #118)
+# P-118 — Tienda online y web para clientes, multilingüe y sincronizada con la aplicación (issue #118)
 
 ## Objetivo
-Que los clientes de un taller puedan ver sus joyas en una web elegante, personalizarlas (material, talla, acabado y grabado) y enviar la solicitud. La solicitud llega a la aplicación del taller, a **Pedidos**, como **pedido web**, con los datos del cliente y la personalización.
+Que cada taller gestione en la aplicación, desde una sección nueva **"Tienda online"**, las joyas que quiere enseñar: fotos, precio, descripción, medidas y metales. Que sus clientes las vean en una web propia del taller, en español, inglés, alemán o francés, las personalicen y envíen una **solicitud de pedido** (sin pago) que llega a **Trabajos** como pedido "Web".
 
-Se entrega por fases pequeñas, **una fase por PR**:
+## Decisiones de Juanma (último comentario del issue #118, 2026-12-09)
 
-| Fase | Contenido | Tamaño | Depende de |
-|---|---|---|---|
-| **1** | Plantilla `index.html` única, con productos de ejemplo y confirmación simulada, publicada en `/tienda/`. | S | — |
-| **2a** | Recepción en la aplicación: endpoint público protegido, pedido marcado como web, cliente asociado o creado y aviso al taller. La web todavía no lo usa. | M | Respuestas de Juanma (P2, P4–P7, P9) y PR #131 fusionado (toca `Pedido`) |
-| **2b** | Conectar la web: confirmación real, web por empresa (`/tienda/{slug}`) con su nombre y logo, y casilla de privacidad. | S–M | 2a |
-| **3** (opcional, lo pide el issue "a valorar") | Catálogo real: sección "Catálogo web" en la app (joyas, fotos y precios); la web lo carga en lugar de los ejemplos. | M | 2b; P12 |
-| Fuera de #118 | Área de cliente con login, seguimiento de pedidos y aceptación de presupuestos. | — | P-117 fase 3 y P-122 |
+| # | Decisión | Fase |
+|---|---|---|
+| D1 | La web se publica en la misma app de Heroku, en `/tienda/` y después en `/tienda/{taller}` (slug). | F3 |
+| D2 | Una web por taller, **desactivada por defecto**. | F3 |
+| D3 | No se cobra: es una solicitud de pedido con **precio orientativo**. | F3, F4 |
+| D4 | Cesta con varias joyas; **un pedido por joya** en la aplicación. | F4 |
+| D4a | Sección nueva **"Tienda online"** (no "Tienda", para no confundirla con el rol Tienda de P-134): formulario por joya con **fotos, precios, descripción y medidas a elegir**, y **listado de artículos**. | F1 |
+| D4b | En cada joya se marcan los **metales admitidos**. Con "Admite dos metales", el cliente elige un metal principal y un **segundo metal distinto** (anillo bicolor). El precio varía según el metal con un **suplemento** que fija el taller. | F1 (gestión), F3–F4 (web) |
+| D4c | **Hasta 6 fotos** por joya, **una principal** para el listado, guardadas en **Cloudinary** como la galería. | F1 |
+| D4d | Crear una joya de la tienda **a partir del diseño y las fotos de un pedido**, con el botón **"Publicar en Tienda online"** en el pedido. | F2 |
+| D5 | Llega a Trabajos con estado **"Pendiente"**, con etiqueta y filtro **"Web"**. | F4 |
+| D6 | El cliente se busca por **email** y, si no, por **teléfono**, dentro de la empresa. | F4 |
+| D7 | Nombre y teléfono obligatorios; email opcional. | F4 |
+| D8 | Privacidad (RGPD) como se propuso: casilla sin marcar, fecha y versión del consentimiento, sin IP, conservación 12 meses. | F3, F4 |
+| D9–D12 | Personalización (metal, medida, acabado, grabado); **sin fotos del cliente**; catálogo propio separado del inventario (= "Tienda online"); nombre y logo de cada taller. | F1–F4 |
+| D13 | Idiomas: **español, inglés, alemán y francés**. Los textos fijos de la web se traducen en el código. | F3 |
+| D13a | Nombre y descripción de cada joya los **traduce la IA** al guardar o con un botón "Traducir con IA", y se pueden **corregir a mano**. Sin clave de IA, se rellenan a mano y, si están vacíos, se muestra el español. | F3 (manual), F5 (IA) |
+| D14 | Aviso en la campana. | F4 |
+| D15 | Antispam: campo trampa y límite de envíos; captcha de Cloudflare preparado, no activo. | F4 |
+| D16 | Sin dominio propio de momento. | — |
+| D17 | Sin área de cliente con login. | — |
 
-Las fases 2a y 2b son la "Fase 2" del issue, partida en dos PR para que cada uno se pueda revisar.
+**Bloqueado — necesita a Juanma (solo F5, activación):** crear la clave de la API de Claude y ponerla en Heroku como variable de entorno `ANTHROPIC_API_KEY`. El código de F5 se puede hacer y fusionar sin la clave (queda desactivado). Coste estimado: céntimos por joya.
+
+## Fases (una por PR)
+
+| Fase | Contenido | Tamaño | Script | Depende de |
+|---|---|---|---|---|
+| **F1** | **Tienda online (gestión)**: tablas, CRUD de joyas, metales con suplemento, medidas, hasta 6 fotos en Cloudinary, listado, permisos. | M–L | `V1013__tienda_online.sql` | — (encaja con P-134, ver Permisos) |
+| **F2** | **Publicar desde un pedido**: botón "Publicar en Tienda online" en el pedido, que crea una joya en borrador con sus datos y las fotos elegidas. | S | — (la columna `pedido_origen_id` ya va en V1013) | F1 |
+| **F3** | **Web pública** que lee el catálogo: `static/tienda/index.html`, `/tienda/{slug}`, nombre y logo del taller, catálogo, ficha, personalización con metales y medidas, cesta, resumen y **contacto con el taller** (todavía sin envío). Textos fijos en 4 idiomas (i18n de Spring) y traducción **manual** de nombre/descripción por idioma. Activación y slug en el perfil de empresa. | M–L | `V1014__tienda_publica.sql` | F1 |
+| **F4** | **Recepción de pedidos web**: endpoint público, cliente asociado o creado, un pedido por joya en Trabajos con "Pendiente" y etiqueta "Web", aviso en la campana, antispam y RGPD. | M | `V1015__pedidos_web.sql` | F3 y **PR #131 en master** (toca `Pedido` y `pedidover.html`) |
+| **F5** | **Traducción con IA**: `TraduccionService` + implementación con la API de Claude, al guardar y con botón. | S–M | — | F3. Activación **bloqueada** (clave) |
+
+Numeración de scripts: **V1010** queda reservado para P-133 fase 2 y **V1011/V1012** para P-134; esta spec usa **V1013 en adelante**. Si al abrir un PR ya existe ese número, se coge el siguiente libre y se actualiza `docs/proyecto/bd.md`.
+
+La antigua "fase 1" (plantilla de demostración) se integra en F3: la web ya nace leyendo el catálogo real. Al abrir `index.html` con doble clic (`file://`) sigue funcionando en **modo demostración** con datos de ejemplo incrustados, útil para revisar el diseño.
 
 ## Situación actual (verificada en el código)
 
 | Pieza | Dónde | Qué aporta / qué falta |
 |---|---|---|
-| Página de presentación | `index.html` (raíz del repo, Tailwind por CDN) | **No se toca.** La web de clientes va aparte. |
-| Recursos estáticos | `src/main/resources/static/` | Spring Boot sirve aquí todo lo estático. `static/tienda/index.html` se sirve en `/tienda/index.html`. Hoy no existe nada en `/tienda` ni en `/p/` (comprobado con grep). |
-| Seguridad | `SecurityConfig.java:34-51` | Solo son públicos los estáticos listados, el login, el alta y `/api/auth/**`. El resto exige sesión (`anyRequest().access(...)`), así que `/tienda/**` redirigiría al login. CSRF solo se ignora en `/api/**` (línea 31). |
-| CSP | `SecurityConfig.java:69-78` | Es global y permite `'unsafe-inline'` en script y style (así funciona un `index.html` único), imágenes `data:` y `https:`. `font-src` solo permite `'self'` y cdnjs: **las Google Fonts se bloquearían**. `connect-src 'self'`: la web solo puede llamar a su propio dominio. |
-| Filtro de empresa | `util/TenantFilter.java` | Solo actúa si hay usuario autenticado. Para un visitante anónimo **no fija `TenantContext`**. |
-| Filtro Hibernate | `util/HibernateFilterAspect.java:34-39` | Si `TenantContext` es nulo, **no activa `tenantFilter`** y las consultas ven datos de todas las empresas. **Riesgo clave para la parte pública** (ver Arquitectura). |
-| Modo de acceso | `util/AccessModeFilter.java` | En la instancia `superadmin` todo lo que no sea de superadmin da 404 (correcto: la tienda solo va en la instancia `company`). |
-| Pedidos | `models/entity/Pedido.java` (tabla `PEDIDO`, `@Filter tenantFilter`), `PedidoServiceImpl`, `PedidoController`, `RestPedidoController` (`/api/pedido/`), `static/js/pedidolistar.js`, `templates/pedido/pedidolistar.html`, `pedidover.html` | `Pedido` tiene `cliente`, `empresa`, `estado`, `tipoPedido` (servicio configurable), `pieza`, `observacion`, `observaciones`, `numeroEmpresa`. **No tiene campo de origen** ni campos de personalización. |
-| Numeración por empresa | `models/service/NumeracionRegistroService.java:30,36` | Asigna `numeroEmpresa` a clientes y pedidos. Se reutiliza. |
-| Clientes | `models/entity/Cliente.java`, `models/dao/IClienteDao.java` | Tiene `nombre`, `apellido`, `email`, `telefono` y `empresa`. **No hay búsqueda por email ni por teléfono** dentro de la empresa: hay que añadirla. |
-| Catálogo | `models/entity/Producto.java` (tabla `productos`), pantallas `templates/productos/listarMaterial.html` y `materialForm.html` | Es el **inventario de materiales**: precio de compra, stock, proveedor, `tipoMaterial`, `pureza`. No tiene categoría (anillo, collar...), ni fotos múltiples, ni marca de "publicado". **No sirve como catálogo público** y publicarlo expondría el precio de compra. La fase 3 propone una entidad nueva. |
-| Fotos | `CloudinaryService`, `ArchivoAdjunto` (`urlCloudinary`), `PedidoFotoRestController` | La subida a Cloudinary se reutiliza en la fase 3 para las fotos del catálogo. |
-| Configuración por empresa | `models/entity/configuracion/Servicio.java`, `Metal.java`, `Grupo.java` | Listas por empresa (servicios = `tipoPedido`, metales). Fase 3: la web puede ofrecer los metales configurados. |
-| Avisos | `models/service/NotificacionService.java`, `Notificacion` (por empresa desde V1006) | Se reutiliza para avisar al taller de un pedido web nuevo. |
-| Datos de la empresa | `models/entity/Empresa.java` | `nombre`, `telefono`, `email`, `direccion`, `logo` (bytes) y `activo`, y vigencia (`EmpresaRepository.permiteAcceso`). **No tiene identificador público** (slug) ni marca de "web activa". |
-| Presupuestos | `Presupuesto`, `PresupuestoController` (P-117 fase 1, en master) | P-117 fase 3 prevé `/p/presupuesto/{token}` con `permitAll`, exención en `TenantFilter` y límite por IP. **Esta spec usa el mismo prefijo `/p/` y el mismo mecanismo antiabuso**, para que P-117 fase 3, P-118 y P-122 compartan la base. |
-| Caché | Caffeine (`spring.cache.type=caffeine`) | Sirve para un limitador de envíos en memoria sin dependencias nuevas. |
-| Migraciones | `src/main/resources/db/migration/`, `docs/proyecto/bd.md:63` | Siguiente libre: `V1010__` (V1008 reservada por el PR #131). Se aplican a mano en producción. |
-| PR #131 (P-126, abierto) | Toca `SecurityConfig`, `PedidoController`, `Pedido`, `pedidoform.html`, `pedidover.html` y `configuracion.html` | La fase 1 solo añade una línea a `SecurityConfig` (conflicto trivial). **La fase 2a toca `Pedido` y `pedidover.html`: no se abre hasta que #131 esté en master.** |
+| Fotos de pedidos (subida) | `PedidoController.java:1265` (`POST /pedidos/subir-archivos/{npedido}`, multipart) → `models/service/ArchivoSubidaService.java:53` (valida MIME, línea 338) → `CloudinaryService.uploadImage(InputStream, Long npedido, String fileName)` | La subida es **en el servidor**: el navegador manda el fichero a la app y la app lo sube a Cloudinary en la carpeta fija `pedidos/{npedido}` (`CloudinaryService.java`, `uploadParams.put("folder", "pedidos/" + npedido)`). Devuelve `secure_url`. **No hay forma de elegir otra carpeta**: hay que añadir un método. |
+| Fotos de pedidos (datos) | `models/entity/ArchivoAdjunto.java` (tabla `archivos_adjuntos`) | Guarda la **URL completa** en `urlCloudinary` (el nombre engaña: no es el `public_id`). No guarda el `public_id`. |
+| Galería | `GET /pedidos/listarFotosPedidos` (`PedidoController.java:196`, `templates/pedido/pedidofotolistar.html`) y `GET /api/pedidos/fotos` (`controllers/PedidoFotoRestController.java`) | Muestra la primera foto de cada pedido con `cloudinaryService.obtenerImagen(url)`, que devuelve la URL tal cual (con caché en Redis) o `/img/default.jpg`. **No usa transformaciones** de tamaño: descarga la foto original. |
+| Borrado en Cloudinary | `PedidoController.java:1071` → `CloudinaryService.deleteImage(publicId)` | Se le pasa `getUrlCloudinary()` (una URL), pero `destroy` espera el `public_id`: **en pedidos el borrado en Cloudinary probablemente no funciona** (fuera de alcance; la tienda guarda el `public_id` para no repetirlo). |
+| Firma de subida directa | `PedidoController.java:1211` y `CloudinaryService.generateUploadSignature` (preset sin firma) | Existe, pero el formulario de pedido no la usa. **La tienda no la usa** (ver Riesgos). |
+| CSP | `SecurityConfig.java:69-77` | `img-src https:` permite mostrar las fotos de Cloudinary. `connect-src 'self'` sirve para la web (solo llama a su dominio). La llamada a la IA la hace el servidor: no toca la CSP. |
+| Metales por empresa | `models/entity/configuracion/Metal.java` (sin `@Filter`; `nombre` y `description` con `@JsonIgnore`), `MetalDao.findByEmpresaId` / `findByIdAndEmpresaId`, `MetalService.findAll()` (filtra por `TenantContext.requireTenant()`) | La tienda ofrece **los metales configurados de la empresa**. `Metal` no tiene filtro Hibernate: siempre hay que usar los métodos `...EmpresaId`. |
+| Pedido | `models/entity/Pedido.java` | Datos que sirven para "Publicar desde pedido": `pieza` (tipo de pieza), `grupo` (metal, texto; `pedidoform.html:482-487`), `observacion`/`observaciones`, `archivosAdjuntos`. No tiene `origen`. |
+| Botonera del pedido | `templates/pedido/pedidover.html:602-627` | Aquí va el botón de F2. El PR #131 toca este fichero. |
+| Seguridad | `SecurityConfig.java:34-51` | Solo son públicos los estáticos listados, el login y el alta. `/tienda-online/**` (gestión) cae hoy en `anyRequest()`: hay que añadir una regla. |
+| Permisos por sección | `docs/proyecto/specs/P-134-roles.md` (fase 2: enum `SeccionApp`, autoridades `SECCION_X_VER/EDITAR`, `ROLE_ADMIN` las recibe todas) | **Solo especificado, no implementado**. F1 debe encajar en cualquiera de los dos órdenes de fusión (ver Permisos). |
+| Menú | `templates/admin/shared/left_side.html` (grupo Inventario con `fa-gem`, líneas 132-190; Configuración, 193-235) | Aquí va el grupo "Tienda online". |
+| i18n | — | **No existe**: no hay `messages*.properties`, ni `LocaleResolver`, ni `#{...}` en plantillas (comprobado con grep). Spring Boot crea el `MessageSource` en cuanto exista el *bundle* configurado. |
+| Cliente HTTP | `pom.xml` (Spring Boot 2.5.6, Java 17, sin WebFlux) | Para la API de Claude basta `java.net.http.HttpClient` (JDK 17), sin dependencias nuevas. |
+| Filtro de empresa | `util/TenantFilter.java`, `util/HibernateFilterAspect.java:34-39` | En peticiones anónimas no hay `TenantContext` y el filtro Hibernate **no se activa**: la parte pública (F3, F4) usa siempre consultas `...EmpresaId` explícitas. |
+| Datos de la empresa | `models/entity/Empresa.java` | `nombre`, `telefono`, `email`, `logo` (bytes), `activo`. Sin slug ni "web activa" (F3). |
+| Avisos, numeración, presupuestos | `NotificacionService`, `NumeracionRegistroService`, P-117 | Se reutilizan en F4, como en la versión anterior de esta spec. |
+| PR #131 (P-126) | Abierto, sin fusionar (comprobado 2026-12-09) | Toca `Pedido`, `pedidover.html`, `SecurityConfig`. F2 añade un botón en `pedidover.html` (conflicto pequeño); **F4 no se abre hasta que #131 esté en master**. |
 
-## Arquitectura propuesta
+---
 
-### Misma aplicación, rutas públicas por empresa (recomendado)
-- **Web**: `src/main/resources/static/tienda/index.html`, servida por la misma app de Heroku en `/tienda/`. Desde la fase 2b, `/tienda/{slug}` sirve el mismo fichero (forward en `MvcConfig`) y el JavaScript lee el slug de la URL.
-- **API pública**: prefijo `/p/tienda/{slug}/...`, separado de `/api/**` (que exige sesión y tiene otra política de CSRF). Es el mismo prefijo `/p/` que P-117 fase 3.
-- **Ventajas** frente a una web aparte (GitHub Pages, Netlify): un solo despliegue y un solo dominio, sin CORS, la misma CSP, sin coste extra y los tests en el mismo CI.
-- **Inconvenientes**: el tráfico público comparte el dyno con la app de gestión, y si el dyno se duerme la primera visita es lenta. Con el volumen esperado de un taller es asumible. Si algún día molesta, el `index.html` se puede sacar a un hosting estático cambiando solo la URL de la API y añadiendo CORS.
+# F1 — Sección "Tienda online" (gestión)
 
-### Aislamiento por empresa en la parte pública
-- La empresa se identifica **solo por un slug público** (`empresas.tienda_slug`), nunca por su id. Si el slug no existe, la web está desactivada (`tienda_activa = false`) o la empresa no tiene acceso (`permiteAcceso` falso, empresa suspendida), la respuesta es **404** con el mismo cuerpo en los tres casos.
-- Como en las peticiones anónimas no hay `TenantContext` y por tanto el filtro Hibernate está apagado, **todas las consultas del servicio público usan métodos `...AndEmpresaId` explícitos** (por ejemplo `findByEmpresaIdAndEmailIgnoreCase`). El servicio fija `TenantContext` con la empresa del slug solo mientras guarda (para el `@PrePersist` de `Pedido`/`Cliente` y la numeración) y lo limpia en un `finally`.
-- La respuesta pública **no devuelve datos internos**: ni ids, ni si el cliente ya existía, ni el número interno del pedido. Solo una referencia pública aleatoria (por ejemplo `W-7K3Q9P`).
+## Alcance F1
+**Entra:**
+- Tablas, entidades y script `V1013__tienda_online.sql`.
+- Listado de joyas y formulario (alta, edición, eliminación) en `/tienda-online/joyas`.
+- Metales admitidos por joya con suplemento, casilla "Admite dos metales", medidas a elegir.
+- Hasta 6 fotos por joya en Cloudinary, con una principal y orden.
+- Estado **Borrador / Publicada** (la marca existe ya, aunque hasta F3 no se vea en ninguna web).
+- Cálculo del precio orientativo en un servicio (lo usarán F3 y F4).
+- Entrada de menú y regla de seguridad (ver Permisos).
 
-### Seguridad
-- `SecurityConfig`: `permitAll` solo para `/tienda/**` (fase 1) y `/p/tienda/**` (fase 2a). CSRF ignorado solo en `POST /p/tienda/**`. A cambio se exige `Content-Type: application/json` y se comprueba que la cabecera `Origin`, si viene, sea la del propio dominio.
-- `TenantFilter.shouldNotFilter`: se eximen `/tienda/` y `/p/tienda/`, para que un usuario del taller con sesión abierta que visite la web no pase por las comprobaciones de su empresa.
-- **Antiabuso** (fase 2a):
-  - validación Bean Validation con longitudes máximas (nombre 80, email 120, teléfono 20, grabado 25, comentarios 1000) y listas cerradas para material, acabado y talla;
-  - campo trampa oculto (honeypot) y tiempo mínimo de 3 s entre cargar la página y enviar; si falla, la respuesta parece correcta pero no se guarda nada;
-  - límite de envíos en memoria (Caffeine): por IP 5 por hora y por empresa 50 por día, configurables con `TIENDA_LIMITE_IP_HORA` y `TIENDA_LIMITE_EMPRESA_DIA`. Al superarlo, 429. En Heroku la IP del cliente se toma del último valor de `X-Forwarded-For` que añade el router, no del primero (el primero lo puede falsificar el cliente);
-  - captcha opcional (Cloudflare Turnstile, gratuito), activo solo si están definidas `TIENDA_CAPTCHA_SITE_KEY` y `TIENDA_CAPTCHA_SECRET`. Si se activa, hay que añadir `https://challenges.cloudflare.com` a `script-src`, `frame-src` y `connect-src` de la CSP.
-- **XSS almacenado**: el texto del grabado y los comentarios los escribe un desconocido y se verán en la aplicación. Thymeleaf escapa con `th:text`, pero `pedidolistar.js` y DataTables pintan con JavaScript: **hay que comprobar que escapan** (o mostrar el texto con `.text()` o con la función `render` con escape). Los tests lo cubren.
-- **CSP de la web**: la página tiene que funcionar con la CSP actual. Sin fuentes externas (solo tipografías del sistema, como Georgia o Garamond para los títulos y system-ui para el texto), sin CDN y con las imágenes de ejemplo como SVG en línea o `data:`. Dentro de la página, todo lo que introduce el usuario se pinta con `textContent`, nunca con `innerHTML`.
+**No entra en F1:** la web pública, el slug, los textos por idioma (F3), la IA (F5), el botón del pedido (F2), acabados configurables (los acabados de la web son una lista fija en F3), stock o inventario (la tienda **no** toca `productos`).
 
-### Modelo de datos (fase 2a, `V1010__pedidos_web.sql` o el siguiente libre)
-- `empresas.tienda_slug VARCHAR(60) NULL UNIQUE` y `empresas.tienda_activa BOOLEAN NOT NULL DEFAULT FALSE`.
-- `pedido.origen VARCHAR(10) NOT NULL DEFAULT 'APP'` (`APP` o `WEB`). Así todos los pedidos existentes quedan como `APP`.
-- Tabla nueva `pedidos_web` (1:1 con el pedido, `ON DELETE CASCADE`): `id`, `pedido_id` (único), `empresa_id`, `referencia_publica` (única), `nombre_contacto`, `email_contacto`, `telefono_contacto` (los datos tal como los escribió el cliente, aunque se asocie a un cliente existente), `joya_ref`, `joya_nombre`, `categoria`, `material`, `talla`, `acabado`, `grabado`, `comentarios`, `precio_orientativo NUMERIC(12,2)`, `consentimiento_at TIMESTAMP`, `consentimiento_version VARCHAR(20)`, `created_at`. **No se guarda la IP.**
-- Se usa una tabla aparte, y no columnas en `PEDIDO`, para tocar lo mínimo `Pedido` (que también toca #131) y para poder aplicar la conservación de datos (RGPD) solo a lo que viene de la web.
+## Modelo de datos (`V1013__tienda_online.sql`, PostgreSQL, idempotente, se aplica a mano antes de desplegar)
 
-## Alcance
+**`tienda_joyas`**
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | `bigserial` PK | |
+| `empresa_id` | `bigint NOT NULL` FK `empresas(id)` | `@Filter tenantFilter` en la entidad |
+| `referencia` | `varchar(30) NOT NULL` | `UNIQUE (empresa_id, referencia)`. Si se deja vacía, se genera por categoría: `AN-001`, `CO-001`, `PU-001`, `PE-001`, `OT-001` (siguiente número libre de la empresa) |
+| `nombre` | `varchar(120) NOT NULL` | En español (idioma base) |
+| `descripcion` | `varchar(2000)` | Texto plano, en español |
+| `categoria` | `varchar(20) NOT NULL` | Enum `CategoriaJoya`: `ANILLO`, `COLLAR`, `PULSERA`, `PENDIENTES`, `OTRO` |
+| `precio_base` | `numeric(12,2) NOT NULL` | `CHECK (precio_base >= 0)` |
+| `admite_dos_metales` | `boolean NOT NULL DEFAULT false` | |
+| `suplemento_dos_metales` | `numeric(12,2) NOT NULL DEFAULT 0` | Mano de obra del bicolor; ver pregunta N1 |
+| `medida_etiqueta` | `varchar(30)` | p. ej. "Talla", "Longitud". Nulo = la joya no pide medida |
+| `medida_obligatoria` | `boolean NOT NULL DEFAULT false` | |
+| `publicada` | `boolean NOT NULL DEFAULT false` | |
+| `orden` | `int NOT NULL DEFAULT 0` | Orden en la web |
+| `pedido_origen_id` | `bigint NULL` FK `pedido(npedido)` `ON DELETE SET NULL` | Lo rellena F2; se crea ya para no necesitar otro script |
+| `created_at`, `updated_at` | `timestamp` | `@PrePersist`/`@PreUpdate` |
 
-**Entra (fase 1):**
-- `src/main/resources/static/tienda/index.html` único y autocontenido (HTML5, CSS y JS en el mismo fichero), que funciona abriéndolo con doble clic (`file://`) y servido en `/tienda/`.
-- Portada con menú; catálogo de anillos, collares, pulseras y pendientes con filtros; ficha con galería; cesta ("Añadir al pedido"); personalización; resumen; confirmación simulada.
-- 12 productos de ejemplo (3 por categoría) incrustados en el propio JS, con imágenes SVG dibujadas en el fichero (sin fotos de terceros, para evitar problemas de derechos).
-- Publicación en `/tienda/`: una línea de `permitAll` en `SecurityConfig` y un forward de `/tienda` y `/tienda/` a `/tienda/index.html` en `MvcConfig`.
+Índice: `(empresa_id, publicada, orden)`.
 
-**No entra en la fase 1:**
-- Envío real del pedido, datos guardados en el servidor, cookies o almacenamiento persistente (como mucho `sessionStorage` para la cesta mientras la pestaña está abierta).
-- Marca por empresa (nombre y logo reales): fase 2b. En la fase 1 aparece el nombre genérico "Taller Joyería".
-- Pago online, área de cliente con login, fotos que suba el cliente, varios idiomas.
-- Cualquier cambio en el `index.html` de la raíz.
+**`tienda_joya_metales`**: `id`, `joya_id` FK `tienda_joyas` `ON DELETE CASCADE`, `metal_id` FK `metal(id)` `ON DELETE CASCADE`, `suplemento numeric(12,2) NOT NULL DEFAULT 0 CHECK (>= 0)`, `UNIQUE (joya_id, metal_id)`. (Comprobar el nombre real de la tabla de `Metal`, que no tiene `@Table`; con la estrategia de nombres de Spring es `metal`.)
 
-## Criterios de aceptación (fase 1)
+**`tienda_joya_medidas`**: `id`, `joya_id` FK `ON DELETE CASCADE`, `valor varchar(20) NOT NULL`, `orden int NOT NULL`, `UNIQUE (joya_id, valor)`.
 
-1. Existe `src/main/resources/static/tienda/index.html` y es el único fichero nuevo de la web: no tiene `<script src>`, `<link href>` ni `@import` hacia otros dominios, y todo el CSS y el JS están dentro. El `index.html` de la raíz no cambia (`git diff` vacío).
-2. Al abrirlo con doble clic (`file://`) y sin conexión, todo funciona: navegación, filtros, ficha, cesta, personalización y confirmación. La consola del navegador no muestra errores.
-3. Sin sesión, `GET /tienda/`, `GET /tienda` y `GET /tienda/index.html` devuelven 200 con la página, sin redirigir a `/login`. El resto de rutas protegidas sigue redirigiendo al login.
-4. Servida desde la app, la página funciona con la CSP actual, sin ningún aviso de bloqueo por la CSP en la consola.
-5. Diseño adaptable: sin scroll horizontal a 360 px de ancho y bien a 768 px y 1280 px. Tonos neutros (marfil, arena, gris piedra) y detalles dorados (por ejemplo `#B08D57`) en títulos, bordes y botones. El contraste del texto cumple WCAG AA (4,5:1).
-6. **Portada** con cabecera, menú (Inicio, Catálogo, Personaliza, Mi pedido con contador de piezas) que en móvil se pliega en un botón, y un acceso destacado al catálogo.
-7. **Catálogo**: muestra las 12 joyas de ejemplo, con filtros por **categoría** (anillos, collares, pulseras y pendientes; selección múltiple), **material** (oro amarillo 18k, oro blanco 18k, oro rosa 18k y plata 925; selección múltiple) y **precio** (mínimo y máximo). Los filtros se combinan (Y entre tipos de filtro, O dentro de un mismo tipo), se ven cuántas joyas cumplen el filtro, hay un mensaje "No hay joyas con estos filtros" cuando no queda ninguna y el botón **Limpiar filtros** vuelve a mostrar las 12.
-8. **Ficha** de cada joya: galería con al menos 3 imágenes (miniaturas y flechas, que también funcionan con el teclado), nombre, descripción, materiales disponibles, precio ("desde X €", con formato español: `1.250,00 €`) y botón **«Añadir al pedido»**.
-9. **Personalización**, al pulsar «Añadir al pedido»:
-   - **material** (solo los disponibles para esa joya; obligatorio);
-   - **talla**: obligatoria en anillos (talla española 6–30) y pulseras (15–21 cm); longitud opcional en collares (40, 45 o 50 cm); no se pide en pendientes;
-   - **acabado** (pulido, mate, satinado o martelé; obligatorio);
-   - **grabado** opcional, de hasta 25 caracteres (letras, números, espacios y `& . - ' ♥`), con contador.
-   Los errores se muestran junto a cada campo y no se puede seguir mientras haya alguno.
-10. **Cesta y resumen**: se pueden añadir varias joyas, cada una con su personalización, y editarlas o quitarlas. Antes de confirmar se ve un **resumen** con cada joya, su personalización, el precio orientativo y el total orientativo, con los datos de contacto (nombre y teléfono obligatorios, email opcional y validado) y una casilla de privacidad **sin marcar** que es obligatoria para confirmar, con un texto provisional.
-11. **Confirmación simulada**: al confirmar aparece un mensaje de agradecimiento con un número de pedido de ejemplo (`W-` y 6 caracteres) y la nota "Esta es una demostración: el pedido no se ha enviado". La cesta se vacía. No se hace ninguna petición de red (se comprueba en la pestaña Red).
-12. Accesibilidad básica: todos los campos tienen `<label>`, las imágenes tienen `alt`, se puede usar todo con el teclado y el foco se ve.
-13. CI en verde.
+**`tienda_joya_fotos`**: `id`, `joya_id` FK `ON DELETE CASCADE`, `empresa_id bigint NOT NULL`, `url varchar(500) NOT NULL` (`secure_url`), `public_id varchar(255) NOT NULL`, `principal boolean NOT NULL DEFAULT false`, `orden int NOT NULL`, `created_at`. Índice único parcial `(joya_id) WHERE principal` (como mucho una principal). El máximo de 6 lo controla el servicio.
 
-## Reparto
+`ddl-auto=update` crea las tablas en H2 y entornos nuevos, pero no los `ON DELETE`, los `CHECK` ni el índice parcial: el servicio no puede depender de ellos (ver punto 7 del reparto backend).
 
-### Fase 1
+## Precio orientativo
+`PrecioJoyaService.calcular(joya, metalPrincipalId, segundoMetalId)`:
+- Un metal: `precio_base + suplemento(metal principal)`.
+- Dos metales (solo si `admite_dos_metales` y son distintos): `precio_base + max(suplemento principal, suplemento segundo) + suplemento_dos_metales` (**propuesta**, pendiente de la pregunta N1; si Juanma elige otra fórmula solo cambia este método y su test).
+- "Desde X €" (listado y web) = `precio_base + menor suplemento` de los metales admitidos.
+- Siempre `BigDecimal`, redondeo `HALF_UP` a 2 decimales.
 
-**dev-frontend**
-1. Crear `src/main/resources/static/tienda/index.html` según los criterios 1, 2 y 4–12. Datos de ejemplo en un array JS al principio del fichero, con la forma que tendrá la API de la fase 3 (`ref`, `nombre`, `categoria`, `materiales[]`, `precioDesde`, `descripcion`, `imagenes[]`), para que en la fase 2b/3 solo cambie su origen. Navegación interna con `#hash` (`#/catalogo`, `#/joya/AN-01`), para que funcione igual en `file://` y en el servidor.
-2. Todo lo que escribe el usuario se pinta con `textContent`.
+## Fotos (cómo encaja con la galería)
+Mismo patrón que las fotos de pedido, para no abrir caminos nuevos:
+- Subida **en el servidor** (multipart a la app y de ahí a Cloudinary), como `ArchivoSubidaService`, sin preset sin firma en el navegador y sin cambiar la CSP.
+- Carpeta **`tienda/{empresaId}/{joyaId}`** (no `pedidos/`), `public_id` aleatorio (UUID) para no exponer nombres de fichero.
+- Se guarda **la URL y el `public_id`**, para poder borrar de verdad (en pedidos solo se guarda la URL; ver Situación actual).
+- Formatos JPEG, PNG y WebP (reutilizar la validación MIME de `ArchivoSubidaService.validarTipoMime` extrayéndola a un método estático o utilidad); máximo 10 MB por foto (más restrictivo que los 50 MB globales).
+- Miniaturas: en el listado y en la web se usa la URL con transformación (`/upload/c_fill,w_400,h_400,f_auto,q_auto/...`), generada por un ayudante; la ficha usa `w_1200,c_limit,f_auto,q_auto`. Así se ahorra ancho de banda de Cloudinary.
+
+## Permisos (encaje con P-134)
+- Rutas de gestión: `/tienda-online/**` (pantallas) y `/api/tienda-online/**` (AJAX de fotos y orden). Prefijo distinto de la web pública `/tienda/**` (`antMatchers("/tienda/**")` no casa con `/tienda-online`). Un test lo comprueba.
+- **Nueva sección en `SeccionApp`** (P-134 fase 2), entre `INVENTARIO` y `CONFIGURACION`:
+
+| Código | Nombre visible | Rutas ("Ver") | Rutas que exigen "Crear / modificar" (además de todo POST/PUT/PATCH/DELETE) | POST de solo lectura | URL de entrada |
+|---|---|---|---|---|---|
+| `TIENDA_ONLINE` | Tienda online | `/tienda-online/**`, `/api/tienda-online/**` | GET `/tienda-online/joyas/nueva`, `/tienda-online/joyas/*/editar`, `/tienda-online/joyas/*/eliminar`, `/tienda-online/joyas/desde-pedido/**` (F2) | — | `/tienda-online/joyas` |
+
+- Permisos iniciales: **Administrador** la tiene siempre (P-134 da todas las autoridades a `ROLE_ADMIN`). Tienda, Taller y Usuario (antiguo): **sin acceso** (denegar por defecto; no hace falta fila en `permisos_rol`). El superadministrador puede marcarla después. Ver pregunta N2.
+- **Orden de fusión** (P-134 fase 2 todavía no está implementada):
+  - Si **F1 entra antes** que P-134 fase 2: regla `antMatchers("/tienda-online/**", "/api/tienda-online/**").hasRole("ADMIN")` en `SecurityConfig` (antes de la regla genérica `/api/**` de la línea 45) y el menú con `sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')"`. **El PR de P-134 fase 2 debe sustituirla** por la sección `TIENDA_ONLINE` de la tabla anterior (avisarlo en ambos PR y en el backlog).
+  - Si **P-134 fase 2 entra antes**: F1 añade directamente el valor `TIENDA_ONLINE` al enum, el menú con `hasAuthority('SECCION_TIENDA_ONLINE_VER')` / `..._EDITAR` y los botones Nuevo/Editar/Eliminar del listado con `SECCION_TIENDA_ONLINE_EDITAR`. El test de cobertura de rutas de P-134 debe pasar.
+  - En ambos casos, F2 exige además "Ver" en Trabajos para ver el botón en el pedido.
+
+## Criterios de aceptación (F1)
+
+**Datos**
+1. Tras aplicar `V1013` en una base con datos, existen las cuatro tablas con sus FK, `UNIQUE`, `CHECK` y el índice parcial de foto principal; ejecutar el script dos veces no da error ni duplica nada. No cambia ninguna tabla existente.
+2. `docs/proyecto/bd.md` documenta las tablas, `V1013` y el siguiente libre.
+
+**Acceso y menú**
+3. Sin sesión, `GET /tienda-online/joyas` redirige a `/login`. Con un usuario sin permiso (hoy: no administrador; con P-134: sin `SECCION_TIENDA_ONLINE_VER`) da **403**, y el menú no muestra "Tienda online".
+4. Un administrador ve en el menú el grupo **"Tienda online"** (icono `fa-store`) con "Listado de joyas" y "Nueva joya".
+5. `GET /tienda/` (ruta pública futura) no queda afectado por las reglas de `/tienda-online/**` y viceversa (test).
+
+**Listado** (`GET /tienda-online/joyas`, `templates/tiendaonline/listado.html`)
+6. Tabla con: miniatura de la foto principal (o un marcador "Sin foto"), referencia, nombre, categoría, precio "desde" en formato español (`1.250,00 €`), número de fotos (`3/6`), metales (`Oro amarillo, Plata +1`), estado (**Publicada** / **Borrador**) y acciones Ver/Editar/Eliminar. En móvil (360 px) se ve sin scroll horizontal (columnas secundarias ocultas o tarjetas).
+7. Filtros por categoría, estado y texto (referencia o nombre), y orden por `orden` y después por nombre. Solo aparecen joyas **de la empresa del usuario**.
+8. Si la empresa no tiene metales configurados, el listado y el formulario muestran el aviso "Configura antes tus metales" con enlace a Configuración.
+
+**Formulario** (`GET /tienda-online/joyas/nueva`, `GET /tienda-online/joyas/{id}/editar`, `POST /tienda-online/joyas`)
+9. Campos y validaciones (mensajes junto a cada campo; al fallar se conservan los datos escritos):
+   - Referencia: opcional al crear (se genera según la categoría), máximo 30, letras, números y `-`; única en la empresa ("Ya existe una joya con esa referencia").
+   - Nombre: obligatorio, máximo 120.
+   - Categoría: obligatoria, de la lista cerrada.
+   - Descripción: opcional, máximo 2000, con contador; texto plano (sin editor HTML).
+   - Precio base: obligatorio, `>= 0` y `<= 999.999,99`, admite coma decimal.
+   - Metales: lista de **los metales configurados de la empresa**, cada uno con casilla "Admite" y campo **suplemento** (€, `>= 0`, por defecto 0).
+   - **"Admite dos metales"**: solo se puede marcar si hay al menos 2 metales admitidos; al marcarla aparece "Suplemento por dos metales" (€, `>= 0`). Si se desmarcan metales hasta quedar uno, la casilla se desmarca y el servidor lo rechaza igualmente.
+   - **Medidas a elegir**: etiqueta, casilla "Obligatoria" y lista de valores (máximo 40, cada uno de hasta 20 caracteres, sin repetir) que se añaden, quitan y ordenan. Al elegir categoría en una joya nueva, se proponen valores por defecto que se pueden cambiar: anillo "Talla" 6–30 (obligatoria); pulsera "Longitud" 15–21 cm (obligatoria); collar "Longitud" 40/45/50 cm (opcional); pendientes y otro, sin medida.
+   - Orden (número, por defecto 0) y estado Publicada/Borrador.
+10. **Para guardar como "Publicada"** hacen falta nombre, precio base, al menos un metal admitido y al menos una foto. Si falta algo, se guarda como **Borrador** y se muestra "Guardada como borrador: falta …" con la lista.
+11. El servidor rechaza (400/errores de formulario) metales de **otra empresa** o inexistentes, `admite_dos_metales` con menos de 2 metales y suplementos negativos, aunque el navegador se manipule.
+12. Debajo del formulario se ve el **precio orientativo de ejemplo** con el primer metal ("Con Oro amarillo: 1.250,00 €") y, si admite dos metales, el ejemplo bicolor, calculados por `PrecioJoyaService` (no en JavaScript).
+
+**Fotos** (en la ficha de edición; la joya debe estar guardada antes)
+13. Se suben una o varias fotos (JPEG, PNG, WebP; máximo 10 MB cada una) hasta un total de **6**; la séptima se rechaza con "Máximo 6 fotos por joya" y no se sube nada a Cloudinary. Otros formatos se rechazan con un mensaje claro.
+14. Cada foto se sube a la carpeta `tienda/{empresaId}/{joyaId}` y se guardan su URL y su `public_id`.
+15. La primera foto queda como **principal**; se puede cambiar la principal (siempre hay exactamente una si hay fotos) y el orden (flechas o arrastrar, accesible con teclado). Al borrar la principal, pasa a serlo la primera que quede.
+16. Al borrar una foto se llama a `CloudinaryService.deleteImage(publicId)` con el **`public_id`** (no la URL). Si Cloudinary falla, la foto se quita igualmente de la joya y se registra un `WARN`.
+17. Si una joya publicada se queda sin fotos, pasa a Borrador con aviso.
+
+**Eliminar**
+18. `GET /tienda-online/joyas/{id}/eliminar` pide confirmación (modal) y el `POST` borra la joya, sus metales, medidas y fotos (y las fotos en Cloudinary, con el mismo criterio del criterio 16).
+
+**Aislamiento y seguridad**
+19. Ver, editar, borrar o subir fotos a una joya **de otra empresa** da **404** (no 403, para no revelar que existe), en pantallas y en `/api/tienda-online/**`.
+20. Borrar un metal en Configuración que esté admitido en joyas no da error: se quita de esas joyas (y las que se queden sin metales pasan a Borrador).
+21. Nombre, descripción y valores de medida se muestran escapados (`th:text`; en JavaScript con `textContent`). Prueba con `<script>alert(1)</script>`.
+22. Los POST llevan CSRF (formulario Thymeleaf y cabecera en AJAX, como `pedidoform.html`).
+
+**Calidad**
+23. El aspecto sigue el de las pantallas de gestión (`layout:decorate="~{admin/admin_layout}"`), con zonas táctiles de 45×45 px en móvil.
+24. `docs/proyecto/backend.md` y `docs/proyecto/frontend.md` documentan la sección. Tests de "Pruebas F1" y CI en verde.
+
+## Reparto F1
+
+**dev-bd**
+1. `src/main/resources/db/migration/V1013__tienda_online.sql` según el modelo de datos (`CREATE TABLE IF NOT EXISTS`, `CREATE UNIQUE INDEX IF NOT EXISTS ... WHERE principal`, FK con `ON DELETE`), con consulta de comprobación final. Confirmar el nombre real de la tabla de `Metal` y de la PK de `pedido` (`npedido`).
+2. Entidades nuevas en `models/entity/tiendaonline/`: `TiendaJoya` (`@Filter(name = "tenantFilter", condition = "empresa_id = :tenantId")`, `@PrePersist` que asigna la empresa desde `TenantContext` como `Presupuesto.java:133-141`), `TiendaJoyaMetal`, `TiendaJoyaMedida`, `TiendaJoyaFoto`, y enum `CategoriaJoya`. Relaciones `@OneToMany(mappedBy, cascade = ALL, orphanRemoval = true)` desde `TiendaJoya`, `LAZY`. `BigDecimal` para importes. Sin exponer entidades en JSON (DTO).
+3. Repositorios en `models/dao/tiendaonline/`: `TiendaJoyaRepository` (`findByIdAndEmpresaId`, `existsByEmpresaIdAndReferenciaIgnoreCase`, búsqueda paginada por empresa con filtros, siguiente número por prefijo), `TiendaJoyaFotoRepository` (`countByJoyaId`), `TiendaJoyaMetalRepository` (`deleteByMetalId`, `findJoyaIdsByMetalId`).
+4. Actualizar `docs/proyecto/bd.md` (tablas, V1013 y siguiente libre: V1014 reservado para F3, V1015 para F4).
 
 **dev-backend**
-1. `SecurityConfig.java`: añadir `"/tienda", "/tienda/**"` a los `permitAll` de la línea 34. Avisar en el PR del conflicto trivial con #131.
-2. `MvcConfig.java`: `addViewControllers` con forward de `/tienda` y `/tienda/` a `/tienda/index.html`.
-3. `util/TenantFilter.java`: eximir las rutas que empiezan por `/tienda/` y la ruta `/tienda` en `shouldNotFilter`.
+1. `models/service/CloudinaryService.java`: método nuevo `ImagenSubida subirImagen(InputStream in, String carpeta, String publicId)` (devuelve `secure_url` y `public_id`), reutilizando `uploadImageFromStream` sin cambiar el comportamiento de `uploadImage(..., Long npedido, ...)`. Ayudante `String transformar(String url, String transformacion)` que inserta la transformación tras `/upload/`.
+2. `models/service/tiendaonline/TiendaJoyaService.java` (+ interfaz si es el patrón del paquete): listar, obtener (`findByIdAndEmpresaId` con `TenantContext.requireTenant()`; 404 si no), guardar (validaciones de los criterios 9–11, generación de referencia, paso a Borrador del criterio 10), eliminar.
+3. `models/service/tiendaonline/TiendaJoyaFotoService.java`: subir (máximo 6, MIME, 10 MB, carpeta), marcar principal, reordenar, borrar (criterios 13–17).
+4. `models/service/tiendaonline/PrecioJoyaService.java`: `calcular(...)` y `precioDesde(joya)`.
+5. `controllers/TiendaOnlineController.java` (`/tienda-online/joyas`, pantallas, DTO `models/dto/tiendaonline/TiendaJoyaForm.java` con Bean Validation; no enlazar la entidad) y `controllers/TiendaOnlineFotoRestController.java` (`/api/tienda-online/joyas/{id}/fotos`: `POST` multipart, `DELETE /{fotoId}`, `PUT /{fotoId}/principal`, `PUT /orden`).
+6. `SecurityConfig.java`: regla de la sección Permisos según el orden de fusión con P-134.
+7. `models/service/configuracion/MetalService.deleteById`: antes de borrar el metal, quitarlo de las joyas (`TiendaJoyaMetalRepository`) y pasar a Borrador las que se queden sin metales (criterio 20). No depender del `ON DELETE CASCADE` (en H2 no existe).
+8. Actualizar `docs/proyecto/backend.md`.
 
-### Fase 2a (resumen; se detalla cuando Juanma conteste)
+**dev-frontend**
+1. `templates/tiendaonline/listado.html` (criterios 6–8) y `templates/tiendaonline/form.html` (criterios 9–12 y 23), con `layout:decorate="~{admin/admin_layout}"`.
+2. Gestor de fotos en el formulario (criterios 13–17): JS en `static/js/tienda-online-fotos.js`, cabecera CSRF como `pedidoform.html`, miniaturas con la URL transformada, `textContent` para todo texto.
+3. Menú en `templates/admin/shared/left_side.html`: grupo "Tienda online" (`fa-store`) con la condición que corresponda según el orden de fusión con P-134.
+4. Formato de importes en español y validación en el navegador equivalente a la del servidor (sin sustituirla).
+5. Actualizar `docs/proyecto/frontend.md`.
 
-**dev-bd**: `V1010__pedidos_web.sql` idempotente (columnas en `empresas` y `pedido`, y tabla `pedidos_web` con índices por `empresa_id` y `referencia_publica`). Entidad `models/entity/PedidoWeb.java` con `@Filter tenantFilter`, y en `Pedido` el campo `origen` con valor por defecto `APP`. Actualizar `docs/proyecto/bd.md`.
+## Pruebas F1 (JUnit 5, H2 en memoria, perfil de test)
+- **`models/service/tiendaonline/PrecioJoyaServiceTest`** (unitario): un metal; dos metales con la fórmula propuesta; segundo metal igual al principal o joya sin "admite dos metales" → excepción; `precioDesde` con el menor suplemento; redondeo a 2 decimales.
+- **`models/service/tiendaonline/TiendaJoyaServiceJpaTest`** (`@DataJpaTest`, patrón de `TenantIsolationJpaTest`, `@MockBean CloudinaryService`): crea joya en la empresa A; `obtener` desde la empresa B → no encontrada; referencia duplicada en A rechazada y la misma en B permitida; generación `AN-001`, `AN-002`; metal de B rechazado en una joya de A; "Publicada" sin foto → Borrador; borrar un metal la quita de la joya y la pasa a Borrador; borrar la joya borra metales, medidas y fotos.
+- **`models/service/tiendaonline/TiendaJoyaFotoServiceTest`** (Mockito): séptima foto rechazada sin llamar a Cloudinary; carpeta `tienda/{empresaId}/{joyaId}`; una sola principal; borrar la principal promueve la siguiente; `deleteImage` recibe el `public_id`; fallo de Cloudinary al borrar no impide quitar la foto.
+- **`controllers/TiendaOnlineControllerTest`** (MockMvc con la cadena de seguridad real): anónimo → `/login`; usuario sin permiso → 403; administrador → 200; joya de otra empresa → 404; POST sin CSRF → 403; formulario inválido muestra errores por campo; nombre con `<script>` sale escapado.
+- **`SecurityConfig`**: `/tienda-online/joyas` no es público y `/tienda/` no exige el permiso de la sección (cuando exista la regla de F3).
+- Si P-134 fase 2 ya está: `SeccionCoberturaTest` incluye las rutas nuevas sin fallar.
 
-**dev-backend**:
-- `controllers/PublicTiendaController.java`: `POST /p/tienda/{slug}/pedidos` (JSON) y `GET /p/tienda/{slug}/info` (nombre de la empresa, si tiene logo y el texto de privacidad), y `GET /p/tienda/{slug}/logo`.
-- `models/service/PedidoWebService.java`:
-  - resuelve la empresa por slug (404 si no hay web);
-  - busca el cliente por email y si no por teléfono normalizado, **solo dentro de esa empresa**, y si no lo encuentra lo crea con `NumeracionRegistroService`. Nunca sobrescribe los datos de un cliente existente;
-  - crea **un `Pedido` por joya** con `origen=WEB`, el estado y el servicio decididos en P5, `pieza` = nombre de la joya y `observacion` = resumen legible de la personalización, más su `PedidoWeb`. Todo en una transacción;
-  - crea una `Notificacion` para la empresa.
-- Nuevos métodos `IClienteDao.findFirstByEmpresaIdAndEmailIgnoreCase` y `findFirstByEmpresaIdAndTelefono`, y `EmpresaRepository.findByTiendaSlugAndTiendaActivaTrue`.
-- `util/LimitadorEnviosPublicos` (Caffeine), pensado para que lo reutilicen P-117 fase 3 y P-122.
-- `SecurityConfig` (`permitAll` y CSRF de `/p/tienda/**`) y `TenantFilter` (exención).
-- Filtro "Origen" en `RestPedidoController` (listado) y campo `origen` en el JSON.
+Iterar: `mvn test -Dtest=PrecioJoyaServiceTest,TiendaJoyaServiceJpaTest,TiendaJoyaFotoServiceTest,TiendaOnlineControllerTest`. Completo: `mvn -B -ntp test`.
 
-**dev-frontend**: distintivo "Web" en `pedidolistar.html` / `pedidolistar.js` (con escape) y filtro por origen. Bloque "Pedido web" en `pedidover.html` con el contacto y la personalización. En `templates/empresa/perfil.html` (ADMIN): activar la web y editar el slug y el texto de privacidad.
+---
 
-### Fase 2b (resumen)
-**dev-frontend**: `tienda/index.html` lee el slug (`/tienda/{slug}`), carga `/p/tienda/{slug}/info` (nombre, logo y privacidad) y envía la confirmación al endpoint. Gestiona 400 (errores por campo), 429 ("Has enviado varias solicitudes, inténtalo más tarde") y 404 ("Esta tienda no está disponible"). Si el fichero se abre con `file://`, sigue en modo demostración.
-**dev-backend**: forward de `/tienda/{slug}` en `MvcConfig` y captcha opcional (P10).
+# F2 — Publicar en Tienda online desde un pedido
 
-### Fase 3 (resumen, opcional)
-**dev-bd**: tablas `catalogo_joyas` (empresa, ref, nombre, categoría, materiales, precio desde, descripción, publicada, orden) y `catalogo_fotos` (url de Cloudinary y orden).
-**dev-backend**: CRUD por empresa en `/catalogo-web/**` (ADMIN) y `GET /p/tienda/{slug}/catalogo` (solo las joyas publicadas, sin datos internos).
-**dev-frontend**: pantallas de gestión y que la web cargue el catálogo real.
+**Objetivo:** reutilizar el diseño y las fotos de un trabajo ya hecho para crear una joya de la tienda.
 
-## Pruebas (JUnit 5, H2 en memoria, `src/test/resources/application.properties`)
+**Alcance y comportamiento**
+- Botón **"Publicar en Tienda online"** (`fa-store`) en la botonera de `templates/pedido/pedidover.html` (líneas 602-627), visible solo con "Ver" en Trabajos y "Crear / modificar" en Tienda online (hoy: administrador).
+- `GET /tienda-online/joyas/desde-pedido/{npedido}` abre el formulario de F1 **prellenado**: nombre = `pieza` del pedido; categoría deducida de `pieza` si coincide (anillo, collar, pulsera, pendientes) y si no `OTRO`; descripción = `observacion` (recortada a 2000); metal admitido = el metal configurado cuyo nombre coincide con `grupo`; precio base vacío; estado **Borrador**. Debajo, las fotos del pedido (`archivosAdjuntos` con `urlCloudinary`) con casillas **sin marcar** para elegir cuáles copiar (máximo 6).
+- Al guardar (`POST`), las fotos elegidas se **copian** en Cloudinary a `tienda/{empresaId}/{joyaId}` (subida desde la URL remota), no se enlazan: así borrar una foto del pedido no rompe la tienda. Se guarda `pedido_origen_id`.
+- La joya nunca hereda datos del cliente (nombre, teléfono, comentarios internos). Aviso fijo en la pantalla: "Comprueba que las fotos no muestran datos ni rostros del cliente".
+- Pedido de otra empresa o inexistente → 404.
 
-**Fase 1**
-- `controllers/TiendaEstaticaAccessTest` (MockMvc con la cadena de seguridad real): `GET /tienda/`, `/tienda` y `/tienda/index.html` sin sesión dan 200 y el contenido incluye el título de la web. `GET /listar` sin sesión sigue redirigiendo a `/login`. La respuesta de `/tienda/` lleva la cabecera CSP.
-- `TiendaIndexAutocontenidoTest`: lee `static/tienda/index.html` del classpath y comprueba que no hay `src=` ni `href=` con `http://` o `https://` (salvo enlaces `<a>` de contacto, si los hay), que existen las cuatro categorías y que no hay `fetch(` ni `XMLHttpRequest`.
-- Ampliar `util/AccessModeFilterTest`: en modo `superadmin`, `/tienda/` da 404.
+**Reparto F2**
+- dev-backend: `TiendaJoyaService.prellenarDesdePedido(npedido)` y `crearDesdePedido(form, fotosElegidas)`; `CloudinaryService.copiarDesdeUrl(url, carpeta, publicId)` (subida por URL remota); validar que cada URL elegida pertenece a un adjunto **de ese pedido** (no se acepta una URL cualquiera del navegador; se envían ids de `ArchivoAdjunto`); controlador en `TiendaOnlineController`.
+- dev-frontend: botón en `pedidover.html` (conflicto pequeño con #131: avisarlo en el PR) y bloque de selección de fotos en `templates/tiendaonline/form.html`.
+- Sin script SQL.
 
-**Fase 2a** (adelanto)
-- `PedidoWebServiceJpaTest`: crea el pedido en la empresa del slug, con `origen=WEB`; asocia un cliente existente por email y por teléfono **solo de esa empresa** (un cliente con el mismo email en otra empresa no se usa); no sobrescribe los datos del cliente; crea un pedido por joya; slug inactivo o empresa suspendida dan excepción o 404.
-- `PublicTiendaControllerTest`: 400 con errores por campo; honeypot relleno o envío en menos de 3 s no guarda nada; límite por IP da 429; la respuesta no incluye ids; `Origin` ajeno da 403; sin sesión funciona y con sesión de otra empresa también guarda en la empresa del slug.
-- Plantillas: el grabado `<script>alert(1)</script>` se ve escapado en `pedidover.html` y en el JSON del listado.
+**Pruebas F2**: `TiendaJoyaDesdePedidoTest` — prellenado (pieza, observación, metal por nombre); solo se copian los adjuntos elegidos y del propio pedido (id de adjunto de otro pedido → 400); pedido de otra empresa → 404; `pedido_origen_id` guardado; la copia llama a Cloudinary con la carpeta de la tienda.
 
-## Riesgos
+---
 
-- **Datos personales (RGPD)**: la web recoge nombre, teléfono y email, y el grabado puede contener nombres o fechas. El responsable del tratamiento es cada taller; la plataforma es encargada del tratamiento. Hace falta: casilla de consentimiento sin marcar, enlace a una política de privacidad de cada empresa, guardar la fecha y la versión del consentimiento, no guardar la IP, un plazo de conservación para las solicitudes que no se convierten en pedido y la forma de borrar a petición del cliente. **El texto legal lo debe validar el asesor de Juanma**; el equipo solo prepara una plantilla.
-- **Aislamiento por empresa**: el filtro Hibernate no actúa en peticiones anónimas. Si un desarrollador usa un método del DAO sin `EmpresaId`, puede mezclar clientes de empresas distintas. Se mitiga con consultas explícitas y con los tests de aislamiento de la fase 2a.
-- **Spam y abuso**: el formulario público acabará recibiendo spam. Se mitiga con validación, honeypot, límite de envíos y captcha activable. El límite en memoria se reinicia con cada despliegue y no se comparte entre dynos (aceptable con un solo dyno).
-- **XSS almacenado** en las pantallas del taller a través del grabado y los comentarios (ver Seguridad).
-- **Productos de ejemplo en una web pública**: si la web se anuncia antes de la fase 3, los clientes verán joyas y precios que no existen. Ver P12.
-- **Coste**: con la misma app y el mismo dyno no hay coste extra. Turnstile es gratuito. Un dominio propio cuesta unos 10–15 €/año, y en Heroku el SSL automático de dominio propio exige un dyno de pago (habría que confirmar el plan actual). En la fase 3, las fotos del catálogo consumen ancho de banda de Cloudinary con cada visita; conviene servirlas con transformaciones de tamaño reducido.
-- **Dominio y marca**: en `*.herokuapp.com` la web parece menos profesional y la URL cambia si se cambia de proveedor (T-005, Render). Ver P13.
-- **Rendimiento**: un dyno dormido hace que la primera visita tarde. Depende del plan de Heroku.
-- **Dependencia del PR #131**: la fase 2a no puede empezar hasta que #131 esté en master.
-- **Colisión de nombres**: P-121 crea un rol "Tienda" (personal de mostrador). La ruta pública `/tienda/` no tiene relación con ese rol; si Juanma prefiere evitar confusiones, se puede usar otra ruta (P1).
+# F3 — Web pública multilingüe que lee el catálogo
+
+**Objetivo:** cada taller con la web activada tiene `/tienda/{slug}` con su nombre, logo y sus joyas publicadas, en es/en/de/fr.
+
+## Arquitectura (se mantiene de la versión anterior)
+- Web: un único `src/main/resources/static/tienda/index.html` autocontenido (HTML, CSS y JS dentro; sin CDN ni fuentes externas; compatible con la CSP actual). `/tienda`, `/tienda/` y `/tienda/{slug}` hacen *forward* al fichero (`MvcConfig.addViewControllers`); el JS lee el slug de la URL. Con `file://` funciona en **modo demostración** con 12 joyas de ejemplo (SVG en línea).
+- API pública de solo lectura bajo **`/p/tienda/{slug}/...`** (mismo prefijo `/p/` que P-117 fase 3 y P-122): `GET info`, `GET logo`, `GET catalogo?lang=xx`, `GET joyas/{referencia}?lang=xx`, y `GET /p/tienda/textos?lang=xx`.
+- **Aislamiento**: la empresa se resuelve solo por slug (`EmpresaRepository.findByTiendaSlugAndTiendaActivaTrue` + `permiteAcceso`). Slug inexistente, web desactivada o empresa suspendida → **404 con el mismo cuerpo**. En peticiones anónimas no hay filtro Hibernate: todas las consultas usan `...EmpresaId` explícito. Solo se devuelven joyas **publicadas** y nunca `id`, `empresa_id`, `pedido_origen_id` ni `public_id`; las joyas se identifican por `referencia`.
+- `SecurityConfig`: `permitAll` para `/tienda`, `/tienda/**` y `GET /p/tienda/**`. `TenantFilter.shouldNotFilter` exime `/tienda` y `/p/tienda/`.
+- Respuestas del catálogo con `Cache-Control: public, max-age=300`.
+
+## Idiomas
+- **Textos fijos** con el i18n de Spring: `src/main/resources/i18n/tienda.properties` (español, por defecto), `tienda_en.properties`, `tienda_de.properties`, `tienda_fr.properties`, en UTF-8. En `application.properties`: `spring.messages.basename=i18n/tienda`, `spring.messages.encoding=UTF-8`, `spring.messages.fallback-to-system-locale=false`. (Hoy no hay ningún `MessageSource` ni `#{...}` en plantillas, así que no afecta al resto de la app; si más adelante se internacionaliza la gestión, se añade otro *basename* separado por comas.)
+- Como la web es estática, `GET /p/tienda/textos?lang=xx` devuelve en JSON todas las claves del *bundle* para ese idioma (idioma no admitido → `es`). `index.html` lleva incrustado el español como respaldo (modo `file://` o si falla la petición).
+- Elección del idioma: `?lang=` en la URL; si no hay, el del navegador si es es/en/de/fr; si no, español. Selector ES · EN · DE · FR en la cabecera, que cambia `?lang=` (enlace compartible) y `<html lang>`. Sin cookies.
+- Categorías, acabados, etiquetas de medidas por defecto y mensajes de error van en el *bundle*. Los **nombres de los metales** se muestran como los tiene configurados el taller (ver Riesgos).
+- **Nombre y descripción de cada joya por idioma**: tabla `tienda_joya_textos` (`joya_id` FK `ON DELETE CASCADE`, `idioma varchar(2)` en `en|de|fr`, `nombre varchar(120)`, `descripcion varchar(2000)`, `origen varchar(10)` `MANUAL|IA`, `hash_es varchar(64)` (huella del texto español del que se tradujo), `updated_at`, `UNIQUE (joya_id, idioma)`). El español sigue en `tienda_joyas`. Si un campo está vacío en un idioma, la API devuelve el español (D13a).
+- En el formulario de F1 se añaden pestañas **Español · English · Deutsch · Français** para nombre y descripción; editar a mano guarda `origen = MANUAL`. Si cambia el español, las traducciones cuyo `hash_es` ya no coincide se marcan "Puede estar desactualizada".
+
+## Datos (`V1014__tienda_publica.sql`)
+`empresas.tienda_slug varchar(60) NULL UNIQUE`, `empresas.tienda_activa boolean NOT NULL DEFAULT false`, `empresas.tienda_privacidad_url varchar(300) NULL`, y la tabla `tienda_joya_textos`.
+
+## Alcance F3 (resumen de criterios)
+1. Perfil de empresa (`templates/empresa/perfil.html`, solo administrador): activar la web, slug (minúsculas, números y guiones, 3–60, único, propuesto a partir del nombre) y enlace a su política de privacidad. Muestra la URL pública.
+2. `/tienda/{slug}` con web activa: nombre, logo, teléfono y email del taller; catálogo con **solo las joyas publicadas**, filtros por categoría, metal y precio; ficha con galería (foto principal primero, hasta 6, miniaturas transformadas), descripción en el idioma elegido y "desde X €".
+3. Personalización: **metal principal** (de los admitidos); si la joya admite dos metales, casilla "Combinar con un segundo metal" y **segundo metal** que excluye el principal; **medida** con los valores de la joya (obligatoria si así está marcada); acabado (pulido, mate, satinado, martelé); grabado opcional (25 caracteres). El precio orientativo se actualiza al elegir y coincide con `PrecioJoyaService` (la API devuelve suplementos y la fórmula se prueba con los mismos casos).
+4. Cesta y resumen con total orientativo. En F3 el último paso **no envía nada**: muestra el resumen para copiar y los botones "Llamar", "WhatsApp" y "Email" del taller con el resumen en el texto. F4 lo sustituye por el envío real.
+5. Todo funciona en los 4 idiomas; los 4 *bundles* tienen exactamente las mismas claves (test).
+6. Slug inexistente, web desactivada o empresa suspendida → página "Esta tienda no está disponible" y la API da 404 idéntico. Una joya en Borrador no aparece ni por URL directa.
+7. Criterios de diseño y accesibilidad de la versión anterior: adaptable (360/768/1280 px), tonos neutros con dorado `#B08D57`, contraste WCAG AA, `label` en todos los campos, `alt` en imágenes, teclado y foco visibles, sin fuentes ni scripts externos, sin errores de CSP en consola, todo texto de usuario con `textContent`.
+8. En la instancia `superadmin`, `/tienda/` da 404 (`AccessModeFilter`).
+
+## Reparto F3
+- **dev-bd**: `V1014__tienda_publica.sql`; entidad `TiendaJoyaTexto`; campos nuevos en `Empresa`; `bd.md`.
+- **dev-backend**: `controllers/PublicTiendaController.java` (`/p/tienda/...`), `models/service/tiendaonline/TiendaPublicaService.java` (resolución por slug, DTO públicos sin ids, *fallback* de idioma), `TiendaTextosService` (lee el `ResourceBundle` `i18n/tienda` y devuelve sus claves), `MvcConfig` (*forwards*), `SecurityConfig` y `TenantFilter`, guardado de textos por idioma en `TiendaJoyaService`, slug y activación en el controlador del perfil de empresa.
+- **dev-frontend**: `static/tienda/index.html`; `i18n/tienda*.properties` (con traducciones revisadas: ver Riesgos); pestañas de idioma en `templates/tiendaonline/form.html`; bloque "Web de la tienda" en `templates/empresa/perfil.html`.
+
+## Pruebas F3
+`PublicTiendaControllerTest` (sin sesión: 200 con slug activo; 404 idéntico en los tres casos de desactivación; una joya en Borrador no sale; la respuesta no contiene `id`, `empresaId`, `publicId` ni `pedidoOrigen`; `?lang=de` devuelve el alemán y, si está vacío, el español); `TiendaPublicaServiceJpaTest` (dos empresas con la misma referencia: cada slug ve solo las suyas); `TiendaTextosCompletosTest` (mismas claves y ningún valor vacío en los 4 ficheros); `TiendaIndexAutocontenidoTest` (sin `src`/`href` a otros dominios); `AccessModeFilterTest` ampliado.
+
+---
+
+# F4 — Recepción de pedidos web
+
+Se mantiene el diseño de la versión anterior (fase 2a), con estos ajustes:
+- **Script `V1015__pedidos_web.sql`**: `pedido.origen varchar(10) NOT NULL DEFAULT 'APP'` (`APP`|`WEB`) y tabla `pedidos_web` (1:1 con el pedido, `ON DELETE CASCADE`): `referencia_publica` (`W-` + 6 caracteres, compartida por todos los pedidos de una misma solicitud), datos de contacto tal como los escribió el cliente, `joya_referencia`, `joya_nombre` (copia, sin FK: la joya puede borrarse después), `categoria`, `metal_principal`, `segundo_metal`, `medida`, `acabado`, `grabado`, `comentarios`, `idioma`, `precio_orientativo numeric(12,2)` (**recalculado en el servidor** con `PrecioJoyaService`; el precio que envíe el navegador se ignora), `consentimiento_at`, `consentimiento_version`, `created_at`. **Sin IP.**
+- `POST /p/tienda/{slug}/pedidos` (JSON). Valida que cada joya esté **publicada** en esa empresa, que los metales y la medida estén entre los admitidos y que el segundo metal sea distinto y solo si la joya lo admite.
+- Cliente: por email y si no por teléfono normalizado, **solo en la empresa del slug** (D6); si no existe, se crea con `NumeracionRegistroService`; nunca se sobrescriben sus datos. Nombre y teléfono obligatorios, email opcional (D7).
+- **Un `Pedido` por joya** (D4) con `origen = WEB`, estado **"Pendiente"** (D5; si la empresa no tiene ese estado, su primer estado configurado), `pieza` = nombre de la joya, `grupo` = metal principal (más "/ segundo metal" si lo hay), `observacion` = resumen legible de la personalización. Todo en una transacción. `TenantContext` se fija con la empresa del slug solo mientras se guarda y se limpia en `finally`.
+- Aviso en la campana con `NotificacionService` (D14).
+- Trabajos: etiqueta **"Web"** y filtro por origen en `pedidolistar.html`/`pedidolistar.js` y `RestPedidoController`; bloque "Pedido web" en `pedidover.html` (con escape).
+- Antispam (D15): Bean Validation con longitudes máximas, campo trampa, tiempo mínimo de 3 s, límite en memoria (Caffeine) de 5 por hora por IP y 50 al día por empresa (`TIENDA_LIMITE_IP_HORA`, `TIENDA_LIMITE_EMPRESA_DIA`), IP del último valor de `X-Forwarded-For`; CSRF ignorado solo en `POST /p/tienda/**` a cambio de exigir `Content-Type: application/json` y `Origin` propio. Captcha Turnstile preparado y **desactivado** salvo que existan `TIENDA_CAPTCHA_SITE_KEY` y `TIENDA_CAPTCHA_SECRET`.
+- RGPD (D8): casilla sin marcar con enlace a `tienda_privacidad_url`; se guardan fecha y versión; borrado a los 12 meses de las solicitudes que no pasan de "Pendiente" (tarea programada; plazo configurable).
+- La web (F3) cambia el último paso por el envío real y gestiona 400, 429 y 404 en el idioma elegido.
+- **No se abre hasta que el PR #131 esté en master.**
+
+**Reparto F4**: dev-bd (`V1015`, entidad `PedidoWeb`, `Pedido.origen`); dev-backend (`PedidoWebService`, endpoint, `IClienteDao.findFirstByEmpresaIdAndEmailIgnoreCase` y `findFirstByEmpresaIdAndTelefono`, `util/LimitadorEnviosPublicos` reutilizable por P-117 y P-122, filtro por origen, notificación, tarea de conservación); dev-frontend (envío en `index.html`, etiqueta y filtro "Web", bloque en `pedidover.html`).
+
+**Pruebas F4**: `PedidoWebServiceJpaTest` (empresa del slug; asociación por email y teléfono solo en esa empresa; no sobrescribe; un pedido por joya; precio recalculado; segundo metal no admitido → 400; joya en Borrador → 400); `PublicTiendaPedidoControllerTest` (400 por campo; trampa o < 3 s no guarda; 429; `Origin` ajeno 403; respuesta sin ids; con sesión de otra empresa guarda en la del slug); XSS en `pedidover.html` y en el JSON del listado.
+
+---
+
+# F5 — Traducción con IA
+
+**Bloqueado — necesita a Juanma** solo para **activarlo en producción** (clave en `ANTHROPIC_API_KEY`). El PR se puede hacer y fusionar antes: sin clave queda desactivado y todo funciona a mano.
+
+## Diseño
+- Interfaz `models/service/traduccion/TraduccionService`:
+  - `boolean disponible()`;
+  - `Map<String, TextoTraducido> traducir(String nombreEs, String descripcionEs, Set<String> idiomas)` (`TextoTraducido` = `nombre`, `descripcion`), que lanza `TraduccionException` si falla.
+- Implementaciones:
+  - `ClaudeTraduccionService`: llama a `POST https://api.anthropic.com/v1/messages` con `java.net.http.HttpClient` (sin dependencias nuevas), cabeceras `x-api-key` (de `ANTHROPIC_API_KEY`), `anthropic-version: 2023-06-01` y `content-type: application/json`. Modelo configurable `tienda.traduccion.modelo=${TIENDA_TRADUCCION_MODELO:claude-haiku-5-5}`. Una sola petición por joya para los 3 idiomas; instrucción de sistema: traductor de joyería, conservar medidas, quilates y nombres propios, responder **solo JSON** `{"en":{"nombre":"…","descripcion":"…"},"de":{…},"fr":{…}}`. Tiempo de espera 20 s, `max_tokens` acotado; la respuesta se valida (JSON, idiomas esperados, longitudes 120/2000, texto plano: se quitan etiquetas HTML).
+  - `TraduccionDesactivadaService`: `disponible() = false`. Se elige con `@ConditionalOnProperty`/`@ConditionalOnExpression` según `ANTHROPIC_API_KEY` vacía o no (propiedad `tienda.traduccion.api-key=${ANTHROPIC_API_KEY:}`, sin valor por defecto en ningún `.properties`).
+- **Cuándo traduce**:
+  - **Al guardar** una joya, si hay clave: solo los idiomas con el campo **vacío** o con `origen = IA` cuyo `hash_es` ya no coincide con el español. **Nunca sobrescribe un texto `MANUAL`** (pregunta N3). Se ejecuta tras confirmar la transacción (`@TransactionalEventListener(AFTER_COMMIT)` + `@Async`), para que un fallo o la lentitud de la IA no impidan guardar.
+  - **Botón "Traducir con IA"** en las pestañas de idioma (solo visible si `disponible()`): traduce los 3 idiomas, **también los manuales**, tras confirmación ("Se sustituirán los textos de inglés, alemán y francés"), y muestra el resultado en el formulario para revisarlo antes de guardar.
+  - Lo traducido se guarda con `origen = IA` y `hash_es`; al editarlo a mano pasa a `MANUAL`.
+- **Límites y coste**: como mucho `TIENDA_TRADUCCION_LIMITE_DIA` traducciones por empresa al día (por defecto 200, Caffeine); log de nº de llamadas y tokens de la respuesta (`usage`), **nunca** la clave ni el texto completo.
+- **Errores**: sin clave, 401/403, 429 o tiempo agotado → aviso "No se ha podido traducir; puedes escribirlo a mano" y los campos quedan como estaban. La web sigue mostrando el español si están vacíos.
+- **Privacidad**: solo se envían el nombre y la descripción de la joya (sin datos de clientes). Mencionarlo en `docs/proyecto/arquitectura.md` (proveedor externo).
+
+**Reparto F5**: dev-backend (interfaz, dos implementaciones, configuración, evento al guardar, endpoint `POST /api/tienda-online/joyas/{id}/traducir` que devuelve las propuestas sin guardar, documentación en `backend.md` y `arquitectura.md` con la variable `ANTHROPIC_API_KEY`); dev-frontend (botón, confirmación, estado "Traducido por IA" / "Corregido a mano" / "Puede estar desactualizada" en cada pestaña). Sin script SQL.
+
+**Pruebas F5**: `ClaudeTraduccionServiceTest` con `HttpClient` simulado (Mockito): petición con modelo, cabeceras y JSON esperados (sin la clave en el log); respuesta válida → 3 idiomas; JSON roto, idioma ausente o texto demasiado largo → `TraduccionException`; HTML eliminado. `TraduccionDesactivadaTest`: sin clave se carga la implementación desactivada y el formulario no muestra el botón. `TraduccionAlGuardarTest`: no pisa textos `MANUAL`; retraduce `IA` con `hash_es` distinto; un fallo de la IA no deshace el guardado; límite diario.
+
+---
+
+## Riesgos y dudas
+- **Permisos y orden de fusión con P-134**: si F1 entra antes, su regla `hasRole('ADMIN')` tiene que convertirse en la sección `TIENDA_ONLINE` en el PR de P-134 fase 2; si se olvida, el test de cobertura de rutas de P-134 lo detecta. Conviene anotarlo en el backlog en ambas tareas. P-134 menciona que "V1010 sigue reservado por P-133/P-118": con esta spec, P-118 ya no usa V1010.
+- **Credenciales de Cloudinary en el repositorio**: `application.properties` y `application-dev.properties` tienen **valores por defecto reales** para `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. No lo arregla esta spec, pero la tienda multiplica el uso de Cloudinary: **recomiendo una tarea aparte para quitar esos valores y rotar la clave**. La clave de IA de F5 **no** debe tener valor por defecto en ningún fichero.
+- **Ancho de banda de Cloudinary**: la web pública muestra fotos a visitantes anónimos. Se mitiga con miniaturas transformadas (`f_auto`, `q_auto`, tamaños reducidos). Revisar el plan de Cloudinary cuando la web tenga tráfico.
+- **Fotos de pedidos con datos del cliente** (F2): una foto puede mostrar la mano, el rostro o un grabado con nombre. Se mitiga con selección explícita (casillas sin marcar) y el aviso en pantalla.
+- **Calidad de las traducciones fijas**: los textos de la web en alemán y francés los prepara el equipo (con ayuda de IA) y conviene que los revise alguien con buen nivel antes de anunciar la web.
+- **Nombres de metales**: se muestran como los configura el taller (p. ej. "Oro amarillo 18k" en la web alemana). Posible ampliación de F5: traducir también los nombres de los metales.
+- **Coste de la IA**: Claude Haiku con ~1.000 tokens por joya cuesta céntimos; el límite diario y la traducción solo cuando cambia el español evitan sorpresas.
+- **Aislamiento en la parte pública** (F3, F4), **spam**, **XSS almacenado** y **RGPD**: igual que en la versión anterior; mitigados con consultas `...EmpresaId`, DTO sin ids, antispam, `textContent`/`th:text` y los tests indicados. El texto legal lo valida el asesor de Juanma.
+- **Tamaño de F1**: es el PR más grande. Si supera unas 1.000 líneas de cambio, se puede partir en F1a (joyas, metales, medidas, listado, permisos) y F1b (fotos), sin cambiar los criterios.
+- **Dependencia del PR #131**: F2 tiene un conflicto pequeño en `pedidover.html`; F4 no se abre hasta que #131 esté en master.
 
 ## Bloqueos
-- **Fase 1: no bloqueada.** Usa las propuestas por defecto de P1, P3, P4, P8, P15 y P17. Si Juanma cambia alguna después, el ajuste en un fichero estático es pequeño.
-- **Fase 2a: bloqueada** hasta que Juanma conteste P2, P4, P5, P6, P7 y P9 (vale "OK propuestas") y hasta que el PR #131 esté en master.
+- **F1, F2 y F3: no bloqueadas.** F1 usa las propuestas de las preguntas N1 y N2; si Juanma cambia algo, solo cambian `PrecioJoyaService` y su test (N1) o una fila de permisos (N2).
+- **F4: bloqueada** hasta que el PR #131 esté en master.
+- **F5: Bloqueado — necesita a Juanma** para la clave `ANTHROPIC_API_KEY` en Heroku (solo para activarlo; el desarrollo no se bloquea).
 
-## Preguntas para Juanma
-
-1. **¿Dónde se publica la web?** Propuesta: en la misma app de Heroku, en `/tienda/` (y `/tienda/{slug}` por empresa desde la fase 2b). Sin coste ni despliegue aparte. Si algún día hace falta, se puede sacar a un hosting estático.
-2. **¿Para qué empresa es la web?** Propuesta: una web por empresa, desactivada por defecto. Cada ADMIN la activa desde el perfil de su empresa y elige su dirección (slug, por ejemplo `/tienda/joyeria-garcia`). La primera en activarse sería la tuya. La fase 1 es una plantilla genérica sin empresa.
-3. **¿Se cobra en la web?** Propuesta: no. Es una **solicitud de pedido** con precios orientativos ("desde X €"). El taller contacta con el cliente y, si hace falta, le envía un presupuesto (P-117), que el cliente acepta con su enlace.
-4. **¿Un pedido web puede tener varias joyas?** Propuesta: sí, con una cesta. En la aplicación se crea **un pedido por joya** (porque cada pedido es una pieza), todos con la misma referencia web para verlos juntos.
-5. **¿Con qué estado y tipo llega a Pedidos?** Propuesta: estado "Pendiente" (o el primer estado configurado en la empresa), el servicio que el ADMIN elija en el perfil (por defecto el primero de su lista), `origen = WEB` con un distintivo "Web" en el listado y un filtro por origen.
-6. **Si el cliente ya existe, ¿cómo se asocia?** Propuesta: primero por email y si no por teléfono, siempre **dentro de la misma empresa**. Si coincide, el pedido se asocia a ese cliente **sin cambiar sus datos** (lo que escribió en la web se guarda aparte en el pedido web). Si no coincide, se crea un cliente nuevo.
-7. **¿Qué datos de contacto son obligatorios?** Propuesta: nombre y teléfono obligatorios; email opcional (el taller trabaja sobre todo con SMS/WhatsApp).
-8. **Opciones de personalización.** Propuesta: materiales oro amarillo 18k, oro blanco 18k, oro rosa 18k y plata 925; acabados pulido, mate, satinado y martelé; talla de anillo española 6–30; pulsera 15–21 cm; collar 40/45/50 cm; grabado de hasta 25 caracteres. En la fase 3, cada empresa elegirá los materiales de su lista de metales configurados.
-9. **Privacidad (RGPD).** Propuesta: casilla de aceptación sin marcar, con enlace a una política de privacidad de cada empresa (preparamos una plantilla que revisa tu asesor); se guardan la fecha y la versión de la aceptación; no se guarda la IP; las solicitudes web que no se convierten en pedido en curso se borran a los 12 meses.
-10. **Protección contra spam.** Propuesta: empezar con validación, campo trampa y límite de envíos (5 por hora por IP y 50 al día por empresa) y dejar preparado el captcha gratuito de Cloudflare (Turnstile), que solo se activa si llega spam (requiere crear una cuenta de Cloudflare y poner sus claves en variables de entorno de Heroku).
-11. **¿Cómo se entera el taller de un pedido web?** Propuesta: notificación en la campana de la aplicación. Un email al taller se añadiría cuando esté el envío de email de P-117 fase 2.
-12. **Catálogo real (fase 3).** Propuesta: sí, como sección nueva "Catálogo web" separada del inventario de materiales (el inventario tiene precios de compra y stock que no deben publicarse). Hasta entonces, la web no se anuncia a clientes; o, si quieres publicarla antes, nos pasas fotos, nombres y precios de unas 12 joyas reales y las ponemos en lugar de las de ejemplo.
-13. **Dominio.** Propuesta: de momento, la dirección de Heroku. Un dominio propio (unos 10–15 €/año, y en Heroku puede requerir un plan de pago para el certificado) se decide cuando la web tenga el catálogo real.
-14. **Área de cliente con login.** Propuesta: fuera de #118. Por ahora, el cliente usa enlaces sin registro (presupuesto de P-117 fase 3 y seguimiento de P-122), y el área con login se valora después como tarea aparte.
-15. **Idioma.** Propuesta: solo castellano.
-16. **¿El cliente puede adjuntar una foto o un boceto?** Propuesta: no en estas fases (más riesgo de abuso y más coste de almacenamiento). Se puede valorar después de la fase 3.
-17. **Nombre y logo que se ven en la web.** Propuesta: en la fase 1, "Taller Joyería" genérico; desde la fase 2b, el nombre y el logo del perfil de cada empresa, y su teléfono y email como contacto.
+## Preguntas nuevas para Juanma
+- **N1. Precio con dos metales.** Propuesta: precio base + **el mayor** de los dos suplementos + un "suplemento por dos metales" que el taller pone en cada joya (por defecto 0). Ejemplo: base 400 €, oro blanco +150 €, oro amarillo +120 €, bicolor +60 € → 610 €. Alternativa: sumar los dos suplementos enteros (670 €).
+- **N2. ¿Quién gestiona la Tienda online?** Propuesta: al principio solo el **Administrador**; el rol Tienda no la ve hasta que lo marques en la pantalla de permisos (P-134). El botón "Publicar en Tienda online" del pedido sigue la misma regla.
+- **N3. Traducción automática y correcciones a mano.** Propuesta: al guardar, la IA solo rellena los idiomas vacíos o los que tradujo ella antes y el español ha cambiado; **nunca pisa lo que has corregido a mano**. El botón "Traducir con IA" sí lo traduce todo de nuevo, pidiendo confirmación.
