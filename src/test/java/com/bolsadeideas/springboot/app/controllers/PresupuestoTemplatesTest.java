@@ -123,6 +123,7 @@ class PresupuestoTemplatesTest {
         m.put("lineas", lineas());
         m.put("edicion", p.getId() != null);
         m.put("clientes", Arrays.asList(particular(), empresa()));
+        m.put("clientesEmpresa", Collections.singleton(2L));
         Map<String, Object> pedido = new LinkedHashMap<>();
         pedido.put("npedido", 77L);
         pedido.put("numero", 7L);
@@ -154,6 +155,7 @@ class PresupuestoTemplatesTest {
         m.put("page", new PageRender<>(filtro.urlListado("/presupuestos/listar"), page));
         m.put("filtro", filtro);
         m.put("clientes", Arrays.asList(particular(), empresa()));
+        m.put("clientesEmpresa", Collections.singleton(2L));
         m.put("estados", EstadoPresupuesto.values());
         m.put("warning", "Se han ignorado filtros no válidos.");
         m.put("success", "Presupuesto eliminado.");
@@ -250,6 +252,42 @@ class PresupuestoTemplatesTest {
         int marcada = html.indexOf("linea-presupuesto table-danger");
         assertTrue(marcada > 0 && marcada < fila2, "La fila marcada es la de la línea 2");
         assertTrue(html.contains("href=\"/presupuestos/ver/5\""));
+    }
+
+    @Test
+    void formUsaClientesEmpresaDelModeloYNoReplicaLaRegla() {
+        Presupuesto p = presupuesto(null, null, EstadoPresupuesto.BORRADOR, particular(), LocalDate.of(2026, 12, 31));
+        Map<String, Object> m = modeloForm(p, false, new ArrayList<>());
+        // Si el servidor dice que ninguno es empresa, la plantilla no lo deduce del apellido.
+        m.put("clientesEmpresa", Collections.emptySet());
+        String html = render("presupuesto/form", m);
+        assertTrue(html.contains("<option value=\"2\" data-empresa=\"false\">Joyas SL CIF: B12345678</option>"));
+        // Y al revés: un cliente marcado como empresa por el servidor sale como empresa.
+        m.put("clientesEmpresa", new java.util.HashSet<>(Arrays.asList(1L, 2L)));
+        html = render("presupuesto/form", m);
+        assertTrue(html.contains("<option value=\"1\" data-empresa=\"true\" selected=\"selected\">Ana (López)</option>"));
+    }
+
+    @Test
+    void listarYVerUsanElDatoDelServidorParaElNombre() {
+        Presupuesto aceptado = presupuesto(2L, "PR-2026-000002", EstadoPresupuesto.ACEPTADO, empresa(), LocalDate.now().plusDays(10));
+        Page<Presupuesto> page = new PageImpl<>(Collections.singletonList(aceptado), PageRequest.of(0, 10), 1);
+        FiltroPresupuesto filtro = new FiltroPresupuesto();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("titulo", "Presupuestos");
+        m.put("presupuestos", page);
+        m.put("page", new PageRender<>(filtro.urlListado("/presupuestos/listar"), page));
+        m.put("filtro", filtro);
+        m.put("clientes", Collections.singletonList(empresa()));
+        m.put("clientesEmpresa", Collections.emptySet());
+        m.put("estados", EstadoPresupuesto.values());
+        assertTrue(render("presupuesto/listar", m).contains("Joyas SL CIF: B12345678"));
+
+        String ver = render("presupuesto/ver", modeloVer(aceptado, false, ""));
+        assertTrue(ver.contains("Joyas SL CIF: B12345678"));
+        ver = render("presupuesto/ver", modeloVer(aceptado, true, "B12345678"));
+        assertFalse(ver.contains("Joyas SL CIF: B12345678"));
+        assertTrue(ver.contains("Joyas SL"));
     }
 
     // ------------------------------------------------------------------ ver

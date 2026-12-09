@@ -88,11 +88,11 @@
                                     data-placeholder="Busca un cliente">
                                 <option value="">Selecciona un cliente</option>
                                 <option th:each="c : ${clientes}"
-                                        th:with="ap=${c.apellido == null ? '' : #strings.toUpperCase(#strings.trim(c.apellido))}, emp=${#strings.startsWith(ap, 'CIF:') or ap == 'EMPRESA'}"
+                                        th:with="emp=${clientesEmpresa != null and clientesEmpresa.contains(c.id)}"
                                         th:value="${c.id}"
                                         th:attr="data-empresa=${emp}"
                                         th:selected="${presupuesto.cliente != null and presupuesto.cliente.id == c.id}"
-                                        th:text="${emp ? c.nombre + (#strings.startsWith(ap, 'CIF:') ? ' (' + #strings.trim(c.apellido) + ')' : ' (empresa)') : c.nombre + (c.apellido == null ? '' : ' ' + c.apellido)}">Cliente</option>
+                                        th:text="${emp ? c.nombre + (#strings.isEmpty(c.apellido) ? '' : ' (' + #strings.trim(c.apellido) + ')') : c.nombre + (c.apellido == null ? '' : ' ' + c.apellido)}">Cliente</option>
                             </select>
                             <div class="invalid-feedback">Selecciona un cliente.</div>
                         </div>

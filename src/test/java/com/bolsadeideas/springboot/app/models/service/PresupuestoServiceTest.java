@@ -369,6 +369,41 @@ class PresupuestoServiceTest {
         verify(pedidos, never()).findByEmpresaIdAndClienteId(anyLong(), anyLong());
     }
 
+    @Test
+    void completarLineasTomaSnapshotOProductoDeLaEmpresaYNuncaElNavegador() {
+        existente(EstadoPresupuesto.BORRADOR); // línea previa del producto 20 con "Concepto antiguo"
+        Producto otro = new Producto();
+        otro.setId(21L);
+        otro.setNombre("Engaste");
+        when(productos.findByIdAndEmpresaId(21L, EMPRESA)).thenReturn(Optional.of(otro));
+        LineaPresupuestoForm previa = new LineaPresupuestoForm(20L, new BigDecimal("2"), new BigDecimal("100"), new BigDecimal("10"));
+        previa.setConcepto("TEXTO DEL NAVEGADOR");
+        LineaPresupuestoForm nueva = new LineaPresupuestoForm(21L, BigDecimal.ONE, new BigDecimal("50"), BigDecimal.ZERO);
+        LineaPresupuestoForm ajena = new LineaPresupuestoForm(99L, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO);
+        servicio.completarLineas(100L, List.of(previa, nueva, ajena));
+        assertEquals("Concepto antiguo", previa.getConcepto());
+        assertEquals(new BigDecimal("180.00"), previa.getImporte());
+        assertEquals("Engaste", nueva.getConcepto());
+        assertNull(ajena.getConcepto());
+        verify(presupuestos, never()).save(any());
+
+        // En un alta (sin id) sale del producto actual.
+        LineaPresupuestoForm alta = new LineaPresupuestoForm(20L, BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO);
+        servicio.completarLineas(null, List.of(alta));
+        assertEquals("Anillo de oro", alta.getConcepto());
+    }
+
+    @Test
+    void idsClientesEmpresaUsaLaReglaFiscal() {
+        Cliente empresa = new Cliente();
+        empresa.setId(11L);
+        empresa.setApellido("CIF:B12345678");
+        Cliente generica = new Cliente();
+        generica.setId(12L);
+        generica.setApellido(" empresa ");
+        assertEquals(java.util.Set.of(11L, 12L), servicio.idsClientesEmpresa(List.of(cliente, empresa, generica)));
+    }
+
     // ------------------------------------------------------------ utilidades
 
     private static Presupuesto datos(Long id, Long clienteId, Long pedidoId) {

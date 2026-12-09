@@ -105,7 +105,9 @@ public class PresupuestoController {
         model.addAttribute("presupuestos", presupuestos);
         model.addAttribute("page", new PageRender<>(filtro.urlListado("/presupuestos/listar"), presupuestos));
         model.addAttribute("filtro", filtro);
-        model.addAttribute("clientes", presupuestoService.clientesDeEmpresa());
+        List<Cliente> clientes = presupuestoService.clientesDeEmpresa();
+        model.addAttribute("clientes", clientes);
+        model.addAttribute("clientesEmpresa", presupuestoService.idsClientesEmpresa(clientes));
         model.addAttribute("estados", EstadoPresupuesto.values());
         return VISTA_LISTAR;
     }
@@ -343,6 +345,8 @@ public class PresupuestoController {
             mostrar.setCliente(presupuestoService.nuevo(clienteId).getCliente());
         }
         model.addAttribute("pedidoSeleccionado", datos.getPedido() == null ? null : datos.getPedido().getNpedido());
+        // Concepto e importe de cada línea para repintar (del snapshot o del producto de la empresa).
+        presupuestoService.completarLineas(datos.getId(), lineas);
         prepararFormulario(model, mostrar, lineas, errores);
         return VISTA_FORM;
     }
@@ -353,7 +357,9 @@ public class PresupuestoController {
         model.addAttribute("presupuesto", presupuesto);
         model.addAttribute("lineas", lineas);
         model.addAttribute("edicion", edicion);
-        model.addAttribute("clientes", presupuestoService.clientesDeEmpresa());
+        List<Cliente> clientes = presupuestoService.clientesDeEmpresa();
+        model.addAttribute("clientes", clientes);
+        model.addAttribute("clientesEmpresa", presupuestoService.idsClientesEmpresa(clientes));
         Cliente cliente = presupuesto.getCliente();
         model.addAttribute("pedidos", cliente == null ? new ArrayList<>()
                 : presupuestoService.pedidosDeCliente(cliente.getId()).stream().map(PresupuestoController::pedido).collect(Collectors.toList()));

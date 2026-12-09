@@ -102,6 +102,32 @@ class PresupuestoControllerBindingTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void erroresDeValidacionRepintanLineasConConceptoDelServidor() throws Exception {
+        when(servicio.nuevo(any())).thenReturn(new Presupuesto());
+        when(servicio.guardar(any(), any())).thenThrow(new com.bolsadeideas.springboot.app.models.service
+                .PresupuestoValidacionException(List.of("Línea 1: la cantidad debe ser mayor que 0.")));
+        doAnswer(inv -> {
+            List<LineaPresupuestoForm> l = inv.getArgument(1);
+            l.forEach(x -> x.setConcepto("Anillo de oro"));
+            return null;
+        }).when(servicio).completarLineas(any(), any());
+        when(servicio.clientesDeEmpresa()).thenReturn(List.of());
+        when(servicio.idsClientesEmpresa(any())).thenReturn(java.util.Set.of(2L));
+
+        mvc.perform(post("/presupuestos/form").param("clienteId", "10")
+                        .param("linea_producto[]", "20").param("linea_cantidad[]", "0")
+                        .param("linea_precio[]", "10").param("linea_descuento[]", "0")
+                        .param("linea_concepto[]", "TEXTO DEL NAVEGADOR"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("presupuesto/form"))
+                .andExpect(model().attribute("clientesEmpresa", java.util.Set.of(2L)));
+        ArgumentCaptor<List<LineaPresupuestoForm>> lineas = ArgumentCaptor.forClass(List.class);
+        verify(servicio).completarLineas(org.mockito.ArgumentMatchers.isNull(), lineas.capture());
+        assertEquals("Anillo de oro", lineas.getValue().get(0).getConcepto());
+    }
+
+    @Test
     void listarBindeaFiltrosYConservaLosEnLaPaginacion() throws Exception {
         when(servicio.buscar(any(), any())).thenReturn(Page.empty(Pageable.ofSize(10)));
         mvc.perform(get("/presupuestos/listar")

@@ -33,12 +33,15 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -144,6 +147,52 @@ public class PresupuestoService {
                 .filter(p -> t.isEmpty() || contiene(p.getNombre(), t) || contiene(p.getCodigo(), t))
                 .limit(MAX_PRODUCTOS_BUSQUEDA)
                 .collect(Collectors.toList());
+    }
+
+    /** Ids de los clientes que son empresa (regla de {@link FacturaFiscalService#esEmpresa}). */
+    public Set<Long> idsClientesEmpresa(Collection<Cliente> lista) {
+        Set<Long> ids = new HashSet<>();
+        if (lista == null) return ids;
+        for (Cliente c : lista) {
+            if (c != null && c.getId() != null && fiscal.esEmpresa(c)) ids.add(c.getId());
+        }
+        return ids;
+    }
+
+    /**
+     * Rellena concepto e importe de las líneas para repintar el formulario tras un error.
+     * El concepto sale del snapshot guardado (si la línea ya estaba en el presupuesto) o del
+     * producto de la empresa; nunca de lo enviado por el navegador. Productos ajenos o
+     * inexistentes quedan sin concepto. No modifica nada en base de datos.
+     */
+    @Transactional(readOnly = true)
+    public void completarLineas(Long presupuestoId, List<LineaPresupuestoForm> lineas) {
+        if (lineas == null || lineas.isEmpty()) return;
+        Long empresaId = TenantContext.requireTenant();
+        Map<Long, String> previos = new HashMap<>();
+        if (presupuestoId != null) {
+            presupuestos.findDetalle(presupuestoId, empresaId).ifPresent(p -> {
+                for (ItemPresupuesto item : p.getItems()) {
+                    if (item.getProducto() != null && item.getProducto().getId() != null) {
+                        previos.putIfAbsent(item.getProducto().getId(), item.getConcepto());
+                    }
+                }
+            });
+        }
+        Map<Long, String> catalogo = new HashMap<>();
+        for (LineaPresupuestoForm linea : lineas) {
+            Long productoId = linea.getProductoId();
+            String concepto = null;
+            if (productoId != null) {
+                concepto = previos.get(productoId);
+                if (concepto == null) {
+                    concepto = catalogo.computeIfAbsent(productoId, id -> productos.findByIdAndEmpresaId(id, empresaId)
+                            .map(PresupuestoService::conceptoDe).orElse(null));
+                }
+            }
+            linea.setConcepto(concepto);
+            linea.setImporte(PresupuestoCalculoService.importeLinea(linea.getCantidad(), linea.getPrecio(), linea.getDescuento()));
+        }
     }
 
     public boolean esEmpresa(Cliente cliente) {

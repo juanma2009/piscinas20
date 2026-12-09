@@ -9,10 +9,9 @@
       th:classappend="${nombre == 'BORRADOR' ? 'badge-secondary' : (nombre == 'ENVIADO' ? 'badge-info' : (nombre == 'ACEPTADO' ? 'badge-success' : (nombre == 'RECHAZADO' ? 'badge-danger' : (nombre == 'CADUCADO' ? 'badge-warning text-dark' : 'badge-light'))))}"
       th:attr="data-estado=${nombre}"><i th:if="${nombre == 'CADUCADO'}" class="fas fa-hourglass-end mr-1" aria-hidden="true"></i><th:block th:text="${estado == null ? '' : estado.etiqueta}">Borrador</th:block></span>
 
-<!-- Nombre del cliente: empresa (apellido "CIF: ..." o "EMPRESA", como FacturaFiscalService.esEmpresa) solo el nombre; particular, nombre y apellido. -->
-<th:block th:fragment="nombreCliente(c)"
-          th:with="ap=${c == null or c.apellido == null ? '' : #strings.toUpperCase(#strings.trim(c.apellido))}, emp=${#strings.startsWith(ap, 'CIF:') or ap == 'EMPRESA'}"><th:block
-        th:text="${c == null ? '' : (emp or c.apellido == null ? c.nombre : c.nombre + ' ' + c.apellido)}">Cliente</th:block></th:block>
+<!-- Nombre del cliente: si es empresa (dato calculado en el servidor con FacturaFiscalService.esEmpresa), solo el nombre; particular, nombre y apellido. -->
+<th:block th:fragment="nombreCliente(c, empresa)"><th:block
+        th:text="${c == null ? '' : (empresa or c.apellido == null ? c.nombre : c.nombre + ' ' + c.apellido)}">Cliente</th:block></th:block>
 
 </body>
 </html>

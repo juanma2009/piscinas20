@@ -106,7 +106,7 @@
                         <tr th:each="p : ${presupuestos.content}">
                             <td><a th:href="@{'/presupuestos/ver/' + ${p.id}}" class="font-weight-bold" th:text="${p.numero}">PR-2026-000001</a></td>
                             <td th:text="${p.fechaEmision == null ? '' : #temporals.format(p.fechaEmision, 'dd/MM/yyyy')}">01/01/2026</td>
-                            <td><th:block th:replace="presupuesto/fragmentos :: nombreCliente(${p.cliente})"></th:block></td>
+                            <td><th:block th:replace="presupuesto/fragmentos :: nombreCliente(${p.cliente}, ${p.cliente != null and clientesEmpresa != null and clientesEmpresa.contains(p.cliente.id)})"></th:block></td>
                             <td class="text-right text-nowrap" th:text="${#numbers.formatDecimal(p.total == null ? 0 : p.total, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
                             <td><span th:replace="presupuesto/fragmentos :: badgeEstado(${p.estadoVisible})"></span></td>
                             <td th:text="${p.fechaValidez == null ? '' : #temporals.format(p.fechaValidez, 'dd/MM/yyyy')}"

@@ -91,7 +91,7 @@
                     <div class="col-md-6 mb-3">
                         <h5 class="border-bottom pb-1"><i class="fas fa-user mr-1 text-primary" aria-hidden="true"></i> Cliente</h5>
                         <p class="mb-1 font-weight-bold">
-                            <a th:href="@{'/ver/' + ${presupuesto.cliente.id}}"><th:block th:replace="presupuesto/fragmentos :: nombreCliente(${presupuesto.cliente})"></th:block></a>
+                            <a th:href="@{'/ver/' + ${presupuesto.cliente.id}}"><th:block th:replace="presupuesto/fragmentos :: nombreCliente(${presupuesto.cliente}, ${clienteEmpresa})"></th:block></a>
                             <span class="badge badge-light border ml-1" th:text="${clienteEmpresa ? 'Empresa' : 'Particular'}">Particular</span>
                         </p>
                         <p class="mb-1" th:if="${clienteEmpresa and nifCliente != null and !#strings.isEmpty(nifCliente)}"><span class="text-muted">NIF:</span> <span th:text="${nifCliente}"></span></p>
