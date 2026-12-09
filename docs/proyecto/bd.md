@@ -13,7 +13,6 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-bd`._
 - `Comentario`
 - `CompraInventario` → tabla `compras_inventario`
 - `Empresa` → tabla `EMPRESAS`
-- `EstadoPresupuesto` (enum, no es tabla)
 - `EnvioGestor` → tabla `envios_gestor`
 - `Estados`
 - `Factura` → tabla `facturas`
@@ -34,8 +33,6 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-bd`._
 - `OrdenProduccion` → tabla `orden_produccion`
 - `OrdenProduccionLote` → tabla `orden_produccion_lote`
 - `Pedido` → tabla `PEDIDO`
-- `Presupuesto` → tabla `presupuestos` (P-117)
-- `ItemPresupuesto` → tabla `presupuestos_items` (P-117)
 - `Producto` → tabla `productos`
 - `Proveedor` → tabla `PROVEEDOR`
 - `Role` → tabla `roles`
@@ -46,7 +43,7 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-bd`._
 
 ## Repositorios (`models/dao/`)
 
-ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository CitaHistorialDao CitaRepository ComentarioRepository CompraInventarioRepository ConfiguracionForm EmpresaRepository EnvioGestorRepository GastoAppRepository GastoTallerRepository GestorRepository GoogleOAuthTokenRepository IClienteDao IFacturaDao IProductoDao IncidenciaAppRepository IngresoEmpresaRepository LoteUsoRepository MetodoDao MovimientoStockRepository NotificacionRepository OrdenProduccionLoteRepository OrdenProduccionRepository PedidoDao PresupuestoDao (+ `PresupuestoSpecs`) ProveedorDao RoleRepository UserRepository EstadoDao GrupoDao MetalDao ServicioDao SubgrupoDao ChecklistInstanceDao ChecklistItemInstanceDao ChecklistTemplateDao ChecklistTemplateItemDao ChecklistTemplateSectionDao OrderStoneDao 
+ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository CitaHistorialDao CitaRepository ComentarioRepository CompraInventarioRepository ConfiguracionForm EmpresaRepository EnvioGestorRepository GastoAppRepository GastoTallerRepository GestorRepository GoogleOAuthTokenRepository IClienteDao IFacturaDao IProductoDao IncidenciaAppRepository IngresoEmpresaRepository LoteUsoRepository MetodoDao MovimientoStockRepository NotificacionRepository OrdenProduccionLoteRepository OrdenProduccionRepository PedidoDao ProveedorDao RoleRepository UserRepository EstadoDao GrupoDao MetalDao ServicioDao SubgrupoDao ChecklistInstanceDao ChecklistItemInstanceDao ChecklistTemplateDao ChecklistTemplateItemDao ChecklistTemplateSectionDao OrderStoneDao 
 
 ## Scripts SQL (`src/main/resources/db/migration/`)
 
@@ -57,26 +54,25 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 - V1004__numeracion_registros_empresa.sql
 - V1005__configuracion_por_empresa.sql
 - V1006__notificaciones_por_empresa.sql
-- V1007__plantillas_mensaje.sql (PR #131, sin fusionar)
-- V1008__presupuestos.sql (P-117 fase 1)
 - V999__update_checklist_to_spanish.sql
 - add_sort_order_to_checklist_item_instance.sql
 - cleanup_checklist_duplicates.sql
 - translate_checklist_items_to_spanish.sql
 
-Siguiente número libre: `V1009__`. Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
+Siguiente número libre: `V1006__`. Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
 
 ## Tests de datos
 
 - EmpresaVigenciaJpaTest.java
 - NumeracionFacturaJpaTest.java
 - NumeracionRegistroJpaTest.java
-- PresupuestoDaoJpaTest.java (P-117: `ultimoNumero` por empresa y ejercicio, clave única, líneas, filtros, estados)
-- TenantIsolationJpaTest.java (incluye presupuestos)
+- TenantIsolationJpaTest.java
 
 ## Presupuestos (P-117, fase 1)
 
-Script de referencia: `V1008__presupuestos.sql` (idempotente, se aplica a mano en producción; `ddl-auto=update` crea las tablas, pero no el `ON DELETE CASCADE` ni los `DEFAULT`).
+Entidades nuevas: `Presupuesto` (tabla `presupuestos`), `ItemPresupuesto` (tabla `presupuestos_items`) y el enum `EstadoPresupuesto`. Repositorio `PresupuestoDao` (+ `PresupuestoSpecs`). Tests: `PresupuestoDaoJpaTest` y `TenantIsolationJpaTest` (incluye presupuestos). _(Las listas generales de arriba se completarán cuando se fusione el PR #131, para no generar conflictos.)_
+
+Script de referencia: `V1009__presupuestos.sql` (`V1008` queda reservada para P-126 fase 2, PR #131; siguiente libre tras ambos: `V1010__`) (idempotente, se aplica a mano en producción; `ddl-auto=update` crea las tablas, pero no el `ON DELETE CASCADE` ni los `DEFAULT`).
 
 ### `presupuestos` (`Presupuesto`)
 | Columna | Tipo | Notas |

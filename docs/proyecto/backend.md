@@ -32,14 +32,12 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-backend`._
 | `OrdenProduccionController` | /produccion |
 | `PedidoController` | /pedidos |
 | `PedidoFotoRestController` | /api/pedidos |
-| `PresupuestoController` | /presupuestos (P-117) |
 | `ProveedoresController` | /proveedor |
 | `RestAlbaranController` | /api/albaran/ |
 | `RestCitaController` | /api/citas |
 | `RestClienteController` | /api/cliente |
 | `RestFacturaController` | /api/factura/ |
 | `RestPedidoController` | /api/pedido/ |
-| `RestPresupuestoController` | /api/presupuesto/ (P-117) |
 | `RestWorkshopController` | /api/workshop |
 | `RoleController` | /admin/roles |
 | `SessionApiController` | /api |
@@ -53,7 +51,7 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-backend`._
 
 ## Servicios (`models/service/`)
 
-AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService ArchivoSubidaService CitaServiceImpl ClienteServiceImpl CloudinaryService ComentarioService CustomUserDetails CustomUserDetailsService DashboardServiceImpl EmailService FacturaFiscalService FacturaPdfService GestorService GestorTrimestralScheduler GoogleCalendarService GoogleDriveApiService GoogleOAuthService ICitaService IClienteService IDashboardService IMetodo IUploadFileService InventarioJoyeriaService NotificacionService NumeracionFacturaService NumeracionPresupuestoService NumeracionRegistroService PedidoService PedidoServiceImpl PresupuestoCalculoService PresupuestoPdfService PresupuestoService ProductoService ProductoServiceImpl ProveedorService ProveedorServiceImpl ServiceMetodo UploadFileServiceImpl UserService VigenciaEmpresaService CacheConfig EstadoRepository EstadoServiceImpl GrupoRepository GrupoServiceImpl MetalRepository MetalService ServicioRepository ServicioServiceImpl SubGrupoRepository SubgrupoService ArchivosQueueConsumer ArchivosRedisConsumer RedisConfig RedisQueueConsumer RedisQueueProducer RedisTestService ChecklistDataCleanup ChecklistSeeder ChecklistTranslationService WorkshopService WorkshopServiceImpl 
+AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService ArchivoSubidaService CitaServiceImpl ClienteServiceImpl CloudinaryService ComentarioService CustomUserDetails CustomUserDetailsService DashboardServiceImpl EmailService FacturaFiscalService FacturaPdfService GestorService GestorTrimestralScheduler GoogleCalendarService GoogleDriveApiService GoogleOAuthService ICitaService IClienteService IDashboardService IMetodo IUploadFileService InventarioJoyeriaService NotificacionService NumeracionFacturaService NumeracionRegistroService PedidoService PedidoServiceImpl ProductoService ProductoServiceImpl ProveedorService ProveedorServiceImpl ServiceMetodo UploadFileServiceImpl UserService VigenciaEmpresaService CacheConfig EstadoRepository EstadoServiceImpl GrupoRepository GrupoServiceImpl MetalRepository MetalService ServicioRepository ServicioServiceImpl SubGrupoRepository SubgrupoService ArchivosQueueConsumer ArchivosRedisConsumer RedisConfig RedisQueueConsumer RedisQueueProducer RedisTestService ChecklistDataCleanup ChecklistSeeder ChecklistTranslationService WorkshopService WorkshopServiceImpl 
 
 ## Configuración
 
@@ -68,7 +66,7 @@ AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService Arc
 
 ## Presupuestos (P-117 fase 1)
 
-Spec: `docs/proyecto/specs/P-117-presupuestos.md`. Entidades y DAO en `bd.md`.
+Spec: `docs/proyecto/specs/P-117-presupuestos.md`. Entidades y DAO en `bd.md`. Controladores nuevos: `PresupuestoController` (`/presupuestos`) y `RestPresupuestoController` (`/api/presupuesto/`). Servicios nuevos: `NumeracionPresupuestoService`, `PresupuestoCalculoService`, `PresupuestoService`, `PresupuestoPdfService` (y la excepción `PresupuestoValidacionException`). _(Las tablas generales de arriba se completarán cuando se fusione el PR #131, para no generar conflictos.)_
 
 ### Servicios
 - `NumeracionPresupuestoService.asignar(p, empresaId)`: bloquea la empresa (`bloquearParaNumeracion`) y asigna `PR-AAAA-NNNNNN` con `ultimoNumero(empresa, año de emisión) + 1`. Lanza `IllegalArgumentException` si ya tiene número.
@@ -130,7 +128,6 @@ Presupuesto de otra empresa (o inexistente): `pdf` → 404; `ver`, `editar`, `PO
 - NumeracionFacturaServiceTest.java
 - NumeracionRegistroJpaTest.java
 - TenantIsolationJpaTest.java
-- P-117: NumeracionPresupuestoJpaTest, PresupuestoCalculoServiceTest, PresupuestoServiceTest (Mockito), PresupuestoServiceJpaTest (H2), PresupuestoPdfServiceTest, PresupuestoAccessTest, PresupuestoControllerBindingTest (MockMvc standalone), RestPresupuestoControllerTest
 - VigenciaEmpresaServiceTest.java
 - AccessModeFilterTest.java
 - TenantFilterVigenciaTest.java
