@@ -43,6 +43,14 @@ Petición de Juanma → `Pendiente` → (analista) spec en `specs/` → `En curs
 | `specs/` | Especificaciones de tareas | Analista |
 | `dailies/` | Una acta por día laborable | Jefe de proyecto |
 
+## Variables de entorno (local y Heroku)
+Ninguna credencial se escribe en el repositorio (P-142, P-145): los `.properties` solo llevan `${VARIABLE:}` sin valor por defecto.
+- **Lista de nombres**: `.env.example` en la raíz (sin valores).
+- **En local**: copia `.env.example` a `.env` (está en `.gitignore`) y rellena tus valores; cárgalas en la configuración de ejecución del IDE (IntelliJ: *Run configuration → Environment variables*, o el plugin EnvFile) o exportándolas en la terminal antes de `mvn spring-boot:run`.
+- **En Heroku**: las pone Juanma con `heroku config:set` (nadie las copia en issues, PR ni documentos).
+- Sin `MAIL_*`, `CLOUDINARY_*` o `GOOGLE_OAUTH_*` la aplicación arranca igual: el correo y Cloudinary quedan "sin configurar" con un aviso en el log, y el alta de usuarios funciona con "Copiar enlace de activación".
+- Correo: `MAIL_FROM` es la dirección remitente verificada en el proveedor (Brevo) y es distinta de `MAIL_USER` (login SMTP). `MAIL_FROM_NAME` es opcional.
+
 ## Verificar
 - `mvn -B -ntp test` compila y ejecuta los tests con H2 en memoria (no necesita base de datos real).
 - Maven necesita acceso a `jitpack.io` (dependencia `com.github.wstrange:googleauth`) y a `maven.google.com`. En las sesiones en la nube con red limitada esos hosts pueden estar bloqueados: entonces la verificación se hace con el CI de GitHub Actions (`.github/workflows/ci.yml`, job "Compilar y testear") sobre la rama o el PR.

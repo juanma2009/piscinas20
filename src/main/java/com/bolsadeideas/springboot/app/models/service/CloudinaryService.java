@@ -31,10 +31,10 @@ public class CloudinaryService {
     private final StringRedisTemplate redisTemplate;
 
     public CloudinaryService(
-            @Value("${spring.cloudinary.cloud-name}") String cloudName,
-            @Value("${spring.cloudinary.api-key}") String apiKey,
-            @Value("${spring.cloudinary.api-secret}") String apiSecret,
-            @Value("${cloudinary.upload-preset}") String uploadPreset,
+            @Value("${spring.cloudinary.cloud-name:}") String cloudName,
+            @Value("${spring.cloudinary.api-key:}") String apiKey,
+            @Value("${spring.cloudinary.api-secret:}") String apiSecret,
+            @Value("${cloudinary.upload-preset:}") String uploadPreset,
             StringRedisTemplate redisTemplate) {
         this.cloudinary = new Cloudinary(ObjectUtils.asMap(
                 "cloud_name", cloudName,
@@ -45,6 +45,10 @@ public class CloudinaryService {
         this.apiSecret = apiSecret;
         this.uploadPreset = uploadPreset;
         this.redisTemplate = redisTemplate;
+        // P-142: sin valores por defecto en el repositorio; si faltan, la app arranca y solo avisa (sin valores).
+        if (cloudName == null || cloudName.isBlank() || apiKey == null || apiKey.isBlank()) {
+            log.warn("Cloudinary sin configurar: faltan CLOUDINARY_CLOUD_NAME/CLOUDINARY_API_KEY/CLOUDINARY_API_SECRET");
+        }
     }
 
 
