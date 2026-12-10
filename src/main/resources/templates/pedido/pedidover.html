@@ -720,6 +720,20 @@
                                         <strong>Estado del Pedido:</strong>
                                         <div th:text="${pedido.estado}"></div>
                                     </div>
+                                    <!-- P-126: estado del SMS de pedido terminado -->
+                                    <div class="col-6 col-md-4" id="pedidoVerEstadoSms">
+                                        <strong>SMS al cliente:</strong>
+                                        <div>
+                                            <span class="badge"
+                                                  th:classappend="${pedido.estadoSmsClave == 'ENVIADO'} ? 'badge-success'
+                                                      : (${pedido.estadoSmsClave == 'ERROR'} ? 'badge-danger'
+                                                      : (${pedido.estadoSmsClave == 'SIN_TELEFONO'} ? 'badge-warning' : 'badge-secondary'))"
+                                                  th:text="${pedido.estadoSmsTexto}">No enviado</span>
+                                            <small class="text-muted ml-1"
+                                                   th:if="${pedido.estadoSmsClave == 'ENVIADO' and pedido.fechaEnvioSms != null}"
+                                                   th:text="${#dates.format(pedido.fechaEnvioSms, 'dd/MM/yyyy')}"></small>
+                                        </div>
+                                    </div>
                                 </div>
                             </li>
                             <li class="list-group-item">

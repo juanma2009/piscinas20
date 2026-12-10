@@ -127,6 +127,40 @@ public class Pedido implements Serializable {
         this.activo = true;
     }
 
+    /**
+     * Estado normalizado del SMS de pedido terminado (P-126): ENVIADO, ERROR, SIN_TELEFONO, DESACTIVADO o NO_ENVIADO.
+     * Interpreta también los valores antiguos ("Mensaje: 200 OK", "Error en el envío: ...").
+     */
+    @Transient
+    public String getEstadoSmsClave() {
+        if (Boolean.TRUE.equals(enviadoSms)) {
+            return "ENVIADO";
+        }
+        String e = estadoEnvioSms != null ? estadoEnvioSms.trim() : "";
+        if (e.regionMatches(true, 0, "ERROR", 0, 5)) {
+            return "ERROR";
+        }
+        if ("SIN_TELEFONO".equals(e)) {
+            return "SIN_TELEFONO";
+        }
+        if ("DESACTIVADO".equals(e)) {
+            return "DESACTIVADO";
+        }
+        return "NO_ENVIADO";
+    }
+
+    /** Etiqueta para pantalla del estado del SMS: Enviado, Error, Sin teléfono, Desactivado o No enviado. */
+    @Transient
+    public String getEstadoSmsTexto() {
+        switch (getEstadoSmsClave()) {
+            case "ENVIADO": return "Enviado";
+            case "ERROR": return "Error";
+            case "SIN_TELEFONO": return "Sin teléfono";
+            case "DESACTIVADO": return "Desactivado";
+            default: return "No enviado";
+        }
+    }
+
     // Métodos para agregar y eliminar comentarios
     public void addComentario(Comentario comentario) {
         comentarios.add(comentario);

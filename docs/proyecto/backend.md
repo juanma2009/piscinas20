@@ -1,6 +1,6 @@
 # Backend
 
-_Generado del código el 2026-12-07. Lo mantiene `dev-backend`._
+_Generado del código el 2026-12-07 (actualizado el 2026-12-08, P-126). Lo mantiene `dev-backend`._
 
 ## Controladores (`controllers/`)
 
@@ -27,6 +27,7 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-backend`._
 | `InventarioController` | /inventario |
 | `LoginController` | — |
 | `MaterialController` | /materiales |
+| `MensajesConfiguracionRestController` | /api/configuracion/mensajes (solo ADMIN, P-126) |
 | `MetodoController` | /metodo |
 | `NotificationController` | /notifications |
 | `OrdenProduccionController` | /produccion |
@@ -50,6 +51,26 @@ _Generado del código el 2026-12-07. Lo mantiene `dev-backend`._
 | `WorkshopController` | /workshop |
 
 ## Servicios (`models/service/`)
+
+### Mensajes al cliente (P-126)
+
+- `PlantillaMensajeService`: `obtener(empresaId, tipo)` (fila o valores por defecto sin guardar), `cambiarActiva(empresaId, tipo, activa)` (crea la fila si no existe), `renderizar(plantilla, valores)` (marcadores `{cliente}`, `{pedido}`, `{taller}`, `{telefonoTaller}`; nulo → vacío; marcador desconocido se deja tal cual), `textoEfectivo(p)` y `esPersonalizada(p)`. Genérico por `TipoMensaje`, para reutilizar en P-122/P-117.
+- `AvisoPedidoTerminadoService.notificarSiProcede(Pedido)`: SMS al pasar a "Fin". Recibe `AppSms` por constructor (mockeable). Usa la empresa del pedido; si `TenantContext` está definido y no coincide, no envía (`log.warn`). No guarda el pedido. Estados en `estadoEnvioSms`: `ENVIADO` (`enviadoSms=true`, `fechaEnvioSms`), `ERROR: <código>` (se reintenta al volver a guardar), `SIN_TELEFONO`, `DESACTIVADO`. Devuelve `ResultadoSms` con `getAviso()` (texto para el usuario en `SIN_TELEFONO` y `ERROR`, si no nulo). Logs solo con id de pedido, id de empresa y código HTTP.
+- `Pedido.getEstadoSmsClave()` (`ENVIADO`/`ERROR`/`SIN_TELEFONO`/`DESACTIVADO`/`NO_ENVIADO`) y `getEstadoSmsTexto()` (Enviado/Error/Sin teléfono/Desactivado/No enviado), `@Transient`; interpretan también los valores antiguos (`Mensaje: 200 OK`, `Error en el envío: ...`).
+- `PedidoController.guardar` (`POST /pedidos/form`, actualización): añade `"aviso"` al JSON solo si el SMS no se envió por falta de teléfono o por error.
+
+### Endpoints de `MensajesConfiguracionRestController`
+
+La empresa sale siempre de `TenantContext.requireTenant()`. `{tipo}` = nombre del enum (`SMS_PEDIDO_TERMINADO`); desconocido → 400 `{"error": "..."}`. Sin ADMIN → 403 (regla en `SecurityConfig` antes de `/api/**`). CSRF no requerido (`/api/**` ignorado).
+
+| Método | URL | Cuerpo | Respuesta 200 |
+|---|---|---|---|
+| GET | `/api/configuracion/mensajes/{tipo}` | — | `{"tipo","activa","texto","textoPorDefecto","personalizado"}` |
+| PUT | `/api/configuracion/mensajes/{tipo}` | `{"activa": true\|false}` (obligatorio y booleano, si no 400) | igual que GET, ya guardado |
+
+`texto` es el texto efectivo que se envía (el personalizado o el de por defecto).
+
+### Lista completa
 
 AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService ArchivoSubidaService CitaServiceImpl ClienteServiceImpl CloudinaryService ComentarioService CustomUserDetails CustomUserDetailsService DashboardServiceImpl EmailService FacturaFiscalService FacturaPdfService GestorService GestorTrimestralScheduler GoogleCalendarService GoogleDriveApiService GoogleOAuthService ICitaService IClienteService IDashboardService IMetodo IUploadFileService InventarioJoyeriaService NotificacionService NumeracionFacturaService NumeracionRegistroService PedidoService PedidoServiceImpl ProductoService ProductoServiceImpl ProveedorService ProveedorServiceImpl ServiceMetodo UploadFileServiceImpl UserService VigenciaEmpresaService CacheConfig EstadoRepository EstadoServiceImpl GrupoRepository GrupoServiceImpl MetalRepository MetalService ServicioRepository ServicioServiceImpl SubGrupoRepository SubgrupoService ArchivosQueueConsumer ArchivosRedisConsumer RedisConfig RedisQueueConsumer RedisQueueProducer RedisTestService ChecklistDataCleanup ChecklistSeeder ChecklistTranslationService WorkshopService WorkshopServiceImpl 
 
@@ -152,7 +173,11 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - FacturaPdfServiceTest.java y GestorPdfExportTest.java ampliados en P-133 (TOTAL A PAGAR siempre; PDF emitido en el ZIP; facturas de otra empresa no se envían)
 - AccessModeFilterTest.java
 - TenantFilterVigenciaTest.java
+- P-126: PlantillaMensajeServiceTest.java, AvisoPedidoTerminadoServiceTest.java (Infobip simulado con `mock(AppSms.class)`), MensajesConfiguracionRestControllerTest.java (unitario, aislamiento por empresa), MensajesConfiguracionSecurityTest.java (`@WebMvcTest` + `SecurityConfig` real: USER → 403, ADMIN → 200), PlantillaMensajeJpaTest.java (dev-bd)
 
 ## Deuda conocida
 
 - `catch` autogenerados y TODO del IDE: resuelto en los ficheros de P-116; quedan `printStackTrace` en otros controladores fuera de ese alcance. Si falla la copia de la foto de un albarán que ya tenía foto, la anterior se pierde (se borra antes de copiar). `MvcConfig` sirve `/upload/**` desde `C:/temp/fotos/`. `ClienteServiceImpl.count()` @Deprecated (devuelve null). Empleado fijo "Anselmo" en `PedidoController` (T-007).
+- `AppSms` (ya `@Service`, ahora inyectado en `AvisoPedidoTerminadoService`): la credencial de Infobip y el remitente siguen escritos en el código (T-001, bloqueado: necesita a Juanma). Además usa `System.out`/`printStackTrace` en sus `catch` y tiene un campo `PedidoService` sin uso; no se ha tocado en P-126.
+- `Pedido.fechaEnvioSms` es `@Temporal(DATE)`: en BD se pierde la hora del envío (la ficha mostraría 00:00). Pasarlo a `TIMESTAMP` corresponde a dev-bd.
+- `POST /pedidos/form` responde `success: true` aunque falle `pedidoService.save` en una actualización (anterior a P-126).

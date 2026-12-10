@@ -42,6 +42,8 @@ public class SecurityConfig {
                 .antMatchers("/users/**", "/register", "/roles/**").hasRole("ADMIN")
                 .antMatchers("/workshop/**", "/pedidos/**").access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
                 .antMatchers("/api/auth/**").permitAll()
+                // P-126: configuración de mensajes al cliente, solo ADMIN (debe ir antes de /api/**)
+                .antMatchers("/api/configuracion/mensajes/**").hasRole("ADMIN")
                 .antMatchers("/api/**").access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
                 .antMatchers("/verify_2fa").permitAll()
                 .antMatchers(HttpMethod.GET, "/api/google/drive/preview/**").authenticated()
