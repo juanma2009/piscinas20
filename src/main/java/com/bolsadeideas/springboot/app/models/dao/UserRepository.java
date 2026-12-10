@@ -43,4 +43,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u JOIN FETCH u.roles WHERE u.username = :username")
     Optional<User> findByUsernameWithRoles(@Param("username") String username);
 
+    /**
+     * P-115: usuarios a los que se puede asignar un pedido en la empresa indicada (activos y con
+     * estado ACTIVO o sin estado). El filtro por empresa es explicito y no depende de tenantFilter.
+     * La exclusion de ROLE_SUPER_ADMIN la hace EmpleadoPedidoService.
+     */
+    @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.roles "
+            + "WHERE u.empresa.id = :empresaId AND u.active = true "
+            + "AND (u.status IS NULL OR u.status = com.bolsadeideas.springboot.app.models.entity.UserStatus.ACTIVO)")
+    List<User> findAsignablesByEmpresaId(@Param("empresaId") Long empresaId);
+
 }

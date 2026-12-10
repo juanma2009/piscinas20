@@ -1,6 +1,6 @@
 # Base de datos
 
-_Generado del código el 2026-12-07 y actualizado el 2026-12-08 (P-126). Lo mantiene `dev-bd`._
+_Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115). Lo mantiene `dev-bd`._
 
 ## Entidades (`models/entity/`)
 
@@ -32,7 +32,7 @@ _Generado del código el 2026-12-07 y actualizado el 2026-12-08 (P-126). Lo mant
 - `Notificacion` → tabla `notificaciones`
 - `OrdenProduccion` → tabla `orden_produccion`
 - `OrdenProduccionLote` → tabla `orden_produccion_lote`
-- `Pedido` → tabla `PEDIDO`
+- `Pedido` → tabla `PEDIDO` (ver apartado "Pedido: joyero asignado (P-115)")
 - `PlantillaMensaje` → tabla `plantillas_mensaje` (P-126): una fila por empresa y tipo de mensaje. Columnas `id`, `empresa_id` (FK a `empresas`, NOT NULL), `tipo` (enum `TipoMensaje` como texto, 50), `activa` (boolean NOT NULL), `texto` (varchar 1000, nulo = texto por defecto), `fecha_modificacion` (se rellena en `@PrePersist`/`@PreUpdate`). Restricción única `uk_plantillas_mensaje_empresa_tipo (empresa_id, tipo)`, índice `ix_plantillas_mensaje_empresa` y `@Filter tenantFilter`. Si una empresa no tiene fila se usan los valores por defecto del enum (`PlantillaMensaje.porDefecto(tipo)`, no persistido).
 - `Producto` → tabla `productos`
 - `Proveedor` → tabla `PROVEEDOR`
@@ -60,12 +60,13 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 - V1006__notificaciones_por_empresa.sql
 - V1007__plantillas_mensaje.sql (P-126: tabla `plantillas_mensaje`, única `(empresa_id, tipo)` e índice por `empresa_id`; sin migración de datos)
 - V1009__presupuestos.sql
+- V1016__pedido_empleado_usuario.sql (P-115: columna `pedido.empleado_usuario_id`, FK `fk_pedido_empleado_usuario` a `users(id)` ON DELETE SET NULL, índice `idx_pedido_empresa_empleado` y relleno de pedidos existentes; preparado para #121)
 - V999__update_checklist_to_spanish.sql
 - add_sort_order_to_checklist_item_instance.sql
 - cleanup_checklist_duplicates.sql
 - translate_checklist_items_to_spanish.sql
 
-Siguiente número libre: `V1010__`. Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
+Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118). `V1016` ya está usado (P-115). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
 
 ## Tests de datos
 
@@ -76,6 +77,21 @@ Siguiente número libre: `V1010__`. Reservados: `V1008__cliente_no_recibir_sms.s
 - NumeracionRegistroJpaTest.java
 - PlantillaMensajeJpaTest.java (`models/dao/`: aislamiento por empresa de `plantillas_mensaje` y restricción única empresa+tipo)
 - TenantIsolationJpaTest.java
+- UserAsignablesJpaTest.java (P-115, `models/dao/`, lo escribe dev-backend con `UserRepository.findAsignablesByEmpresaId`: aislamiento por empresa, solo activos con status `ACTIVO` o nulo, y persistencia de `Pedido.empleadoUsuarioId` y del texto histórico `empleado`)
+
+## Pedido: joyero asignado (P-115)
+
+Script: `V1016__pedido_empleado_usuario.sql` (idempotente, PostgreSQL, se aplica a mano en producción). `ddl-auto=update` crea la columna, pero no la FK con `ON DELETE SET NULL`, el índice ni el relleno. En los tests (H2, `create-drop`) la columna la crea Hibernate desde la entidad.
+
+### `pedido` (`Pedido`): columnas relacionadas
+| Columna | Tipo | Notas |
+|---|---|---|
+| empleado | VARCHAR(255) NULL | texto con el nombre visible del joyero en el momento de asignar. Los pedidos antiguos conservan su valor (p. ej. "Anselmo"). Lo muestran `pedidover.html`, listados e informes |
+| empleado_usuario_id | BIGINT NULL → users(id) ON DELETE SET NULL | campo `Long empleadoUsuarioId`, **sin** relación JPA con `User` (el JSON de `RestPedidoController` solo expone el número). FK `fk_pedido_empleado_usuario` |
+
+- Índice `idx_pedido_empresa_empleado (empresa_id, empleado_usuario_id)`: para el filtro "mis pedidos" de #121 (consulta que se añadirá en `PedidoDao`, siempre con `empresa_id`).
+- Relleno en V1016: solo pedidos con `empleado_usuario_id` nulo cuyo `trim(empleado)` coincide con el nombre visible de **exactamente un** usuario de la **misma empresa** (incluidos inactivos o bloqueados). Nombre visible: `nombre || ' ' || apellido` si ambos no están en blanco; `nombre` si solo hay nombre; `username` si no hay nombre (misma regla que `CustomUserDetails.getNombreCompleto()`). Ambiguos o desconocidos se quedan a nulo y el texto `empleado` no se toca. Al final del script hay una consulta comentada para contar los pedidos que quedan sin joyero por empresa.
+- `UserRepository.findAsignablesByEmpresaId(Long empresaId)` (dev-backend): usuarios con `empresa.id = :empresaId` explícito, `active = true` y `status` nulo o `ACTIVO`, con roles cargados; la exclusión de `ROLE_SUPER_ADMIN` la hace `EmpleadoPedidoService`.
 
 ## Presupuestos (P-117, fase 1)
 

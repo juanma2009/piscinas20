@@ -95,6 +95,25 @@ public class User {
     }
 
 
+    /**
+     * P-115: nombre que se muestra y se guarda en {@code pedido.empleado}. Misma regla que
+     * {@code CustomUserDetails.getNombreCompleto()}: "nombre apellido", solo "nombre" o el username.
+     */
+    @Transient
+    public String getNombreVisible() {
+        return nombreVisible(nombre, apellido, username);
+    }
+
+    /** Regla compartida del nombre visible (R2 de P-115). */
+    public static String nombreVisible(String nombre, String apellido, String username) {
+        if (nombre != null && !nombre.isBlank()) {
+            return apellido != null && !apellido.isBlank()
+                    ? nombre + " " + apellido
+                    : nombre;
+        }
+        return username;
+    }
+
     // Métodos adicionales para manejo de roles
     public void addRole(Role role) {
         this.roles.add(role);

@@ -54,11 +54,6 @@ public class CustomUserDetails extends User {
 
     /** Devuelve nombre + apellido, o el username si no hay nombre registrado */
     public String getNombreCompleto() {
-        if (nombre != null && !nombre.isBlank()) {
-            return apellido != null && !apellido.isBlank()
-                    ? nombre + " " + apellido
-                    : nombre;
-        }
-        return getUsername();
+        return com.bolsadeideas.springboot.app.models.entity.User.nombreVisible(nombre, apellido, getUsername());
     }
 }

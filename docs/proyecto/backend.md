@@ -59,6 +59,23 @@ _Generado del código el 2026-12-07 (actualizado el 2026-12-08, P-126). Lo manti
 - `Pedido.getEstadoSmsClave()` (`ENVIADO`/`ERROR`/`SIN_TELEFONO`/`DESACTIVADO`/`NO_ENVIADO`) y `getEstadoSmsTexto()` (Enviado/Error/Sin teléfono/Desactivado/No enviado), `@Transient`; interpretan también los valores antiguos (`Mensaje: 200 OK`, `Error en el envío: ...`).
 - `PedidoController.guardar` (`POST /pedidos/form`, actualización): añade `"aviso"` al JSON solo si el SMS no se envió por falta de teléfono o por error.
 
+### Joyero asignado al pedido (P-115)
+
+- `EmpleadoPedidoService` (`@Service`): **único sitio** con las reglas de asignación de un pedido a un joyero. #121 (roles) debe ampliar `asignablesEmpresaActual()` para limitarlo a los joyeros y añadir en `PedidoDao` la consulta por `empleadoUsuarioId`.
+  - `asignablesEmpresaActual()`: empresa de `TenantContext.requireTenant()` → `UserRepository.findAsignablesByEmpresaId(empresaId)`; vuelve a filtrar empresa, `active` y `status` (`ACTIVO` o nulo), excluye `ROLE_SUPER_ADMIN` y ordena por nombre visible sin distinguir mayúsculas.
+  - `usernameLogueado()`: `auth.getName()` de `SecurityContextHolder` (no se toca `CustomUserDetails`, que va en sesión).
+  - `opcionesParaAlta(username)` / `opcionesParaEdicion(pedido, username)`: `List<OpcionEmpleado>` con la preselección de R4 (logueado en alta; en edición el asignado, o una opción histórica al principio; si no hay nada, el logueado). Si el logueado no es asignable se añade al principio `(null, "— Selecciona joyero —", false, true)`. Nombres visibles repetidos → etiqueta `"Nombre (username)"`.
+  - `asignarEnAlta(pedido, idRecibido, username)` (R5): ignora lo que traiga el binding; vacío → logueado (si no es asignable: `EmpleadoNoValidoException("Selecciona el joyero asignado")`); id de un asignable → guarda id y `getNombreVisible()`; cualquier otro valor (otra empresa, inexistente, bloqueado, superadmin, no numérico) → `EmpleadoNoValidoException("Empleado no válido para esta empresa")` sin tocar el pedido.
+  - `validarYAsignarEnEdicion(existente, idRecibido)` (R6): vacío o igual al id que ya tenía → conserva `empleado` y `empleadoUsuarioId` (históricos como "Anselmo" o usuarios bloqueados); id asignable → reasigna; otro valor → excepción **antes** de tocar el pedido.
+- `EmpleadoNoValidoException` (`RuntimeException`): mensaje para el usuario.
+- `UserRepository.findAsignablesByEmpresaId(Long)`: `SELECT DISTINCT ... LEFT JOIN FETCH u.roles`, `u.empresa.id = :empresaId` explícito (no depende de `tenantFilter`), `active = true`, `status` nulo o `ACTIVO`.
+- `User.getNombreVisible()` (`@Transient`) y `User.nombreVisible(nombre, apellido, username)` estático: "nombre apellido", solo "nombre" o el username. `CustomUserDetails.getNombreCompleto()` reutiliza el estático.
+- `models/dto/OpcionEmpleado`: clase con getters `getId()` (Long, null en la opción vacía y en el histórico sin usuario), `getEtiqueta()` (sin el sufijo " (histórico)"), `isHistorico()`, `isSeleccionada()`.
+- `PedidoController`:
+  - `GET /pedidos/form`, `/pedidos/form/{clienteId}`, `/pedidos/copiar/{id}`: atributo de modelo **`empleados`** = `opcionesParaAlta(...)`. Se elimina `empleadoLogueado` y ya no se rellena `pedido.empleado` al abrir el formulario. La copia no hereda el joyero del original.
+  - `GET /pedidos/formEditar/{id}`: atributo **`empleados`** = `opcionesParaEdicion(pedido, ...)`. Eliminado el atributo `empleado` (`List.of("Anselmo")`).
+  - `POST /pedidos/form`: el parámetro `empleado` se sustituye por **`empleadoUsuarioId`** (String, opcional; el `value` del `<select name="empleadoUsuarioId">`). En edición se valida antes de modificar el pedido; en alta se asigna antes de `save`. Si no es válido: **400 `{"error": "<mensaje>"}`** sin `save` ni SMS. El servidor rellena siempre `pedido.empleado` con el nombre visible.
+
 ### Endpoints de `MensajesConfiguracionRestController`
 
 La empresa sale siempre de `TenantContext.requireTenant()`. `{tipo}` = nombre del enum (`SMS_PEDIDO_TERMINADO`); desconocido → 400 `{"error": "..."}`. Sin ADMIN → 403 (regla en `SecurityConfig` antes de `/api/**`). CSRF no requerido (`/api/**` ignorado).
@@ -72,7 +89,7 @@ La empresa sale siempre de `TenantContext.requireTenant()`. `{tipo}` = nombre de
 
 ### Lista completa
 
-AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService ArchivoSubidaService CitaServiceImpl ClienteServiceImpl CloudinaryService ComentarioService CustomUserDetails CustomUserDetailsService DashboardServiceImpl EmailService FacturaFiscalService FacturaPdfService GestorService GestorTrimestralScheduler GoogleCalendarService GoogleDriveApiService GoogleOAuthService ICitaService IClienteService IDashboardService IMetodo IUploadFileService InventarioJoyeriaService NotificacionService NumeracionFacturaService NumeracionRegistroService PedidoService PedidoServiceImpl ProductoService ProductoServiceImpl ProveedorService ProveedorServiceImpl ServiceMetodo UploadFileServiceImpl UserService VigenciaEmpresaService CacheConfig EstadoRepository EstadoServiceImpl GrupoRepository GrupoServiceImpl MetalRepository MetalService ServicioRepository ServicioServiceImpl SubGrupoRepository SubgrupoService ArchivosQueueConsumer ArchivosRedisConsumer RedisConfig RedisQueueConsumer RedisQueueProducer RedisTestService ChecklistDataCleanup ChecklistSeeder ChecklistTranslationService WorkshopService WorkshopServiceImpl 
+AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService EmpleadoPedidoService ArchivoSubidaService CitaServiceImpl ClienteServiceImpl CloudinaryService ComentarioService CustomUserDetails CustomUserDetailsService DashboardServiceImpl EmailService FacturaFiscalService FacturaPdfService GestorService GestorTrimestralScheduler GoogleCalendarService GoogleDriveApiService GoogleOAuthService ICitaService IClienteService IDashboardService IMetodo IUploadFileService InventarioJoyeriaService NotificacionService NumeracionFacturaService NumeracionRegistroService PedidoService PedidoServiceImpl ProductoService ProductoServiceImpl ProveedorService ProveedorServiceImpl ServiceMetodo UploadFileServiceImpl UserService VigenciaEmpresaService CacheConfig EstadoRepository EstadoServiceImpl GrupoRepository GrupoServiceImpl MetalRepository MetalService ServicioRepository ServicioServiceImpl SubGrupoRepository SubgrupoService ArchivosQueueConsumer ArchivosRedisConsumer RedisConfig RedisQueueConsumer RedisQueueProducer RedisTestService ChecklistDataCleanup ChecklistSeeder ChecklistTranslationService WorkshopService WorkshopServiceImpl 
 
 ## Configuración
 
@@ -173,11 +190,12 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - FacturaPdfServiceTest.java y GestorPdfExportTest.java ampliados en P-133 (TOTAL A PAGAR siempre; PDF emitido en el ZIP; facturas de otra empresa no se envían)
 - AccessModeFilterTest.java
 - TenantFilterVigenciaTest.java
+- P-115: UserAsignablesJpaTest.java (`models/dao/`, consulta de asignables por empresa y persistencia de `Pedido.empleadoUsuarioId`), EmpleadoPedidoServiceTest.java (reglas R1-R6 con repositorio simulado), PedidoEmpleadoControllerTest.java (modelo de `editar`, 400 sin `save` ni SMS en edición y alta)
 - P-126: PlantillaMensajeServiceTest.java, AvisoPedidoTerminadoServiceTest.java (Infobip simulado con `mock(AppSms.class)`), MensajesConfiguracionRestControllerTest.java (unitario, aislamiento por empresa), MensajesConfiguracionSecurityTest.java (`@WebMvcTest` + `SecurityConfig` real: USER → 403, ADMIN → 200), PlantillaMensajeJpaTest.java (dev-bd)
 
 ## Deuda conocida
 
-- `catch` autogenerados y TODO del IDE: resuelto en los ficheros de P-116; quedan `printStackTrace` en otros controladores fuera de ese alcance. Si falla la copia de la foto de un albarán que ya tenía foto, la anterior se pierde (se borra antes de copiar). `MvcConfig` sirve `/upload/**` desde `C:/temp/fotos/`. `ClienteServiceImpl.count()` @Deprecated (devuelve null). Empleado fijo "Anselmo" en `PedidoController` (T-007).
+- `catch` autogenerados y TODO del IDE: resuelto en los ficheros de P-116; quedan `printStackTrace` en otros controladores fuera de ese alcance. Si falla la copia de la foto de un albarán que ya tenía foto, la anterior se pierde (se borra antes de copiar). `MvcConfig` sirve `/upload/**` desde `C:/temp/fotos/`. `ClienteServiceImpl.count()` @Deprecated (devuelve null).
 - `AppSms` (ya `@Service`, ahora inyectado en `AvisoPedidoTerminadoService`): la credencial de Infobip y el remitente siguen escritos en el código (T-001, bloqueado: necesita a Juanma). Además usa `System.out`/`printStackTrace` en sus `catch` y tiene un campo `PedidoService` sin uso; no se ha tocado en P-126.
 - `Pedido.fechaEnvioSms` es `@Temporal(DATE)`: en BD se pierde la hora del envío (la ficha mostraría 00:00). Pasarlo a `TIMESTAMP` corresponde a dev-bd.
 - `POST /pedidos/form` responde `success: true` aunque falle `pedidoService.save` en una actualización (anterior a P-126).
