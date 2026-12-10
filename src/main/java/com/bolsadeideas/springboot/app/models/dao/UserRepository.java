@@ -40,6 +40,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE u.active = true AND u.empresa.id = :empresaId")
     Page<User> findActiveUsersByEmpresa(@Param("empresaId") Long empresaId, Pageable pageable);
 
+    /**
+     * P-145: listado de usuarios de la empresa para el admin: activos y pendientes de activacion
+     * (los dados de baja, active=false con otro estado, no aparecen). Filtro por empresa explicito.
+     */
+    @Query("SELECT u FROM User u WHERE u.empresa.id = :empresaId AND (u.active = true "
+            + "OR u.status = com.bolsadeideas.springboot.app.models.entity.UserStatus.PENDIENTE_ACTIVACION)")
+    Page<User> findListadoByEmpresa(@Param("empresaId") Long empresaId, Pageable pageable);
+
     @Query("SELECT u FROM User u JOIN FETCH u.roles WHERE u.username = :username")
     Optional<User> findByUsernameWithRoles(@Param("username") String username);
 

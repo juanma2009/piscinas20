@@ -1,6 +1,6 @@
 # Base de datos
 
-_Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115). Lo mantiene `dev-bd`._
+_Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115, P-145 paso 1a). Lo mantiene `dev-bd`._
 
 ## Entidades (`models/entity/`)
 
@@ -47,6 +47,10 @@ _Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115). Lo mant
 
 ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository CitaHistorialDao CitaRepository ComentarioRepository CompraInventarioRepository ConfiguracionForm EmpresaRepository EnvioGestorRepository GastoAppRepository GastoTallerRepository GestorRepository GoogleOAuthTokenRepository IClienteDao IFacturaDao IProductoDao IncidenciaAppRepository IngresoEmpresaRepository LoteUsoRepository MetodoDao MovimientoStockRepository NotificacionRepository OrdenProduccionLoteRepository OrdenProduccionRepository PedidoDao PlantillaMensajeRepository ProveedorDao RoleRepository UserRepository EstadoDao GrupoDao MetalDao ServicioDao SubgrupoDao ChecklistInstanceDao ChecklistItemInstanceDao ChecklistTemplateDao ChecklistTemplateItemDao ChecklistTemplateSectionDao OrderStoneDao 
 
+`UserRepository.findListadoByEmpresa(Long empresaId, Pageable)` (P-145): `Page<User>` con `u.empresa.id = :empresaId` explícito y `(active = true OR status = PENDIENTE_ACTIVACION)`; es la lista de usuarios del admin de empresa (incluye los pendientes de activación; los dados de baja no). `findActiveUsersByEmpresa` no cambia (otros usos).
+
+`ActivationTokenRepository.findByUserId(Long userId)` (P-145): `Optional<ActivationToken>` del usuario. `activation_tokens.user_id` es `@OneToOne`: el reenvío/copia de enlace **reutiliza la fila** (sobrescribe `token_hash`, `expiry_date` y `used=false`) en vez de insertar otra. Sin script SQL en P-145 1a (el registro de envíos en BD, `V1017__`, va en 1b).
+
 `PlantillaMensajeRepository`: `Optional<PlantillaMensaje> findByEmpresaIdAndTipo(Long empresaId, TipoMensaje tipo)` y `List<PlantillaMensaje> findByEmpresaId(Long empresaId)`. El `empresaId` sale de `TenantContext` o de la empresa del pedido, nunca de la petición.
 
 ## Scripts SQL (`src/main/resources/db/migration/`)
@@ -77,6 +81,7 @@ Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados
 - NumeracionRegistroJpaTest.java
 - PlantillaMensajeJpaTest.java (`models/dao/`: aislamiento por empresa de `plantillas_mensaje` y restricción única empresa+tipo)
 - TenantIsolationJpaTest.java
+- UserListadoJpaTest.java (P-145, `models/dao/`: `findListadoByEmpresa` devuelve activos y pendientes de la empresa indicada, no los de otra empresa ni los dados de baja; `findActiveUsersByEmpresa` sigue sin pendientes; `findByUserId` devuelve el token del usuario o vacío)
 - UserAsignablesJpaTest.java (P-115, `models/dao/`, lo escribe dev-backend con `UserRepository.findAsignablesByEmpresaId`: aislamiento por empresa, solo activos con status `ACTIVO` o nulo, y persistencia de `Pedido.empleadoUsuarioId` y del texto histórico `empleado`)
 
 ## Pedido: joyero asignado (P-115)
