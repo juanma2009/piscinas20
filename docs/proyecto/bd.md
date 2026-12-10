@@ -65,7 +65,7 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 - cleanup_checklist_duplicates.sql
 - translate_checklist_items_to_spanish.sql
 
-Siguiente número libre: `V1010__`. Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
+Siguiente número libre: `V1010__`. Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118), `V1016__pedido_empleado_usuario.sql` (P-115: columna `pedido.empleado_usuario_id`, preparada para #121). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
 
 ## Tests de datos
 
