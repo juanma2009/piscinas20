@@ -8,7 +8,6 @@ import com.bolsadeideas.springboot.app.util.paginator.PageRender;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.security.core.context.SecurityContextHolder;
 import net.sf.jasperreports.engine.*;
 import org.apache.commons.io.IOUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,6 +85,9 @@ public class PedidoController {
 
     @Autowired
     private AvisoPedidoTerminadoService avisoPedidoTerminadoService;
+
+    @Autowired
+    private EmpleadoPedidoService empleadoPedidoService;
 
     @Value("${app.redis.queue.enabled:false}")
     private boolean redisQueueEnabled;
@@ -320,14 +322,11 @@ public class PedidoController {
         Pedido numeroPedido = pedidoService.obtenerUltimoNumeroPedido();
         Pedido pedido = new Pedido();
 
-        String nombreEmpleado = obtenerNombreEmpleadoLogueado();
-        pedido.setEmpleado(nombreEmpleado);
-
         model.put("numeroPedido", numeroPedido.getNumeroEmpresa() + 1);
         model.put("pedido", pedido);
         model.put("clientes", clienteService.findAll());
         model.put("proveedores", proveedorService.findAll());
-        model.put("empleadoLogueado", nombreEmpleado);
+        model.put("empleados", empleadoPedidoService.opcionesParaAlta(empleadoPedidoService.usernameLogueado()));
         model.put(TITULO, "Crear Pedido");
 
         agregarDatosOpcionesAModelo(model);
@@ -357,14 +356,11 @@ public class PedidoController {
         Pedido pedido = new Pedido();
         pedido.setCliente(cliente);
 
-        String nombreEmpleado = obtenerNombreEmpleadoLogueado();
-        pedido.setEmpleado(nombreEmpleado);
-
         model.put("numeroPedido", numeroPedido.getNumeroEmpresa() + 1);
         model.put("pedido", pedido);
         model.put("clientes", clienteService.findAll());
         model.put("proveedores", proveedorService.findAll());
-        model.put("empleadoLogueado", nombreEmpleado);
+        model.put("empleados", empleadoPedidoService.opcionesParaAlta(empleadoPedidoService.usernameLogueado()));
         model.put(TITULO, CREARPEDIDO);
 
         agregarDatosOpcionesAModelo(model);
@@ -403,16 +399,14 @@ public class PedidoController {
         copia.setHoras(original.getHoras());
         copia.setCobrado(original.getCobrado());
 
-        String nombreEmpleado = obtenerNombreEmpleadoLogueado();
-        copia.setEmpleado(nombreEmpleado);
-
+        // P-115: la copia no hereda el joyero del original; se asigna como un alta (usuario logueado).
         Pedido numeroPedido = pedidoService.obtenerUltimoNumeroPedido();
 
         model.put("numeroPedido", numeroPedido.getNumeroEmpresa() + 1);
         model.put("pedido", copia);
         model.put("clientes", clienteService.findAll());
         model.put("proveedores", proveedorService.findAll());
-        model.put("empleadoLogueado", nombreEmpleado);
+        model.put("empleados", empleadoPedidoService.opcionesParaAlta(empleadoPedidoService.usernameLogueado()));
         model.put(TITULO, "Copiar Pedido");
         model.put("esCopia", true);
         model.put("clientePreseleccionado", original.getCliente());
@@ -479,7 +473,7 @@ public class PedidoController {
      * Actualiza el pedido y, si pasa a "Fin", envía el SMS al cliente según la configuración de la empresa (P-126).
      * @return aviso para mostrar al usuario (SMS no enviado por falta de teléfono o por error) o null.
      */
-    private String actualizarPedidoExistente(Pedido pedidoExistente, String observacion, String estado, String tipoPedido, String grupo, String pieza,String tipo, Double peso, String horas, Double cobrado, Date fechaEntrega, Date fechaFinalizado, String empleado, String ref, RedirectAttributes flash) {
+    private String actualizarPedidoExistente(Pedido pedidoExistente, String observacion, String estado, String tipoPedido, String grupo, String pieza,String tipo, Double peso, String horas, Double cobrado, Date fechaEntrega, Date fechaFinalizado, String ref, RedirectAttributes flash) {
         log.info("📝 Iniciando actualización de pedido: {}", pedidoExistente.getNpedido());
         
         pedidoExistente.setObservacion(observacion);
@@ -494,7 +488,6 @@ public class PedidoController {
         pedidoExistente.setFechaFinalizado(fechaFinalizado);
         pedidoExistente.setFechaEntrega(fechaEntrega);
         pedidoExistente.setRef(ref);
-        pedidoExistente.setEmpleado(empleado);
         pedidoExistente.setPieza(pieza);
         
         log.info("📋 Datos actualizados - Estado: {}, Peso: {}, Cobrado: {},tipo:{}", estado, peso, cobrado,tipo);
@@ -550,7 +543,7 @@ public class PedidoController {
             @DateTimeFormat(pattern = "yyyy-MM-dd") Date fechaFinalizado,
             @RequestParam(name = "fechaEntrega", required = false)
             @DateTimeFormat(pattern = "yyyy-MM-dd") Date fechaEntrega,
-            @RequestParam(name = "empleado", required = false) String empleado,
+            @RequestParam(name = "empleadoUsuarioId", required = false) String empleadoUsuarioId,
             @RequestParam(name = "ref", required = false) String ref,
             RedirectAttributes flash, SessionStatus status,
             @RequestParam(name = "fileNamesJSON", required = false) String fileNamesJSON,
@@ -600,8 +593,10 @@ public class PedidoController {
             if (esActualizacion) {
                 Pedido pedidoExistente = pedidoService.findOne(npedido);
                 if (pedidoExistente != null) {
+                    // P-115 (R6): se valida el joyero antes de modificar ningun campo del pedido.
+                    empleadoPedidoService.validarYAsignarEnEdicion(pedidoExistente, empleadoUsuarioId);
                     String avisoSms = actualizarPedidoExistente(pedidoExistente, observacion, estado, tipoPedido, grupo, pieza, tipo,
-                            pesoDouble, horasSaneadas, cobradoDouble, fechaEntrega, fechaFinalizado, empleado, ref, flash);
+                            pesoDouble, horasSaneadas, cobradoDouble, fechaEntrega, fechaFinalizado, ref, flash);
 
                     status.setComplete();
 
@@ -627,6 +622,8 @@ public class PedidoController {
             }
 
             // === CREACIÓN DE NUEVO PEDIDO ===
+            // P-115 (R5): el servidor fija siempre el joyero; se ignora lo que llegue por binding.
+            empleadoPedidoService.asignarEnAlta(pedido, empleadoUsuarioId, empleadoPedidoService.usernameLogueado());
             log.info("🆕 Creando nuevo pedido para cliente: {}", pedido.getCliente().getNombre());
 
             Pedido pedidoGuardado = guardarNuevoPedido(pedido, flash);
@@ -668,6 +665,9 @@ public class PedidoController {
             log.info("✅ Respuesta enviada al frontend para pedido {}", npedidoGenerado);
             return ResponseEntity.ok(response);
 
+        } catch (EmpleadoNoValidoException e) {
+            log.warn("Pedido no guardado: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of(ERROR, e.getMessage()));
         } catch (Exception e) {
             log.error("❌ ERROR CRÍTICO en guardar pedido: {}", e.getMessage());
             log.error("   Tipo de excepción: {}", e.getClass().getName());
@@ -721,17 +721,6 @@ public class PedidoController {
 // 4. Métodos auxiliares
 // -------------------------------------------------------------------------
 
-    /**
-     * Obtiene el nombre completo del usuario actualmente autenticado.
-     * Si tiene nombre/apellido registrado en la BD, los usa; si no, usa el username.
-     */
-    private String obtenerNombreEmpleadoLogueado() {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof CustomUserDetails) {
-            return ((CustomUserDetails) auth.getPrincipal()).getNombreCompleto();
-        }
-        return auth != null ? auth.getName() : "Desconocido";
-    }
 
 // -------------------------------------------------------------------------
 // 5. Métodos auxiliares para sanitización de datos
@@ -1125,9 +1114,8 @@ public class PedidoController {
         tiposPorPieza.put("Otros", List.of("Otros"));
         model.put("tiposPorPieza", tiposPorPieza);
 
-        // Empleados
-        List<String> empleado = List.of("Anselmo");//TODO ESTO DEBE CAMBIAR PARA ACOGER LA PERSONA LOGUEADA O EL LISTADO DE PERSONAS EN EL LISTADO DE LAS EMPLEADOS CREADOS
-        model.put("empleado", empleado);
+        // P-115: joyeros asignables, con el asignado (o el historico) preseleccionado
+        model.put("empleados", empleadoPedidoService.opcionesParaEdicion(pedido, empleadoPedidoService.usernameLogueado()));
 
         model.put("pedido", pedido);
         model.put("titulo", "Editar Pedido");
