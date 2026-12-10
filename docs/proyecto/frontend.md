@@ -1,6 +1,6 @@
 # Frontend
 
-_Generado del código el 2026-12-07; actualizado el 2026-12-08 (P-126). Lo mantiene `dev-frontend`._
+_Generado del código el 2026-12-07; actualizado el 2026-12-10 (P-145). Lo mantiene `dev-frontend`._
 
 ## Plantillas (`src/main/resources/templates/`)
 
@@ -48,6 +48,32 @@ Layout de administración: `admin/admin_layout.html`.
   - Fase 2 (pendiente): editor del texto, marcadores, vista previa, contador y "Restaurar por defecto".
 - `pedido/pedidoform.html`: si la respuesta de `POST /pedidos/form` trae `aviso` (SMS no enviado por falta de teléfono o error), se guarda en `avisoGuardadoPedido` y `mostrarModalOpciones` muestra primero `mostrarMensaje('Aviso', ..., 'warning')` (texto escapado); al cerrarlo aparece el modal de opciones de siempre. El flujo de éxito no cambia.
 - `pedido/pedidover.html`: bloque **"SMS al cliente"** (`#pedidoVerEstadoSms`) junto a "Estado del Pedido", con badge según `${pedido.estadoSmsClave}`: `ENVIADO` verde (+ `fechaEnvioSms` en `dd/MM/yyyy`; la columna es DATE, sin hora), `ERROR` rojo, `SIN_TELEFONO` amarillo, `DESACTIVADO` y `NO_ENVIADO` gris. El texto sale de `${pedido.estadoSmsTexto}` (método `@Transient` de `Pedido`).
+
+### P-145 paso 1a · Alta de usuarios PENDIENTE y enlace de activación (issue de correo)
+Spec: `docs/proyecto/specs/P-145-correo.md` (criterios 6-10). Endpoints en `backend.md`.
+- **`user/create_user_with_role.html`** (`/users/new`): el formulario lleva `id="formCrearUsuario"`; el envío (`POST /api/users/crear-pendiente`, JSON + cabecera CSRF del `meta`) muestra el mensaje real del servidor con `mostrarMensaje`, siempre escapado:
+  - 200 con `emailEnviado: true` → `success` con `message`.
+  - 200 con `emailEnviado: false` → `warning`: "Usuario creado, pero el email no se pudo enviar. <motivo> Puedes reenviarlo o copiar el enlace desde la lista de usuarios."
+  - 4xx/5xx con JSON → `danger` con `message`.
+  - Respuesta que no es JSON (`Content-Type` sin `json` o cuerpo que empieza por `<`: página de login) → `warning` "Sesión caducada, vuelve a iniciar sesión."; no se inyecta nada.
+  - "Fallo de conexión." solo cuando `fetch` no obtiene respuesta (red).
+  - Se quitó el texto fijo "Usuario guardado en estado PENDIENTE…". El campo contraseña sigue oculto (la pone el usuario al activar). La casilla 2FA se lee bien (`th:field` envía `value="true"`, antes se comparaba con `'on'` y siempre salía `false`).
+  - Sin `window.addEventListener('load')`: `submit` delegado en `document` (una sola vez, `window.__crearUsuarioInit`) y `prepararFormulario()` idempotente en DOM ready y `ajaxComplete`.
+  - Barra: solo "Lista de usuarios" (antes Pedidos, Clientes, Nuevo pedido, Crear cliente: no tenían que ver con la pantalla).
+- **`user/list_users.html`** (`/users`): con el esqueleto común (tarjeta, barra, tabla oscura).
+  - Columna **"Estado"**: badge `badge-success` "Activo", `badge-warning` "Pendiente de activación" (`PENDIENTE_ACTIVACION`) o `badge-danger` "Bloqueado".
+  - En las filas PENDIENTE y solo con `isAdmin`: botones `btn-outline-success` `fa-paper-plane` "Reenviar enlace de activación" (`.js-reenviar-activacion`) y `btn-outline-primary` `fa-link` "Copiar enlace de activación" (`.js-copiar-activacion`), con `data-user-id`, `title` y `aria-label`.
+  - Los dos piden confirmación con `mostrarConfirmacion` (avisan de que el enlace anterior, también el del email, deja de valer) y llaman por `fetch` POST con CSRF a `/api/users/{id}/reenviar-activacion` y `/api/users/{id}/enlace-activacion`.
+  - Reenviar: `success` con `message`, o `warning` con `message` + `motivo` si `emailEnviado: false`.
+  - Copiar: `navigator.clipboard.writeText` (solo en contexto seguro) y `mostrarMensaje` "Enlace copiado"; si el portapapeles falla, modal `#modalEnlaceActivacion` con `<input readonly id="campoEnlaceActivacion">` ya seleccionado para copiar a mano (se vacía al cerrar). El enlace no se guarda en `localStorage` ni se escribe en la consola.
+  - Errores (400/403/404/409/500) con su `message` en `danger`; HTML de login → "Sesión caducada"; sin respuesta → "Fallo de conexión.".
+  - "Dar de baja" pasa a `btn-outline-danger` y confirma con `mostrarConfirmacion` (antes `confirm()`).
+  - Acciones con clase `usuario-accion` (45×45 px en <576 px); la columna Acciones lleva `class="all" data-priority="1"`.
+  - **Paginación**: el controlador pagina en el servidor (6 por página) y la lista no tenía paginador (los usuarios a partir del 7.º no se veían). Ahora `data-dt-paging="false"` y un único `paginator-nav :: paginator` a la derecha (`.usuarios-paginador`), solo si hay más de una página.
+  - Barra: solo "Crear usuario" (antes Pedidos, Galería, Clientes); en móvil sale en el FAB dinámico con el mismo icono y texto.
+  - JS en el fragmento `script`, con eventos delegados en `document` y protegido contra doble registro (`window.__usuariosListaInit`).
+- **Navegación AJAX**: el cargador `a.ajax-link` de `admin_layout` usa `$.load(url + " #contentFragment")`, que **no ejecuta** los `<script>` de la página cargada (y ningún enlace usa hoy `ajax-link`). Por eso los scripts de estas dos pantallas no dependen de `load`/ids capturados al arrancar: si el script ya está en la página, sigue funcionando con contenido sustituido por AJAX.
+- Prueba: `controllers/UserListTemplateTest` (badge y botones solo en la fila pendiente y solo con `isAdmin`, columna Acciones `all`, `data-dt-paging="false"`, una sola paginación a la derecha con 14 usuarios y ninguna con una página; en el fuente: endpoints, `navigator.clipboard`, campo de copia, sin `alert(`/`confirm(`/`localStorage`/`console.`, el alta lee `emailEnviado`/`motivo`, "Fallo de conexión" una sola vez y sin `load`).
 
 ## JavaScript y CSS (`src/main/resources/static/`)
 
