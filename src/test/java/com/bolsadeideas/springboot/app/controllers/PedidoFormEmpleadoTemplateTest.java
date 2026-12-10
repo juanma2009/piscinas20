@@ -92,7 +92,7 @@ class PedidoFormEmpleadoTemplateTest {
         assertFalse(ops.get(1).contains("selected"), ops.get(1));
         assertTrue(ops.get(1).contains(">Ana López<"), ops.get(1));
         assertFalse(ops.get(2).contains("selected"), ops.get(2));
-        assertEquals(1, html.split("selected", -1).length - 1, "una sola opción seleccionada: " + html);
+        assertEquals(1, html.split("<option[^>]*\\sselected", -1).length - 1, "una sola opción seleccionada: " + html);
     }
 
     @Test
