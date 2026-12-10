@@ -86,4 +86,27 @@ class AltaEmpresaServiceTest {
         verify(usuarios, never()).save(any(User.class));
         verify(tokens, never()).save(any(ActivationToken.class));
     }
+
+    /** P-145: EmailService delega en CorreoService y, si el email no sale, lanza para que el alta se deshaga. */
+    @Test
+    void emailDeActivacionDelegaEnCorreoServiceYLanzaSiNoSeEnvia() {
+        CorreoService correo = mock(CorreoService.class);
+        when(correo.estaConfigurado()).thenReturn(true);
+        when(correo.enviar(eq(TipoCorreo.ACTIVACION), isNull(), eq("admin@example.test"), anyString(), anyString()))
+                .thenReturn(ResultadoEnvio.fallo("El servidor de correo rechazó el usuario o la contraseña de envío."));
+        EmailService email = new EmailService();
+        org.springframework.test.util.ReflectionTestUtils.setField(email, "correoService", correo);
+        org.springframework.test.util.ReflectionTestUtils.setField(email, "appBaseUrl", "https://app.test");
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> email.enviarEmailActivacion("admin@example.test", "Ana", "tok"));
+        assertEquals("El servidor de correo rechazó el usuario o la contraseña de envío.", ex.getMessage());
+
+        when(correo.enviar(eq(TipoCorreo.ACTIVACION), isNull(), eq("admin@example.test"), anyString(), anyString()))
+                .thenReturn(ResultadoEnvio.ok());
+        assertDoesNotThrow(() -> email.enviarEmailActivacion("admin@example.test", "Ana", "tok"));
+
+        when(correo.estaConfigurado()).thenReturn(false);
+        assertThrows(IllegalStateException.class, email::verificarConfiguracionInvitaciones);
+    }
 }

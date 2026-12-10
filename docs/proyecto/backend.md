@@ -1,6 +1,6 @@
 # Backend
 
-_Generado del código el 2026-12-07 (actualizado el 2026-12-08, P-126). Lo mantiene `dev-backend`._
+_Generado del código el 2026-12-07 (actualizado el 2026-12-08, P-126; 2026-12-10, P-145). Lo mantiene `dev-backend`._
 
 ## Controladores (`controllers/`)
 
@@ -47,10 +47,40 @@ _Generado del código el 2026-12-07 (actualizado el 2026-12-08, P-126). Lo manti
 | `SuperAdminController` | /superadmin |
 | `SuscripcionController` | — |
 | `UserController` | — |
-| `UserRegistrationRestController` | /api/users |
+| `UserRegistrationRestController` | /api/users (solo ADMIN de empresa; errores JSON con `UserApiErrorAdvice`, P-145) |
 | `WorkshopController` | /workshop |
 
 ## Servicios (`models/service/`)
+
+### Correo y alta de usuarios (P-145, paso 1a)
+
+Spec: `docs/proyecto/specs/P-145-correo.md`.
+
+- `CorreoService` (`@Service`, `JavaMailSender` por constructor): único punto de envío (en 1a solo el email de activación). Configuración: `spring.mail.host`, `spring.mail.username`, `spring.mail.password`, `app.mail.from` (`${MAIL_FROM:}`) y `app.mail.from-name` (`${MAIL_FROM_NAME:Taller Joyería}`).
+  - `estaConfigurado()`: host, usuario, contraseña y remitente no vacíos. Al arrancar sin configuración, un `log.warn` "Correo de la plataforma sin configurar: faltan MAIL_HOST/MAIL_USER/MAIL_PASS/MAIL_FROM".
+  - `ResultadoEnvio enviar(TipoCorreo, empresaId, destino, asunto, html)`: **nunca lanza**. `From` = `MAIL_FROM` con nombre visible `MAIL_FROM_NAME` (no el usuario SMTP). Motivos: sin configurar → "El correo de la plataforma no está configurado. Usa «Copiar enlace de activación» y envíaselo al usuario."; `MailAuthenticationException` → "El servidor de correo rechazó el usuario o la contraseña de envío."; cualquier otro fallo → "No se pudo conectar con el servidor de correo o rechazó el envío.".
+  - Log: una línea por intento, `Correo tipo=ACTIVACION empresaId=<id> destino=j***@dominio resultado=ENVIADO|ERROR|SIN_CONFIGURAR error=<clase> causa=<clase raíz>` (`info` si se envió, `warn` si no). Nunca el token, el enlace, la contraseña ni el `getMessage()` de JavaMail.
+- `TipoCorreo` (enum, `ACTIVACION`), `ResultadoEnvio` (record `enviado`, `motivo`), `ActivacionEmail` (asunto, `enlace(baseUrl, token)` y HTML con el nombre escapado).
+- `InvitacionUsuarioService`:
+  - `crearPendiente(UserCreationDTO, usernameAdmin)` (`@Transactional`): empresa del admin autenticado; valida usuario (obligatorio, ≤ 30, no repetido en toda la plataforma: `existsByUsername` + restricción única de BD, porque `tenantFilter` oculta los de otras empresas), email con formato válido y roles (`ROLE_USER`/`ROLE_ADMIN`). Error → `IllegalArgumentException` sin guardar nada. Guarda el usuario `PENDIENTE_ACTIVACION`, `active=false`, y su token (24 h). **No envía**.
+  - `enviarActivacion(Invitacion)`: fuera de la transacción (después del commit) → `CorreoService`.
+  - `regenerarToken(userId)` (`@Transactional`): `findByIdAndEmpresaId(id, TenantContext.requireTenant())` (vacío → `UsuarioNoEncontradoException`); no `PENDIENTE_ACTIVACION` → `UsuarioNoPendienteException`; reutiliza la fila de `activation_tokens` (`findByUserId`) con hash nuevo, +24 h y `used=false`, así el enlace anterior deja de valer.
+  - `enlace(token)`: `app.base-url` sin barra final + `/activar-cuenta?token=`.
+- `EmailService.enviarEmailActivacion` (alta de empresa del superadmin) delega en `CorreoService` y lanza `IllegalStateException(motivo)` si no se envía (rollback de `AltaEmpresaService`, como antes). `verificarConfiguracionInvitaciones()` y el envío al gestor usan `CorreoService.estaConfigurado()`. Citas, gestor y 2FA se migran en 1b.
+- `CloudinaryService`: arranca sin `CLOUDINARY_*` (un `log.warn` "Cloudinary sin configurar").
+
+#### Endpoints de `UserRegistrationRestController` (`/api/users/**`)
+
+`SecurityConfig`: `/api/users/**` → `hasRole('ADMIN') and !hasRole('SUPER_ADMIN')` (403 si no). CSRF no requerido (`/api/**`). Errores siempre JSON `{"message": ...}` (`UserApiErrorAdvice`, solo este controlador): `IllegalArgumentException`/cuerpo ilegible → 400, no existe u otra empresa → 404 "El usuario no existe", no pendiente → 409 "El usuario ya está activo; no necesita enlace de activación.", `AccessDeniedException` → 403, resto → 500 "Error inesperado al gestionar el usuario. Inténtalo de nuevo o avisa a soporte." (`log.error` con traza).
+
+| Método | URL | Respuesta 200 |
+|---|---|---|
+| POST | `/api/users/crear-pendiente` (cuerpo `UserCreationDTO`: `username`, `email`, `nombre`, `apellido`, `puesto`, `roles` [ids], `twoFactorEnabled`) | `{"message":"Usuario creado. Se ha enviado el email de activación.","emailEnviado":true,"userId":N}` o `{"message":"Usuario creado, pero el email no se pudo enviar","emailEnviado":false,"motivo":"...","userId":N}` |
+| POST | `/api/users/{id}/reenviar-activacion` | `{"message":"Enlace de activación reenviado.","emailEnviado":true}` o `{"message":"Se ha generado un enlace nuevo, pero el email no se pudo enviar","emailEnviado":false,"motivo":"..."}` |
+| POST | `/api/users/{id}/enlace-activacion` (no envía email; `Cache-Control: no-store`) | `{"enlace":"<APP_BASE_URL>/activar-cuenta?token=...","caduca":"2026-12-11T15:00:00+01:00","message":"Enlace generado. Caduca en 24 horas. El enlace enviado antes por email ya no sirve."}` |
+
+- `UserController` (`GET /users`, admin de empresa): `UserRepository.findListadoByEmpresa` (activos + `PENDIENTE_ACTIVACION`). Superadmin sin cambios.
+- Seguridad (#142/#146): eliminados `cred.json` y `apigoogledrice/GoogleDriveService` (y su inyección en `RestPedidoController`); los `.properties` ya no tienen valores por defecto para Gmail, Cloudinary, `google.oauth.*` ni `MAIL_HOST`. Nombres de variables en `.env.example`.
 
 ### Mensajes al cliente (P-126)
 
@@ -89,7 +119,7 @@ La empresa sale siempre de `TenantContext.requireTenant()`. `{tipo}` = nombre de
 
 ### Lista completa
 
-AlbaranServiceImpl AlbaranesService AltaEmpresaService ArchivoAdjuntoService EmpleadoPedidoService ArchivoSubidaService CitaServiceImpl ClienteServiceImpl CloudinaryService ComentarioService CustomUserDetails CustomUserDetailsService DashboardServiceImpl EmailService FacturaFiscalService FacturaPdfService GestorService GestorTrimestralScheduler GoogleCalendarService GoogleDriveApiService GoogleOAuthService ICitaService IClienteService IDashboardService IMetodo IUploadFileService InventarioJoyeriaService NotificacionService NumeracionFacturaService NumeracionRegistroService PedidoService PedidoServiceImpl ProductoService ProductoServiceImpl ProveedorService ProveedorServiceImpl ServiceMetodo UploadFileServiceImpl UserService VigenciaEmpresaService CacheConfig EstadoRepository EstadoServiceImpl GrupoRepository GrupoServiceImpl MetalRepository MetalService ServicioRepository ServicioServiceImpl SubGrupoRepository SubgrupoService ArchivosQueueConsumer ArchivosRedisConsumer RedisConfig RedisQueueConsumer RedisQueueProducer RedisTestService ChecklistDataCleanup ChecklistSeeder ChecklistTranslationService WorkshopService WorkshopServiceImpl 
+AlbaranServiceImpl AlbaranesService ActivacionEmail AltaEmpresaService ArchivoAdjuntoService CorreoService InvitacionUsuarioService EmpleadoPedidoService ArchivoSubidaService CitaServiceImpl ClienteServiceImpl CloudinaryService ComentarioService CustomUserDetails CustomUserDetailsService DashboardServiceImpl EmailService FacturaFiscalService FacturaPdfService GestorService GestorTrimestralScheduler GoogleCalendarService GoogleDriveApiService GoogleOAuthService ICitaService IClienteService IDashboardService IMetodo IUploadFileService InventarioJoyeriaService NotificacionService NumeracionFacturaService NumeracionRegistroService PedidoService PedidoServiceImpl ProductoService ProductoServiceImpl ProveedorService ProveedorServiceImpl ServiceMetodo UploadFileServiceImpl UserService VigenciaEmpresaService CacheConfig EstadoRepository EstadoServiceImpl GrupoRepository GrupoServiceImpl MetalRepository MetalService ServicioRepository ServicioServiceImpl SubGrupoRepository SubgrupoService ArchivosQueueConsumer ArchivosRedisConsumer RedisConfig RedisQueueConsumer RedisQueueProducer RedisTestService ChecklistDataCleanup ChecklistSeeder ChecklistTranslationService WorkshopService WorkshopServiceImpl 
 
 ## Configuración
 

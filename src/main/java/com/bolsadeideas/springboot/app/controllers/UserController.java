@@ -126,7 +126,8 @@ public class UserController {
             users = userRepository.findActiveUsers(pageRequest);
         } else if (currentUser.getEmpresa() != null) {
             // Usuarios normales (Admins) solo ven usuarios de su propia empresa
-            users = userRepository.findActiveUsersByEmpresa(currentUser.getEmpresa().getId(), pageRequest);
+            // P-145: activos y PENDIENTE_ACTIVACION (para reenviar o copiar el enlace); los dados de baja no
+            users = userRepository.findListadoByEmpresa(currentUser.getEmpresa().getId(), pageRequest);
         } else {
             // Si por alguna razón no tiene empresa y no es superadmin, no ve a nadie (o solo a sí mismo)
             users = Page.empty(pageRequest);
