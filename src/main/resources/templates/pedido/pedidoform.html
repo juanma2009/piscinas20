@@ -358,29 +358,23 @@
                                         </div>
                                     </div>
 
-                                    <!-- Empleado -->
-                                    <div class="col-md-4">
+                                    <!-- Joyero asignado (P-115): mismo select en alta, copia y edición.
+                                         Las opciones (incluida la vacía y las históricas) las calcula el servidor. -->
+                                    <div class="col-md-4" th:fragment="campoEmpleado">
                                         <div class="form-group">
-                                            <label for="empleado">Empleado</label>
-
-                                            <!-- Nuevo pedido: muestra el usuario logueado (solo lectura) -->
-                                            <div th:if="${pedido.npedido == null}">
-                                                <input type="text" id="empleado" name="empleado" class="form-control"
-                                                    th:value="${empleadoLogueado}" readonly
-                                                    style="background-color:#e9ecef; cursor:not-allowed;"
-                                                    title="Empleado detectado automáticamente del usuario en sesión" />
-                                                <small class="form-text text-muted">
-                                                    <i class="fas fa-lock mr-1"></i>Se asigna automáticamente al usuario
-                                                    en sesión
-                                                </small>
-                                            </div>
-
-                                            <!-- Pedido existente: campo editable con valor guardado -->
-                                            <input th:if="${pedido.npedido != null}" type="text" id="empleado"
-                                                name="empleado" class="form-control" th:value="${pedido.empleado}" />
+                                            <label for="empleadoUsuarioId">Joyero asignado</label>
+                                            <select id="empleadoUsuarioId" name="empleadoUsuarioId" class="form-control"
+                                                aria-describedby="empleadoUsuarioIdAyuda">
+                                                <option th:each="o : ${empleados}"
+                                                    th:value="${o.id != null ? o.id : ''}"
+                                                    th:text="${o.historico ? o.etiqueta + ' (histórico)' : o.etiqueta}"
+                                                    th:selected="${o.seleccionada}"></option>
+                                            </select>
+                                            <small id="empleadoUsuarioIdAyuda" class="form-text text-muted">
+                                                Por defecto, el usuario en sesión
+                                            </small>
                                         </div>
                                     </div>
-
                                 </div>
 
                                 <!-- Resto de campos en Información General -->
@@ -1858,7 +1852,15 @@
                             var errorMessage = "❌ ERROR EN PASO 1: No se pudo guardar el pedido\n\n";
                             var detalleError = "";
 
-                            if (status === 'timeout') {
+                            // Sesión caducada: llega la página de login (HTML) en vez de JSON. No se inyecta.
+                            var tipoResp = (typeof xhr.getResponseHeader === 'function' ? (xhr.getResponseHeader('Content-Type') || '') : '');
+                            var esLogin = xhr.status === 401 || (xhr.status === 200 && (tipoResp.indexOf('text/html') !== -1
+                                || String(xhr.responseText || '').replace(/^\s+/, '').charAt(0) === '<'));
+
+                            if (esLogin) {
+                                errorMessage = "Sesión caducada";
+                                detalleError = "Tu sesión ha caducado. Recarga la página e inicia sesión de nuevo; los cambios sin guardar se perderán.";
+                            } else if (status === 'timeout') {
                                 errorMessage += "⏱️ TIMEOUT: La solicitud tardó demasiado (>30 segundos)";
                                 detalleError = "El servidor no respondió a tiempo.\n\nSoluciones:\n1. Revisa tu conexión a internet\n2. Intenta nuevamente en unos segundos\n3. Si persiste, contacta al administrador";
                             } else if (xhr.status === 0) {
@@ -1867,6 +1869,14 @@
                             } else if (xhr.status === 400) {
                                 errorMessage += "⚠️ ERROR 400: Datos inválidos en el formulario";
                                 detalleError = "Algunos campos del formulario tienen datos inválidos.\n\nRevisa todos los campos obligatorios.";
+                                // P-115: el servidor explica el motivo en {"error": "..."} (p. ej. joyero no válido)
+                                var resp400 = xhr.responseJSON;
+                                if (!resp400) {
+                                    try { resp400 = JSON.parse(xhr.responseText); } catch (e) { resp400 = null; }
+                                }
+                                if (resp400 && resp400.error) {
+                                    detalleError = resp400.error;
+                                }
                             } else if (xhr.status === 500) {
                                 errorMessage += "🔴 ERROR 500: Error interno del servidor";
                                 try {
@@ -1886,7 +1896,17 @@
                             submitBtn.prop('disabled', false).val(submitBtn.attr('data-original-val') || 'Guardar Pedido');
 
                             $("#spinnerGuardado").hide();
-                            // alert(errorMessage + "\n\nDetalle:\n" + detalleError);
+
+                            // Mostrar el error en el modal común (nunca alert). El texto se escapa: puede venir del servidor.
+                            var escapar = function (t) { return $('<div>').text(t || '').html().replace(/\n/g, '<br>'); };
+                            var titulo = esLogin ? 'Sesión caducada' : 'No se pudo guardar el pedido';
+                            var cuerpo = esLogin
+                                ? escapar(detalleError)
+                                : '<p class="mb-2">' + escapar(errorMessage.replace(/^❌ ERROR EN PASO 1: No se pudo guardar el pedido\n\n/, '')) + '</p>'
+                                  + (detalleError ? '<p class="mb-0">' + escapar(detalleError) + '</p>' : '');
+                            if (typeof window.mostrarMensaje === 'function') {
+                                window.mostrarMensaje(titulo, cuerpo, esLogin ? 'warning' : 'danger');
+                            }
                         }
                     });
 

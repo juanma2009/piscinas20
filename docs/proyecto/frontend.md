@@ -32,6 +32,14 @@ Layout de administración: `admin/admin_layout.html`.
 
 ## Pantallas con cambios recientes
 
+### P-115 · Joyero asignado en el formulario de pedido (issue #115)
+- `pedido/pedidoform.html`, pestaña "Información general", primera fila (junto a Cliente, misma rejilla `col-md-4` > `form-group`): un único `<select id="empleadoUsuarioId" name="empleadoUsuarioId" class="form-control">` con la etiqueta **"Joyero asignado"** y la ayuda "Por defecto, el usuario en sesión", igual en alta, alta con cliente, copia y edición. Sustituye al input de solo lectura (`empleadoLogueado`, con candado) y al de texto libre `empleado`; ninguno de los dos atributos existe ya en el modelo y el formulario ya no envía `empleado`.
+  - Las opciones salen de `${empleados}` (`List<OpcionEmpleado>`): `th:value="${o.id != null ? o.id : ''}"` (la opción vacía "— Selecciona joyero —" y el histórico sin usuario llevan `value=""`), `th:text` con el sufijo " (histórico)" si `historico`, y `th:selected="${o.seleccionada}"`. La plantilla no añade opciones propias: la vacía y las históricas las decide el servidor (`EmpleadoPedidoService`).
+  - Sin Select2 (los demás `select` del bloque, Estado y Servicio, tampoco lo usan). El `div` lleva `th:fragment="campoEmpleado"` para poder probarlo aislado.
+  - El JS de guardado construye los datos con `new FormData(this)` y copia todas las claves salvo `files`, así que el select se envía sin código adicional.
+- Errores al guardar (`$.ajax` del submit, callback `error`): ahora se muestran siempre con `mostrarMensaje` (antes el `alert` estaba comentado y no se veía nada). En un 400 se usa como detalle el `error` del JSON (`"Empleado no válido para esta empresa"`, `"Selecciona el joyero asignado"`), escapado; si no viene, el texto genérico. Si la respuesta es la página de login (401, o 200 con HTML), se avisa "Sesión caducada" en lugar de un error genérico y no se inyecta nada. El botón Guardar se rehabilita.
+- Prueba: `controllers/PedidoFormEmpleadoTemplateTest` (renderiza el fragmento `campoEmpleado` con opción vacía, histórica y seleccionada; comprueba en el fuente que no quedan `empleadoLogueado`, `name="empleado"` ni `alert(`, y que el 400 lee `error`).
+
 ### P-126 fase 1 · SMS de pedido terminado (issue #126)
 - `configuracion/configuracion.html`: pestaña **"Mensajes al cliente"** (`#mensajesCliente`), visible solo con `sec:authorize="hasRole('ADMIN')"` (la plantilla declara `xmlns:sec`). Contiene el `custom-switch` `#smsTerminadoActiva` ("Enviar SMS al cliente cuando el pedido esté terminado") y el texto actual del SMS en solo lectura (`#smsTerminadoTexto`).
   - JS en el propio bloque `layout:fragment="script"`: `initMensajesCliente()` se llama desde `$(document).ready` (también se ejecuta si la página llega por AJAX) y no hace nada si la pestaña no existe (usuario sin ADMIN).
