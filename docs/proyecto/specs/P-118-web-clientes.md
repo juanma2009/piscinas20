@@ -358,3 +358,9 @@ Se mantiene el diseño de la versión anterior (fase 2a), con estos ajustes:
 - **N1. Precio con dos metales.** Propuesta: precio base + **el mayor** de los dos suplementos + un "suplemento por dos metales" que el taller pone en cada joya (por defecto 0). Ejemplo: base 400 €, oro blanco +150 €, oro amarillo +120 €, bicolor +60 € → 610 €. Alternativa: sumar los dos suplementos enteros (670 €).
 - **N2. ¿Quién gestiona la Tienda online?** Propuesta: al principio solo el **Administrador**; el rol Tienda no la ve hasta que lo marques en la pantalla de permisos (P-134). El botón "Publicar en Tienda online" del pedido sigue la misma regla.
 - **N3. Traducción automática y correcciones a mano.** Propuesta: al guardar, la IA solo rellena los idiomas vacíos o los que tradujo ella antes y el español ha cambiado; **nunca pisa lo que has corregido a mano**. El botón "Traducir con IA" sí lo traduce todo de nuevo, pidiendo confirmación.
+
+
+## Respuestas de Juanma a N1–N3 (2026-12-10)
+- **N1**: precio = base + el suplemento del metal más caro + un suplemento fijo por combinar dos metales, puesto por el taller en cada joya (0 por defecto). ✅
+- **N2**: al principio solo el Administrador gestiona la Tienda online, y después quien tenga el permiso de P-134. El botón "Publicar en Tienda online" del pedido sigue la misma regla y crea una joya en Borrador con los datos del diseño y las fotos elegidas, sin datos del cliente. ✅
+- **N3**: se escribe en español y la IA traduce a en/de/fr. Los textos fijos van en `messages_*.properties`; las traducciones de cada joya, en una tabla de la base de datos, editables y sin pisar lo corregido a mano. ✅
