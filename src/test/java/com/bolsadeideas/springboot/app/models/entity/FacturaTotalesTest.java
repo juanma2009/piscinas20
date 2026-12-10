@@ -49,11 +49,44 @@ class FacturaTotalesTest {
     void getTotalDevuelveElTotalGuardado() {
         Factura factura = new Factura();
         factura.addItemFactura(lineaEmitida(1, 100.0, null));
+        factura.setIva(21.0);
+        factura.setIvaTotal(21.0);
         assertNull(factura.getTotal());
         factura.setTotal(121.0);
         assertEquals(121.0, factura.getTotal());
         assertEquals(121.0, factura.getTotalAPagar());
         assertEquals(100.0, factura.getBaseImponible(), 0.001);
+    }
+
+    /** Factura 68 en producción: total guardado sin IVA (56,00); el total a pagar se calcula: 56 + 11,76. */
+    @Test
+    void factura68TotalGuardadoSinIvaNoGana() {
+        Factura factura = new Factura();
+        factura.addItemFactura(lineaEmitida(1, 56.0, null));
+        factura.setIva(21.0);
+        factura.setIvaTotal(11.76);
+        factura.setTotal(56.0);
+        assertEquals(56.0, factura.getBaseImponible(), 0.001);
+        assertEquals(67.76, factura.getTotalAPagar());
+        assertEquals(56.0, factura.getTotal()); // el campo guardado no se toca
+    }
+
+    @Test
+    void sinLineasConTotalGuardadoDevuelveElTotalGuardado() {
+        Factura factura = new Factura();
+        factura.setIva(21.0);
+        factura.setTotal(121.0);
+        assertEquals(0.0, factura.getBaseImponible());
+        assertEquals(121.0, factura.getTotalAPagar());
+    }
+
+    @Test
+    void sinCuotaGuardadaCalculaLaCuotaConElPorcentaje() {
+        Factura factura = new Factura();
+        factura.addItemFactura(lineaEmitida(1, 33.33, null));
+        factura.setIva(21.0);           // 33,33 x 21 % = 6,9993 -> 7,00
+        factura.setTotal(33.33);        // guardado sin IVA: no gana
+        assertEquals(40.33, factura.getTotalAPagar());
     }
 
     @Test
@@ -67,7 +100,7 @@ class FacturaTotalesTest {
     }
 
     @Test
-    void totalAPagarSinIvaGuardadoUsaCuotaCero() {
+    void totalAPagarSinIvaNiPorcentajeUsaCuotaCero() {
         Factura factura = new Factura();
         factura.addItemFactura(lineaEmitida(3, 33.333, null)); // 99.999
         assertEquals(100.0, factura.getTotalAPagar());

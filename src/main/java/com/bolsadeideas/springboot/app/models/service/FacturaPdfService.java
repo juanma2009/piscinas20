@@ -114,7 +114,7 @@ public class FacturaPdfService {
             if (factura.getIvaTotal() != null) importe(importes, particular ? "IVA " + factura.getIva() + " % · cuota" : "Cuota de IVA", factura.getIvaTotal());
             double retencion = factura.getRetencionIrpf() == null ? 0 : FISCAL.retencion(factura).doubleValue();
             if (factura.getRetencionIrpf() != null) importe(importes, "Retención IRPF (" + factura.getRetencionIrpf() + " %)", -retencion);
-            // Siempre se pinta (P-133, F4): total guardado o, si es null, base + cuota (0 si no hay) - retención.
+            // Siempre se pinta (P-133, F4): base + cuota de IVA - retención (Factura.getTotalAPagar; total guardado solo sin líneas).
             importe(importes, "TOTAL A PAGAR", factura.getTotalAPagar());
             if (factura.getNanticipo() != null) importe(importes, "Anticipo registrado", factura.getNanticipo());
             documento.add(importes);

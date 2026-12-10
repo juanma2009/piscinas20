@@ -4,6 +4,7 @@ import com.bolsadeideas.springboot.app.models.service.GestorService;
 import com.bolsadeideas.springboot.app.models.service.IClienteService;
 import com.bolsadeideas.springboot.app.models.entity.Factura;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
+import com.bolsadeideas.springboot.app.models.entity.ItemFactura;
 import com.bolsadeideas.springboot.app.models.service.FacturaFiscalService;
 import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.junit.jupiter.api.AfterEach;
@@ -32,7 +33,14 @@ class FacturaNavigationTest {
         Factura factura = new Factura();
         factura.setId(42L);
         factura.setEmpresa(empresa);
-        factura.setTotal(106.0);
+        // Como la factura 68 de producción: base 56, cuota 11,76 y total guardado sin IVA (56).
+        ItemFactura linea = new ItemFactura();
+        linea.setCantidad(1);
+        linea.setPrecioEmitido(56.0);
+        factura.addItemFactura(linea);
+        factura.setIva(21.0);
+        factura.setIvaTotal(11.76);
+        factura.setTotal(56.0);
         when(clientes.findFacturaById(42L)).thenReturn(factura);
         when(request.getRequestURI()).thenReturn("/facturas/ver/42");
         FacturaController controller = new FacturaController();
@@ -43,9 +51,9 @@ class FacturaNavigationTest {
         ExtendedModelMap model = new ExtendedModelMap();
         assertEquals("factura/form", controller.ver(42L, model, new RedirectAttributesModelMap()));
         assertEquals(true, model.get("modoVista"));
-        // P-133: la pantalla muestra el total a pagar guardado y, aparte, la base imponible.
-        assertEquals(106.0, model.get("totalConImpuestos"));
-        assertEquals(0.0, model.get("total"));
+        // P-133: la pantalla calcula el total a pagar (base + IVA − retención), no usa el total guardado.
+        assertEquals(67.76, model.get("totalConImpuestos"));
+        assertEquals(56.0, model.get("total"));
     }
 
     @Test
