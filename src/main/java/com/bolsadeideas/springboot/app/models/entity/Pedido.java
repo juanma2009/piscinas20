@@ -67,6 +67,15 @@ public class Pedido implements Serializable {
 
     private String empleado;
 
+    /**
+     * P-115: id del usuario (joyero) al que está asignado el pedido. Nulo en pedidos
+     * antiguos cuyo texto {@code empleado} no corresponde a un único usuario de la empresa.
+     * Es un Long simple, sin relación JPA con User, para no serializar el usuario en el
+     * JSON de RestPedidoController. FK con ON DELETE SET NULL en V1016.
+     */
+    @Column(name = "empleado_usuario_id")
+    private Long empleadoUsuarioId;
+
     @DateTimeFormat(pattern = "yyyy-MM-dd")
     private Date fechaFinalizado;
 
