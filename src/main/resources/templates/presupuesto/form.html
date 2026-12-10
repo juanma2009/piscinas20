@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo}">Presupuesto</title>
+    <link rel="stylesheet" th:href="@{/admin/plugins/select2/css/select2.min.css}"/>
+    <style>
+        .presupuesto-card { border: none; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.08); overflow: hidden; }
+        .presupuesto-header { background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #fff; padding: 1rem 1.5rem; }
+        .tabla-lineas-presupuesto th { background: #1e293b; color: #fff; font-size: .85rem; border: none; vertical-align: middle; }
+        .tabla-lineas-presupuesto td { vertical-align: middle; }
+        .tabla-lineas-presupuesto .form-control-plaintext { min-width: 180px; }
+        .totales-presupuesto { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 1rem 1.25rem; }
+        .totales-presupuesto .fila { display: flex; justify-content: space-between; margin-bottom: .4rem; }
+        .totales-presupuesto .fila.total { border-top: 2px dashed #94a3b8; padding-top: .6rem; margin-top: .6rem; font-size: 1.25rem; font-weight: 800; }
+        #presupuestoForm .select2-container { width: 100% !important; }
+        #presupuestoForm .select2-container .select2-selection--single { height: calc(1.5em + .75rem + 2px); padding: .375rem .25rem; border-color: #ced4da; }
+        #presupuestoForm .select2-container--default .select2-selection--single .select2-selection__arrow { height: calc(1.5em + .75rem); }
+        #presupuestoForm .is-invalid + .select2-container .select2-selection--single { border-color: #dc3545; }
+        .resultados-producto { position: absolute; top: 100%; left: 0; right: 0; z-index: 1060; max-height: 320px; overflow-y: auto; }
+        .resultados-producto .list-group-item.active small { color: #fff !important; }
+    </style>
+</head>
+<body>
+
+<div layout:fragment="content">
+    <div class="container-fluid pt-3 px-2 px-md-3"
+         th:with="errCliente=${!errores.?[#this.contains('cliente') and !#this.contains('IRPF') and !#this.contains('pedido')].isEmpty()},
+                  errEmision=${!errores.?[#this.contains('fecha de emisión')].isEmpty()},
+                  errValidez=${!errores.?[#this.contains('validez')].isEmpty()},
+                  errIva=${!errores.?[#this.contains('tipo de IVA')].isEmpty()},
+                  errIrpf=${!errores.?[#this.contains('IRPF')].isEmpty()},
+                  errPedido=${!errores.?[#this.contains('pedido')].isEmpty()},
+                  errLineas=${!errores.?[#this.contains('al menos una línea')].isEmpty()}">
+
+        <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
+        <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+        <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
+        <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
+
+        <div class="card presupuesto-card">
+            <div class="presupuesto-header d-flex flex-wrap align-items-center justify-content-between">
+                <div class="d-flex align-items-center mb-2 mb-md-0">
+                    <i class="fas fa-file-signature fa-2x text-warning mr-3" aria-hidden="true"></i>
+                    <div>
+                        <h4 class="mb-0 font-weight-bold" th:text="${titulo}">Nuevo presupuesto</h4>
+                        <small class="text-white-50" th:if="${!edicion}">El número se asigna al guardar.</small>
+                        <small class="text-white-50" th:if="${edicion}">
+                            Estado: <span th:replace="presupuesto/fragmentos :: badgeEstado(${presupuesto.estadoVisible})"></span>
+                        </small>
+                    </div>
+                </div>
+                <div>
+                    <a th:if="${edicion}" th:href="@{'/presupuestos/ver/' + ${presupuesto.id}}" class="btn btn-outline-light btn-sm mr-1">
+                        <i class="fas fa-eye mr-1" aria-hidden="true"></i> Ver
+                    </a>
+                    <a th:href="@{/presupuestos/listar}" class="btn btn-outline-light btn-sm">
+                        <i class="fas fa-list mr-1" aria-hidden="true"></i> Presupuestos
+                    </a>
+                </div>
+            </div>
+
+            <div class="card-body p-3 p-md-4">
+                <div th:if="${avisoEnviado}" class="alert alert-warning" role="alert">
+                    <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>
+                    Has modificado un presupuesto ya enviado; vuelve a enviarlo al cliente.
+                </div>
+
+                <div th:if="${!#lists.isEmpty(errores)}" class="alert alert-danger" role="alert" id="presupuestoErrores">
+                    <strong>Revisa los datos del presupuesto:</strong>
+                    <ul class="mb-0 mt-1">
+                        <li th:each="e : ${errores}" th:text="${e}">Error</li>
+                    </ul>
+                </div>
+
+                <form id="presupuestoForm" th:action="@{/presupuestos/form}" method="post" novalidate
+                      th:attr="data-url-productos=@{/presupuestos/cargar-productos/},data-url-pedidos=@{/presupuestos/pedidos-cliente/}">
+                    <input type="hidden" name="id" th:if="${edicion}" th:value="${presupuesto.id}"/>
+
+                    <!-- Cliente y pedido -->
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="presupuestoCliente" class="font-weight-bold">Cliente *</label>
+                            <select id="presupuestoCliente" name="clienteId" class="form-control" required
+                                    th:classappend="${errCliente} ? 'is-invalid' : ''"
+                                    data-placeholder="Busca un cliente">
+                                <option value="">Selecciona un cliente</option>
+                                <option th:each="c : ${clientes}"
+                                        th:with="emp=${clientesEmpresa != null and clientesEmpresa.contains(c.id)}"
+                                        th:value="${c.id}"
+                                        th:attr="data-empresa=${emp}"
+                                        th:selected="${presupuesto.cliente != null and presupuesto.cliente.id == c.id}"
+                                        th:text="${emp ? c.nombre + (#strings.isEmpty(c.apellido) ? '' : ' (' + #strings.trim(c.apellido) + ')') : c.nombre + (c.apellido == null ? '' : ' ' + c.apellido)}">Cliente</option>
+                            </select>
+                            <div class="invalid-feedback">Selecciona un cliente.</div>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="presupuestoPedido" class="font-weight-bold">Pedido asociado <small class="text-muted">(opcional)</small></label>
+                            <select id="presupuestoPedido" name="pedidoId" class="form-control"
+                                    th:classappend="${errPedido} ? 'is-invalid' : ''"
+                                    th:disabled="${presupuesto.cliente == null}">
+                                <option value="" th:text="${presupuesto.cliente == null ? 'Elige antes el cliente' : 'Sin pedido'}">Sin pedido</option>
+                                <option th:each="p : ${pedidos}"
+                                        th:value="${p['npedido']}"
+                                        th:selected="${pedidoSeleccionado != null and p['npedido'] == pedidoSeleccionado}"
+                                        th:text="${'Nº ' + p['numero'] + (p['fecha'] != null ? ' · ' + p['fecha'] : '') + (p['pieza'] != null ? ' · ' + p['pieza'] : '') + (p['estado'] != null ? ' · ' + p['estado'] : '')}">Pedido</option>
+                            </select>
+                            <small class="form-text text-muted">Solo pedidos de este cliente.</small>
+                        </div>
+                    </div>
+
+                    <!-- Fechas, IVA e IRPF -->
+                    <div class="form-row">
+                        <div class="form-group col-6 col-md-3">
+                            <label for="presupuestoFechaEmision" class="font-weight-bold">Fecha de emisión *</label>
+                            <input type="date" id="presupuestoFechaEmision" name="fechaEmision" class="form-control" required
+                                   th:classappend="${errEmision} ? 'is-invalid' : ''"
+                                   th:value="${presupuesto.fechaEmision}"/>
+                        </div>
+                        <div class="form-group col-6 col-md-3">
+                            <label for="presupuestoFechaValidez" class="font-weight-bold">Válido hasta *</label>
+                            <input type="date" id="presupuestoFechaValidez" name="fechaValidez" class="form-control" required
+                                   th:classappend="${errValidez} ? 'is-invalid' : ''"
+                                   th:value="${presupuesto.fechaValidez}"/>
+                            <div class="invalid-feedback">No puede ser anterior a la emisión.</div>
+                        </div>
+                        <div class="form-group col-6 col-md-3">
+                            <label for="presupuestoIva" class="font-weight-bold">IVA *</label>
+                            <select id="presupuestoIva" name="ivaPorcentaje" class="form-control" required
+                                    th:classappend="${errIva} ? 'is-invalid' : ''">
+                                <option th:each="t : ${tiposIva}"
+                                        th:value="${t.toPlainString()}"
+                                        th:selected="${presupuesto.ivaPorcentaje != null and t.compareTo(presupuesto.ivaPorcentaje) == 0}"
+                                        th:text="${t.toPlainString() + ' %'}">21 %</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-6 col-md-3" id="grupoIrpf" th:classappend="${clienteEmpresa} ? '' : 'd-none'">
+                            <label for="presupuestoIrpf" class="font-weight-bold">IRPF %</label>
+                            <input type="number" id="presupuestoIrpf" name="retencionIrpf" class="form-control"
+                                   min="0" max="100" step="0.01" inputmode="decimal" placeholder="Sin retención"
+                                   th:classappend="${errIrpf} ? 'is-invalid' : ''"
+                                   th:disabled="${!clienteEmpresa}"
+                                   th:value="${presupuesto.retencionIrpf == null ? '' : presupuesto.retencionIrpf.stripTrailingZeros().toPlainString()}"/>
+                            <small class="form-text text-muted">Solo clientes empresa. Vacío = sin retención.</small>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="presupuestoConcepto" class="font-weight-bold">Concepto</label>
+                        <input type="text" id="presupuestoConcepto" name="concepto" class="form-control" maxlength="255"
+                               placeholder="Ej.: Reparación y engaste de anillo de oro 18k"
+                               th:value="${presupuesto.concepto}"/>
+                    </div>
+
+                    <!-- Líneas -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-end border-top pt-3 mb-2">
+                        <div class="mb-2">
+                            <h5 class="font-weight-bold mb-0"><i class="fas fa-gem text-primary mr-2" aria-hidden="true"></i>Líneas</h5>
+                            <small class="text-muted">Solo productos del catálogo. Precios sin IVA.</small>
+                        </div>
+                        <div class="mb-2 position-relative buscador-producto-presupuesto" style="min-width: 280px; max-width: 460px; flex: 1 1 320px;">
+                            <label for="buscarProductoPresupuesto" class="sr-only">Buscar producto del catálogo</label>
+                            <div class="input-group">
+                                <div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-search" aria-hidden="true"></i></span></div>
+                                <input type="search" id="buscarProductoPresupuesto" class="form-control" autocomplete="off"
+                                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="resultadosProductoPresupuesto"
+                                       placeholder="Añadir producto: nombre o código"/>
+                            </div>
+                            <div id="resultadosProductoPresupuesto" class="list-group shadow resultados-producto d-none" role="listbox" aria-label="Productos del catálogo"></div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive border rounded mb-3" th:classappend="${errLineas} ? 'border-danger' : ''">
+                        <table class="table table-sm table-hover tabla-lineas-presupuesto mb-0" id="tablaLineasPresupuesto">
+                            <thead>
+                            <tr>
+                                <th scope="col">Concepto</th>
+                                <th scope="col" style="width: 110px;" class="text-right">Cantidad</th>
+                                <th scope="col" style="width: 130px;" class="text-right">Precio sin IVA (€)</th>
+                                <th scope="col" style="width: 100px;" class="text-right">Dto. %</th>
+                                <th scope="col" style="width: 130px;" class="text-right">Importe</th>
+                                <th scope="col" style="width: 60px;"><span class="sr-only">Acciones</span></th>
+                            </tr>
+                            </thead>
+                            <tbody id="lineasPresupuesto">
+                            <th:block th:each="linea, st : ${lineas}" th:with="prefijoError=${'Línea ' + st.count + ':'}">
+                                <tr th:replace="presupuesto/plantilla-lineas :: fila(${linea}, ${!errores.?[#this.startsWith(#vars.prefijoError)].isEmpty()})"></tr>
+                            </th:block>
+                            </tbody>
+                            <tbody>
+                            <tr id="sinLineasPresupuesto" th:classappend="${#lists.isEmpty(lineas)} ? '' : 'd-none'">
+                                <td colspan="6" class="text-center text-muted py-4">
+                                    <i class="fas fa-gem fa-2x d-block mb-2" style="opacity:.4" aria-hidden="true"></i>
+                                    Todavía no hay líneas. Busca un producto del catálogo para añadirlo.
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <template id="plantillaLineaPresupuesto"><tr th:replace="presupuesto/plantilla-lineas :: fila(null, false)"></tr></template>
+
+                    <div class="row">
+                        <div class="col-md-7">
+                            <div class="form-group">
+                                <label for="presupuestoObservaciones" class="font-weight-bold">Observaciones</label>
+                                <textarea id="presupuestoObservaciones" name="observaciones" class="form-control" rows="3" maxlength="2000"
+                                          th:text="${presupuesto.observaciones}"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label for="presupuestoCondiciones" class="font-weight-bold">Condiciones</label>
+                                <textarea id="presupuestoCondiciones" name="condiciones" class="form-control" rows="3" maxlength="2000"
+                                          placeholder="Ej.: Plazo de entrega, forma de pago, garantía..."
+                                          th:text="${presupuesto.condiciones}"></textarea>
+                            </div>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="totales-presupuesto" aria-live="polite">
+                                <div class="fila"><span>Base imponible</span><strong><span id="presupuestoBase">0,00</span> €</strong></div>
+                                <div class="fila"><span>IVA (<span id="presupuestoIvaTexto">21</span> %)</span><strong><span id="presupuestoCuotaIva">0,00</span> €</strong></div>
+                                <div class="fila" id="filaRetencionPresupuesto" th:classappend="${clienteEmpresa} ? '' : 'd-none'">
+                                    <span>Retención IRPF (<span id="presupuestoIrpfTexto">0</span> %)</span><strong>− <span id="presupuestoCuotaRetencion">0,00</span> €</strong>
+                                </div>
+                                <div class="fila total"><span id="presupuestoTotalEtiqueta">TOTAL</span><span class="text-primary"><span id="presupuestoTotal">0,00</span> €</span></div>
+                                <small class="text-muted d-block mt-2">Cálculo orientativo: el importe definitivo lo calcula el servidor al guardar.</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center border-top pt-3 mt-3">
+                        <a th:href="${edicion} ? @{'/presupuestos/ver/' + ${presupuesto.id}} : @{/presupuestos/listar}" class="btn btn-outline-secondary mb-2">
+                            Cancelar
+                        </a>
+                        <button type="submit" class="btn btn-success px-4 mb-2 font-weight-bold" id="guardarPresupuesto">
+                            <i class="fas fa-save mr-1" aria-hidden="true"></i>
+                            <span th:text="${edicion} ? 'Guardar cambios' : 'Crear presupuesto'">Crear presupuesto</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="script">
+    <script th:src="@{/admin/plugins/select2/js/select2.full.min.js}"></script>
+    <script th:src="@{/admin/plugins/select2/js/i18n/es.js}"></script>
+    <script th:src="@{/js/presupuestos.js}"></script>
+    <script th:src="@{/js/presupuesto-lineas.js}"></script>
+</th:block>
+</body>
+</html>

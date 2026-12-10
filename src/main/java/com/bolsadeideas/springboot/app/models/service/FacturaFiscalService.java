@@ -85,7 +85,7 @@ public class FacturaFiscalService {
         if (factura.getItems() == null || factura.getItems().isEmpty() || factura.getItems().stream().anyMatch(i -> i.getProducto() == null || vacio(i.getProducto().getNombre()))) errores.add("Cada línea debe identificar el producto o servicio.");
         if (factura.getItems() != null && factura.getItems().stream().anyMatch(i -> i.getCantidad() == null || i.getCantidad() < 1 || i.getProducto() == null || i.getProducto().getPrecio() == null || i.getProducto().getPrecio() < 0 || i.getProducto().getDescuento() < 0 || i.getProducto().getDescuento() > 100)) errores.add("Revisa cantidad, precio sin IVA y descuento de cada línea.");
         if (simplificada && factura.getIva() != null && (factura.getIva() == 21.0 || factura.getIva() == 10.0 || factura.getIva() == 4.0)) {
-            BigDecimal total = BigDecimal.valueOf(factura.getTotal()).multiply(BigDecimal.ONE.add(BigDecimal.valueOf(factura.getIva()).movePointLeft(2))).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal total = BigDecimal.valueOf(factura.getBaseImponible()).multiply(BigDecimal.ONE.add(BigDecimal.valueOf(factura.getIva()).movePointLeft(2))).setScale(2, RoundingMode.HALF_UP);
             boolean excepcional = factura.getClaseOperacion() != null && OPERACIONES_HASTA_3000.contains(factura.getClaseOperacion());
             if (total.compareTo(BigDecimal.valueOf(400)) > 0 && (!excepcional || total.compareTo(BigDecimal.valueOf(3000)) > 0)) {
                 errores.add("La factura simplificada supera el límite permitido para la operación indicada; emite una factura completa.");
@@ -105,7 +105,7 @@ public class FacturaFiscalService {
     }
 
     public void calcularImpuestos(Factura factura) {
-        BigDecimal base = BigDecimal.valueOf(factura.getTotal());
+        BigDecimal base = BigDecimal.valueOf(factura.getBaseImponible());
         BigDecimal cuota = base.multiply(BigDecimal.valueOf(factura.getIva()))
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
         factura.setIvaTotal(cuota.doubleValue());
@@ -114,7 +114,7 @@ public class FacturaFiscalService {
 
     public BigDecimal retencion(Factura factura) {
         if (factura.getRetencionIrpf() == null) return BigDecimal.ZERO;
-        return BigDecimal.valueOf(factura.getTotal())
+        return BigDecimal.valueOf(factura.getBaseImponible())
                 .multiply(BigDecimal.valueOf(factura.getRetencionIrpf()))
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }

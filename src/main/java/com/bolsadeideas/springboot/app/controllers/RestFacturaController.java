@@ -42,7 +42,10 @@ public class RestFacturaController {
             facturaData.put("dfechaAlbaran", f.getDfechaAlbaran());
             facturaData.put("cliente", Map.of("nombre", f.getCliente() != null ? f.getCliente().getNombre() : "---"));
             facturaData.put("tipoPedido", f.getTipoPedido());
-            facturaData.put("subTotal", f.getSubTotal());
+            facturaData.put("nfactura", f.getNfactura());
+            // P-133: se mantiene la clave "subTotal" por compatibilidad con ver.html, pero lleva el total a pagar.
+            facturaData.put("subTotal", f.getTotalAPagar());
+            facturaData.put("totalAPagar", f.getTotalAPagar());
             return facturaData;
         }).collect(Collectors.toList());
 

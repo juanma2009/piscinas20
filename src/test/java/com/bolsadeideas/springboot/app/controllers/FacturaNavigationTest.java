@@ -12,7 +12,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 import org.springframework.ui.ExtendedModelMap;
 import javax.servlet.http.HttpServletRequest;
-import java.math.BigDecimal;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -33,8 +32,8 @@ class FacturaNavigationTest {
         Factura factura = new Factura();
         factura.setId(42L);
         factura.setEmpresa(empresa);
+        factura.setTotal(106.0);
         when(clientes.findFacturaById(42L)).thenReturn(factura);
-        when(fiscal.retencion(factura)).thenReturn(BigDecimal.ZERO);
         when(request.getRequestURI()).thenReturn("/facturas/ver/42");
         FacturaController controller = new FacturaController();
         ReflectionTestUtils.setField(controller, "clienteService", clientes);
@@ -44,6 +43,9 @@ class FacturaNavigationTest {
         ExtendedModelMap model = new ExtendedModelMap();
         assertEquals("factura/form", controller.ver(42L, model, new RedirectAttributesModelMap()));
         assertEquals(true, model.get("modoVista"));
+        // P-133: la pantalla muestra el total a pagar guardado y, aparte, la base imponible.
+        assertEquals(106.0, model.get("totalConImpuestos"));
+        assertEquals(0.0, model.get("total"));
     }
 
     @Test

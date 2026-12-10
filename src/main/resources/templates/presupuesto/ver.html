@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo}">Presupuesto</title>
+    <style>
+        .presupuesto-card { border: none; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.08); overflow: hidden; }
+        .presupuesto-card > .card-header { background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #fff; }
+        .presupuesto-acciones form { display: inline-block; }
+        .presupuesto-dato { font-size: .78rem; text-transform: uppercase; letter-spacing: .4px; color: #64748b; font-weight: 700; margin-bottom: .1rem; }
+        .totales-presupuesto { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 1rem 1.25rem; }
+        .totales-presupuesto .fila { display: flex; justify-content: space-between; margin-bottom: .4rem; }
+        .totales-presupuesto .fila.total { border-top: 2px dashed #94a3b8; padding-top: .6rem; margin-top: .6rem; font-size: 1.25rem; font-weight: 800; }
+        .texto-multilinea { white-space: pre-line; }
+        .texto-caducado { color: #c2410c; font-weight: 700; }
+    </style>
+</head>
+<body>
+
+<div layout:fragment="content">
+    <div class="container-fluid pt-3 px-2 px-md-3"
+         th:with="conRetencion=${presupuesto.retencionIrpf != null},
+                  caducado=${estadoVisible != null and estadoVisible.name() == 'CADUCADO'}">
+
+        <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
+        <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+        <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
+        <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
+
+        <div class="card presupuesto-card">
+            <div class="card-header">
+                <div class="d-flex flex-wrap align-items-center justify-content-between">
+                    <h4 class="mb-2 font-weight-bold">
+                        <i class="fas fa-file-signature text-warning mr-2" aria-hidden="true"></i>
+                        <span th:text="${'Presupuesto ' + presupuesto.numero}">Presupuesto PR-2026-000001</span>
+                        <span th:replace="presupuesto/fragmentos :: badgeEstado(${estadoVisible})"></span>
+                    </h4>
+                    <a th:href="@{/presupuestos/listar}" class="btn btn-outline-light btn-sm mb-2">
+                        <i class="fas fa-list mr-1" aria-hidden="true"></i> Presupuestos
+                    </a>
+                </div>
+            </div>
+
+            <!-- Acciones. Las fases 2 y 3 añadirán aquí "Enviar por email" y "Enviar por SMS/WhatsApp". -->
+            <div class="toolbar presupuesto-acciones d-flex flex-wrap align-items-center px-3 pt-3 border-bottom" data-mobile-fab="static" aria-label="Acciones del presupuesto">
+                <a th:href="@{'/presupuestos/pdf/' + ${presupuesto.id}}" target="_blank" rel="noopener" class="btn btn-primary btn-sm mr-2 mb-2">
+                    <i class="fas fa-print mr-1" aria-hidden="true"></i> Imprimir / PDF
+                </a>
+                <a th:if="${puedeEditar}" th:href="@{'/presupuestos/editar/' + ${presupuesto.id}}" class="btn btn-warning btn-sm mr-2 mb-2">
+                    <i class="fas fa-pencil-alt mr-1" aria-hidden="true"></i> Editar
+                </a>
+                <form th:action="@{'/presupuestos/' + ${presupuesto.id} + '/duplicar'}" method="post" class="mr-2 mb-2 js-accion-presupuesto">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="fas fa-copy mr-1" aria-hidden="true"></i> Duplicar</button>
+                </form>
+                <form th:each="t : ${transiciones}"
+                      th:action="@{'/presupuestos/' + ${presupuesto.id} + '/estado'}" method="post"
+                      class="mr-2 mb-2 js-accion-presupuesto"
+                      th:classappend="${t.name() == 'RECHAZADO' or t.name() == 'BORRADOR'} ? 'js-confirmar' : ''"
+                      th:attr="data-titulo=${t.name() == 'BORRADOR' ? 'Reabrir presupuesto' : (t.name() == 'RECHAZADO' ? 'Marcar como rechazado' : null)},
+                               data-mensaje=${t.name() == 'BORRADOR' ? '¿Reabrir el presupuesto? Volverá a borrador y se podrá editar.' : (t.name() == 'RECHAZADO' ? '¿Marcar el presupuesto como rechazado por el cliente?' : null)}">
+                    <input type="hidden" name="estado" th:value="${t.name()}"/>
+                    <button type="submit" class="btn btn-sm"
+                            th:classappend="${t.name() == 'ACEPTADO' ? 'btn-success' : (t.name() == 'RECHAZADO' ? 'btn-danger' : (t.name() == 'ENVIADO' ? 'btn-info' : 'btn-outline-secondary'))}">
+                        <i class="fas mr-1" aria-hidden="true"
+                           th:classappend="${t.name() == 'ACEPTADO' ? 'fa-check' : (t.name() == 'RECHAZADO' ? 'fa-times' : (t.name() == 'ENVIADO' ? 'fa-paper-plane' : 'fa-undo'))}"></i>
+                        <th:block th:text="${t.name() == 'BORRADOR' ? 'Reabrir' : (t.name() == 'ENVIADO' ? 'Marcar como enviado' : (t.name() == 'ACEPTADO' ? 'Aceptado por el cliente' : 'Rechazado por el cliente'))}">Cambiar estado</th:block>
+                    </button>
+                </form>
+                <form th:if="${puedeEliminar}" th:action="@{'/presupuestos/' + ${presupuesto.id} + '/eliminar'}" method="post"
+                      class="mr-2 mb-2 js-accion-presupuesto js-confirmar"
+                      data-titulo="Eliminar presupuesto"
+                      th:attr="data-mensaje=${'¿Eliminar el presupuesto ' + presupuesto.numero + '? Esta acción no se puede deshacer.'}">
+                    <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash-alt mr-1" aria-hidden="true"></i> Eliminar</button>
+                </form>
+            </div>
+
+            <div class="card-body">
+                <output th:if="${caducado}" class="d-block alert alert-warning">
+                    <i class="fas fa-hourglass-end mr-1" aria-hidden="true"></i>
+                    Este presupuesto ha caducado
+                    (<span th:text="${#temporals.format(presupuesto.fechaValidez, 'dd/MM/yyyy')}"></span>).
+                    <th:block th:if="${puedeEditar}">Para reactivarlo, edítalo y amplía la fecha de validez.</th:block>
+                </output>
+                <output th:if="${!puedeEditar}" class="d-block alert alert-light border">
+                    Un presupuesto aceptado o rechazado es de solo lectura: usa <strong>Reabrir</strong> o <strong>Duplicar</strong> para cambiarlo.
+                </output>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <h5 class="border-bottom pb-1"><i class="fas fa-user mr-1 text-primary" aria-hidden="true"></i> Cliente</h5>
+                        <p class="mb-1 font-weight-bold">
+                            <a th:href="@{'/ver/' + ${presupuesto.cliente.id}}"><th:block th:replace="presupuesto/fragmentos :: nombreCliente(${presupuesto.cliente}, ${clienteEmpresa})"></th:block></a>
+                            <span class="badge badge-light border ml-1" th:text="${clienteEmpresa ? 'Empresa' : 'Particular'}">Particular</span>
+                        </p>
+                        <p class="mb-1" th:if="${clienteEmpresa and nifCliente != null and !#strings.isEmpty(nifCliente)}"><span class="text-muted">NIF:</span> <span th:text="${nifCliente}"></span></p>
+                        <p class="mb-1" th:if="${presupuesto.cliente.direccion}"><i class="fas fa-map-marker-alt mr-1 text-muted" aria-hidden="true"></i><span th:text="${presupuesto.cliente.direccion}"></span></p>
+                        <p class="mb-1" th:if="${presupuesto.cliente.telefono}"><i class="fas fa-phone mr-1 text-muted" aria-hidden="true"></i><span th:text="${presupuesto.cliente.telefono}"></span></p>
+                        <p class="mb-1" th:if="${presupuesto.cliente.email}"><i class="fas fa-envelope mr-1 text-muted" aria-hidden="true"></i><span th:text="${presupuesto.cliente.email}"></span></p>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <h5 class="border-bottom pb-1"><i class="fas fa-info-circle mr-1 text-primary" aria-hidden="true"></i> Datos del presupuesto</h5>
+                        <div class="row">
+                            <div class="col-6 mb-2">
+                                <div class="presupuesto-dato">Fecha de emisión</div>
+                                <div th:text="${presupuesto.fechaEmision == null ? '' : #temporals.format(presupuesto.fechaEmision, 'dd/MM/yyyy')}">01/01/2026</div>
+                            </div>
+                            <div class="col-6 mb-2">
+                                <div class="presupuesto-dato">Válido hasta</div>
+                                <div th:text="${presupuesto.fechaValidez == null ? '' : #temporals.format(presupuesto.fechaValidez, 'dd/MM/yyyy')}"
+                                     th:classappend="${caducado} ? 'texto-caducado' : ''">31/01/2026</div>
+                            </div>
+                            <div class="col-6 mb-2" th:if="${presupuesto.pedido != null}">
+                                <div class="presupuesto-dato">Pedido asociado</div>
+                                <a th:href="@{'/pedidos/ver/' + ${presupuesto.pedido.npedido}}"
+                                   th:text="${'Nº ' + (presupuesto.pedido.numeroEmpresa != null ? presupuesto.pedido.numeroEmpresa : presupuesto.pedido.npedido)}">Nº 1</a>
+                            </div>
+                            <div class="col-6 mb-2" th:if="${presupuesto.fechaEnvio != null}">
+                                <div class="presupuesto-dato">Enviado</div>
+                                <div th:text="${#temporals.format(presupuesto.fechaEnvio, 'dd/MM/yyyy HH:mm')}"></div>
+                            </div>
+                            <div class="col-6 mb-2" th:if="${presupuesto.fechaRespuesta != null}">
+                                <div class="presupuesto-dato">Respuesta del cliente</div>
+                                <div th:text="${#temporals.format(presupuesto.fechaRespuesta, 'dd/MM/yyyy HH:mm')}"></div>
+                            </div>
+                            <div class="col-12 mb-2" th:if="${presupuesto.concepto}">
+                                <div class="presupuesto-dato">Concepto</div>
+                                <div th:text="${presupuesto.concepto}"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <h5 class="border-bottom pb-1 mt-2"><i class="fas fa-gem mr-1 text-primary" aria-hidden="true"></i> Líneas</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead class="thead-light">
+                        <tr>
+                            <th scope="col">Concepto</th>
+                            <th scope="col" class="text-right">Cantidad</th>
+                            <th scope="col" class="text-right">Precio sin IVA</th>
+                            <th scope="col" class="text-right">Dto.</th>
+                            <th scope="col" class="text-right">Importe</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:if="${#lists.isEmpty(lineas)}"><td colspan="5" class="text-center text-muted">Sin líneas.</td></tr>
+                        <tr th:each="l : ${lineas}">
+                            <td th:text="${l.concepto}">Concepto</td>
+                            <td class="text-right" th:text="${l.cantidad == null ? '' : #strings.replace(l.cantidad.stripTrailingZeros().toPlainString(), '.', ',')}">1</td>
+                            <td class="text-right text-nowrap" th:text="${l.precio == null ? '' : #numbers.formatDecimal(l.precio, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                            <td class="text-right" th:text="${l.descuento == null or l.descuento.signum() == 0 ? '' : #strings.replace(l.descuento.stripTrailingZeros().toPlainString(), '.', ',') + ' %'}"></td>
+                            <td class="text-right text-nowrap" th:text="${l.importe == null ? '' : #numbers.formatDecimal(l.importe, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-7 mb-3">
+                        <div th:if="${presupuesto.observaciones}" class="mb-3">
+                            <div class="presupuesto-dato">Observaciones</div>
+                            <div class="texto-multilinea" th:text="${presupuesto.observaciones}"></div>
+                        </div>
+                        <div th:if="${presupuesto.condiciones}">
+                            <div class="presupuesto-dato">Condiciones</div>
+                            <div class="texto-multilinea" th:text="${presupuesto.condiciones}"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-5 mb-3">
+                        <div class="totales-presupuesto">
+                            <div class="fila"><span>Base imponible</span><strong th:text="${#numbers.formatDecimal(presupuesto.baseImponible, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</strong></div>
+                            <div class="fila">
+                                <span th:text="${'IVA (' + (presupuesto.ivaPorcentaje == null ? '' : #strings.replace(presupuesto.ivaPorcentaje.stripTrailingZeros().toPlainString(), '.', ',')) + ' %)'}">IVA (21 %)</span>
+                                <strong th:text="${#numbers.formatDecimal(presupuesto.cuotaIva, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</strong>
+                            </div>
+                            <div class="fila" th:if="${conRetencion}">
+                                <span th:text="${'Retención IRPF (' + #strings.replace(presupuesto.retencionIrpf.stripTrailingZeros().toPlainString(), '.', ',') + ' %)'}">Retención IRPF</span>
+                                <strong th:text="${'− ' + #numbers.formatDecimal(presupuesto.cuotaRetencion == null ? 0 : presupuesto.cuotaRetencion, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</strong>
+                            </div>
+                            <div class="fila total">
+                                <span th:text="${conRetencion ? 'TOTAL A PAGAR' : 'TOTAL'}">TOTAL</span>
+                                <span class="text-primary" th:text="${#numbers.formatDecimal(presupuesto.total, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <p class="small text-muted mb-0">Este documento no es una factura.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="script">
+    <script th:src="@{/js/presupuestos.js}"></script>
+</th:block>
+</body>
+</html>

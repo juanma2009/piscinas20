@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.models.entity;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import lombok.Data;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.ParamDef;
@@ -10,6 +11,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import javax.persistence.*;
 import javax.validation.constraints.NotBlank;
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -40,6 +43,7 @@ public class Factura implements Serializable {
 
 	@OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
 	@JoinColumn(name = "factura_id")
+	@BatchSize(size = 50)
 	private List<ItemFactura> items;
 
 	private Long npedido;
@@ -138,19 +142,46 @@ public class Factura implements Serializable {
 		this.items.add(item);
 	}
 
-	public Double getTotal() {
-		Double total = 0.0;
-
-		int size = items.size();
-
-		for (int i = 0; i < size; i++) {
-			total += items.get(i).calcularImporte();
+	/**
+	 * Base imponible: suma de los importes de las líneas (precio con descuento x cantidad).
+	 * Devuelve 0 si no hay líneas. Necesita las líneas cargadas (fuera de sesión, cárguelas antes).
+	 * El getter de {@code total} lo genera Lombok y devuelve el total guardado (base + IVA − retención).
+	 */
+	public Double getBaseImponible() {
+		double base = 0.0;
+		if (items == null) {
+			return base;
 		}
-		return total;
+		for (ItemFactura item : items) {
+			if (item != null) {
+				Double importe = item.calcularImporte();
+				if (importe != null) {
+					base += importe;
+				}
+			}
+		}
+		return base;
 	}
 
+	/**
+	 * Total a pagar: el total guardado si existe; si es null, base + cuota de IVA − retención IRPF,
+	 * redondeado a 2 decimales (HALF_UP) igual que FacturaFiscalService.calcularImpuestos.
+	 */
+	public Double getTotalAPagar() {
+		if (total != null) {
+			return total;
+		}
+		BigDecimal base = BigDecimal.valueOf(getBaseImponible());
+		BigDecimal cuota = ivaTotal == null ? BigDecimal.ZERO : BigDecimal.valueOf(ivaTotal);
+		BigDecimal retencion = retencionIrpf == null ? BigDecimal.ZERO
+				: base.multiply(BigDecimal.valueOf(retencionIrpf)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+		return base.add(cuota).subtract(retencion).setScale(2, RoundingMode.HALF_UP).doubleValue();
+	}
+
+	/** @deprecated usar {@link #getBaseImponible()} o {@link #getTotalAPagar()}. Se mantiene por JSON y plantillas antiguas. */
+	@Deprecated
 	public Double getSubTotal() {
-		return getTotal();
+		return getBaseImponible();
 	}
 
 	private static final long serialVersionUID = 1L;

@@ -36,12 +36,15 @@ class FacturaFiscalServiceTest {
         factura.setItems(List.of(item));
         factura.setIva(21.0);
         servicio.calcularImpuestos(factura);
-        assertEquals(180.0, factura.getTotal());
+        assertEquals(180.0, factura.getBaseImponible());
         assertEquals(37.8, factura.getIvaTotal());
+        assertEquals(217.8, factura.getTotal());
         factura.setRetencionIrpf(15.0);
         servicio.calcularImpuestos(factura);
         assertEquals(27.0, servicio.retencion(factura).doubleValue());
-        assertEquals(190.8, factura.getTotal() + factura.getIvaTotal() - servicio.retencion(factura).doubleValue());
+        assertEquals(190.8, factura.getBaseImponible() + factura.getIvaTotal() - servicio.retencion(factura).doubleValue());
+        assertEquals(190.8, factura.getTotal());
+        assertEquals(190.8, factura.getTotalAPagar());
     }
 
     @Test
