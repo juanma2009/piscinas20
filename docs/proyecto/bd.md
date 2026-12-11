@@ -42,6 +42,7 @@ _Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115, P-145 pa
 - `UserStatus`
 - `configuracion/`: Estado Grupo Metal Servicio Subgrupo 
 - `workshop/`: ChecklistInstance ChecklistItemInstance ChecklistTemplate ChecklistTemplateItem ChecklistTemplateSection ContactPreference EnumTranslator FinishType InputType IntakeCondition OrderStone OrderType PlatingType Priority SettingType StoneFamily StoneOrigin StoneRiskFlag StoneShape 
+- `Role` (P-134 fase 1): columnas nuevas `etiqueta` (varchar 60, nombre visible) y `sistema` (boolean NOT NULL default false); `nombre` (código `ROLE_X`) NOT NULL con única `uk_roles_nombre`; `estado` default true (también en Java). Sin `empresa_id` ni `tenantFilter` (configuración global). Ver apartado "Roles (P-134, fase 1)".
 
 ## Repositorios (`models/dao/`)
 
@@ -52,6 +53,8 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 `ActivationTokenRepository.findByUserId(Long userId)` (P-145): `Optional<ActivationToken>` del usuario. `activation_tokens.user_id` es `@OneToOne`: el reenvío/copia de enlace **reutiliza la fila** (sobrescribe `token_hash`, `expiry_date` y `used=false`) en vez de insertar otra. Sin script SQL en P-145 1a (el registro de envíos en BD, `V1017__`, va en 1b).
 
 `PlantillaMensajeRepository`: `Optional<PlantillaMensaje> findByEmpresaIdAndTipo(Long empresaId, TipoMensaje tipo)` y `List<PlantillaMensaje> findByEmpresaId(Long empresaId)`. El `empresaId` sale de `TenantContext` o de la empresa del pedido, nunca de la petición.
+
+`RoleRepository` (P-134): `findByNombreIgnoreCase`, `findByEstadoTrueAndNombreNotOrderByEtiquetaAsc` (asignables) y `findByNombreNotOrderBySistemaDescEtiquetaAsc` (página). `UserRepository.countByRoles_Id(Long roleId)`: recuento global a propósito (solo lo ve el superadministrador; no devuelve usuarios).
 
 ## Scripts SQL (`src/main/resources/db/migration/`)
 
@@ -72,6 +75,7 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 - V1020__invalidar_codigos_2fa.sql (S-2FA: reforzar la verificación en dos pasos; deja a NULL `users.secret`, no toca `clientes`; idempotente, se aplica a mano en producción). `V1020` usado.
 
 Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118). `V1016` ya está usado (P-115). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
+- V1011__roles_catalogo.sql (P-134 fase 1): columnas `roles.etiqueta` y `roles.sistema`, códigos normalizados a `ROLE_<MAYÚSCULAS>` (se para si hay duplicados), crea `ROLE_TIENDA` y `ROLE_TALLER`, deja activos y `sistema = true` los cinco roles del sistema y añade `uk_roles_nombre`. No toca `user_roles`. Idempotente, en transacción; se aplica a mano **antes** de desplegar la fase 1. `V1011` usado; `V1012` sigue reservado para la fase 2 de P-134.
 
 ## Tests de datos
 
@@ -84,6 +88,7 @@ Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados
 - TenantIsolationJpaTest.java
 - UserListadoJpaTest.java (P-145, `models/dao/`: `findListadoByEmpresa` devuelve activos y pendientes de la empresa indicada, no los de otra empresa ni los dados de baja; `findActiveUsersByEmpresa` sigue sin pendientes; `findByUserId` devuelve el token del usuario o vacío)
 - UserAsignablesJpaTest.java (P-115, `models/dao/`, lo escribe dev-backend con `UserRepository.findAsignablesByEmpresaId`: aislamiento por empresa, solo activos con status `ACTIVO` o nulo, y persistencia de `Pedido.empleadoUsuarioId` y del texto histórico `empleado`)
+- RoleSeederJpaTest.java (P-134, `models/service/`: dos ejecuciones de `RoleSeeder` dejan cinco roles del sistema activos sin duplicar, `ROLE_ADMIN` inactivo pasa a activo sin perder su usuario, no pisa una etiqueta editada, `uk_roles_nombre` rechaza un segundo `ROLE_TIENDA`, y consultas de asignables/página)
 
 ## Pedido: joyero asignado (P-115)
 
@@ -204,3 +209,20 @@ where i.precio_emitido is null group by f.empresa_id;
 -- 4. Productos con descuento a NULL (Producto.descuento es int: fallaría al cargarlos)
 select empresa_id, count(*) from productos where descuento is null group by empresa_id;
 ```
+
+## Roles (P-134, fase 1)
+
+Tabla `roles` (`Role`), común a todos los talleres (sin `empresa_id`, decisión D2): solo se escribe desde la instancia superadmin. La asignación a usuarios (`user_roles`) sigue limitada a la propia empresa en `UserController`.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `nombre` | varchar (50 en entidades nuevas) NOT NULL, única `uk_roles_nombre` | Código técnico `ROLE_X`; no cambia al editar. |
+| `etiqueta` | varchar(60) | Nombre visible. `Role.getNombreVisible()` devuelve la etiqueta o el código sin `ROLE_`. |
+| `descripcion` | varchar(255) | |
+| `estado` | boolean, default true | Un rol inactivo no concede su autoridad (siguiente login). |
+| `sistema` | boolean NOT NULL, default false | Roles del sistema: no se eliminan ni desactivan. |
+
+- Se elimina la relación inversa `Role.users` (cargaba en EAGER todos los usuarios de todas las empresas); no cambia la tabla. `equals`/`hashCode` por `id`.
+- Constantes en `Role`: `SUPER_ADMIN`, `ADMIN`, `TIENDA`, `TALLER`, `USER`, `PREFIJO` y `ROLES_SISTEMA` (código → nombre visible por defecto).
+- `RoleSeeder` (`CommandLineRunner`) hace lo mismo que `V1011` al arrancar, salvo el renombrado de códigos; no pisa una etiqueta ya editada ni toca `user_roles`.
+- Producción, en este orden: consultas de diagnóstico de `V1011` → `V1011` → despliegue → comprobar el login de un administrador.

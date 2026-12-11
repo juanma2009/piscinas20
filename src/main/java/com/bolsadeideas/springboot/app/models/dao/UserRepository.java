@@ -61,4 +61,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
             + "AND (u.status IS NULL OR u.status = com.bolsadeideas.springboot.app.models.entity.UserStatus.ACTIVO)")
     List<User> findAsignablesByEmpresaId(@Param("empresaId") Long empresaId);
 
+    /**
+     * P-134: numero de usuarios que tienen el rol. Recuento global (todas las empresas) a proposito:
+     * solo lo ve el superadministrador en /superadmin/roles y nunca devuelve usuarios.
+     */
+    long countByRoles_Id(Long roleId);
+
 }
