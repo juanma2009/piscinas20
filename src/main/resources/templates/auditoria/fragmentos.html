@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title>Fragmentos de auditoría</title>
+</head>
+<body>
+
+<!--/* Estilos comunes de las dos pantallas de auditoría (P-120). Mismo esqueleto que factura/listarFactura. */-->
+<style th:fragment="estilos">
+    .auditoria-card { border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); overflow: hidden; }
+    .auditoria-card > .card-header { background: linear-gradient(135deg, #0062cc, #004085); color: #fff; font-weight: 700; text-transform: uppercase; padding: 15px; }
+    .auditoria-card .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem 0; }
+    .auditoria-filtros { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; padding: .75rem 1rem .25rem; margin-bottom: .75rem; }
+    .auditoria-resumen { font-size: .9rem; }
+    .auditoria-tabla td, .auditoria-tabla th { font-size: 14px; padding: 8px; vertical-align: top; }
+    .auditoria-tabla .col-fecha, .auditoria-tabla .col-ip { white-space: nowrap; }
+    .auditoria-tabla .auditoria-cambios summary { display: inline-flex; align-items: center; list-style: none; cursor: pointer; white-space: nowrap; }
+    .auditoria-tabla .auditoria-cambios summary::-webkit-details-marker { display: none; }
+    .auditoria-tabla .auditoria-cambios ul { margin: .5rem 0 0; padding-left: 1.1rem; white-space: normal; min-width: 14rem; }
+    .auditoria-tabla .auditoria-cambios .antes { text-decoration: line-through; color: #6c757d; }
+    .auditoria-paginador .pagination { flex-wrap: wrap; margin-bottom: 0; }
+    /* Móvil: cada evento es una tarjeta con etiqueta y valor; nada se oculta. */
+    @media (max-width: 767.98px) {
+        .auditoria-tabla thead { display: none; }
+        .auditoria-tabla, .auditoria-tabla tbody, .auditoria-tabla tr, .auditoria-tabla td { display: block; width: 100%; }
+        .auditoria-tabla tr { border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: .75rem; padding: .25rem .5rem; }
+        .auditoria-tabla.table-bordered td { border: 0; border-bottom: 1px solid #f1f3f5; }
+        .auditoria-tabla td { display: flex; gap: .75rem; padding: 6px 4px; }
+        .auditoria-tabla td::before { content: attr(data-label); flex: 0 0 6.5rem; font-weight: 700; color: #495057; }
+        .auditoria-tabla td:last-child { border-bottom: 0; }
+        .auditoria-tabla .auditoria-cambios summary { min-width: 45px; min-height: 45px; justify-content: center; }
+        .auditoria-tabla td.text-center { text-align: left !important; }
+    }
+</style>
+
+<!--/*
+  Pantalla completa (tarjeta, barra de herramientas, filtros, tabla y paginador).
+  urlBase: /auditoria o /superadmin/auditoria. Hermano: acceso rápido al listado relacionado
+  (Usuarios en el taller, Empresas en superadministración). Sin acciones de editar ni borrar (spec D10).
+  Variables del modelo: titulo, filtro, eventos, page, usuarios, categorias, tipos, rangoRecortado,
+  maxDias, superadmin y, en superadministración, empresas.
+*/-->
+<div th:fragment="pantalla(urlBase, urlHermano, textoHermano, iconoHermano)" class="container-fluid px-2 px-md-3"
+     th:with="filtrosActivos=${filtro.usuarioId != null or filtro.categoria != null or filtro.tipo != null
+                              or filtro.seccion != null or filtro.empresaId != null or filtro.sinEmpresa}">
+    <section class="content-header">
+        <div class="card auditoria-card">
+            <div class="card-header">
+                <i class="fas fa-clipboard-list mr-2" aria-hidden="true"></i> <span th:text="${titulo}">Auditoría</span>
+            </div>
+
+            <!-- Accesos rápidos: en móvil el layout los copia al botón flotante (mismo icono y texto) -->
+            <div class="toolbar d-none d-md-flex">
+                <a th:href="@{${urlHermano}}" class="btn btn-outline-primary btn-sm">
+                    <i th:class="${'fas ' + iconoHermano + ' mr-1'}" aria-hidden="true"></i> <span th:text="${textoHermano}">Usuarios</span>
+                </a>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="auditoriaToggleFiltros"
+                        data-toggle="collapse" data-target="#auditoriaFiltros" aria-controls="auditoriaFiltros"
+                        th:attr="aria-expanded=${filtrosActivos or rangoRecortado}">
+                    <i class="fas fa-filter mr-1" aria-hidden="true"></i> Filtros
+                </button>
+            </div>
+
+            <div class="card-body">
+                <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+                <div th:if="${rangoRecortado}" class="alert alert-warning" role="alert" id="auditoriaRangoRecortado"
+                     th:text="${'Se pueden consultar como máximo ' + maxDias + ' días: se muestran los ' + maxDias + ' días hasta la fecha final.'}">
+                    Rango recortado.
+                </div>
+
+                <div class="collapse" id="auditoriaFiltros" th:classappend="${filtrosActivos or rangoRecortado} ? 'show' : ''">
+                    <form th:action="@{${urlBase}}" method="get" class="auditoria-filtros" id="auditoriaFormFiltros"
+                          role="search" aria-label="Filtros de auditoría">
+                        <div class="form-row">
+                            <th:block th:if="${superadmin}">
+                                <div class="form-group col-12 col-md-6 col-lg-3 mb-2">
+                                    <label for="auditoriaEmpresa" class="small font-weight-bold mb-1">Taller</label>
+                                    <select id="auditoriaEmpresa" name="empresaId" class="form-control form-control-sm">
+                                        <option value="">Todos los talleres</option>
+                                        <option th:each="emp : ${empresas}" th:value="${emp.id}" th:text="${emp.nombre}"
+                                                th:selected="${filtro.empresaId != null and filtro.empresaId == emp.id}">Taller</option>
+                                    </select>
+                                    <div class="custom-control custom-checkbox mt-1">
+                                        <input type="checkbox" class="custom-control-input" id="auditoriaSinEmpresa" name="sinEmpresa"
+                                               value="true" th:checked="${filtro.sinEmpresa}">
+                                        <label class="custom-control-label small" for="auditoriaSinEmpresa">Solo sin empresa</label>
+                                    </div>
+                                </div>
+                            </th:block>
+                            <div class="form-group col-12 col-md-6 col-lg-3 mb-2">
+                                <label for="auditoriaUsuario" class="small font-weight-bold mb-1">Usuario</label>
+                                <select id="auditoriaUsuario" name="usuarioId" class="form-control form-control-sm">
+                                    <option value="">Todos los usuarios</option>
+                                    <option th:each="u : ${usuarios}" th:value="${u.id}" th:text="${u.texto}"
+                                            th:selected="${filtro.usuarioId != null and filtro.usuarioId == u.id}">Usuario</option>
+                                </select>
+                                <small class="form-text text-muted" th:if="${superadmin and #lists.isEmpty(usuarios)}">Elige un taller para filtrar por usuario.</small>
+                            </div>
+                            <div class="form-group col-6 col-md-3 col-lg-2 mb-2">
+                                <label for="auditoriaDesde" class="small font-weight-bold mb-1">Desde</label>
+                                <input type="date" id="auditoriaDesde" name="desde" class="form-control form-control-sm"
+                                       th:value="${filtro.desde}"/>
+                            </div>
+                            <div class="form-group col-6 col-md-3 col-lg-2 mb-2">
+                                <label for="auditoriaHasta" class="small font-weight-bold mb-1">Hasta</label>
+                                <input type="date" id="auditoriaHasta" name="hasta" class="form-control form-control-sm"
+                                       th:value="${filtro.hasta}"/>
+                            </div>
+                            <div class="form-group col-12 col-md-6 col-lg-2 mb-2">
+                                <label for="auditoriaCategoria" class="small font-weight-bold mb-1">Categoría</label>
+                                <select id="auditoriaCategoria" name="categoria" class="form-control form-control-sm">
+                                    <option value="">Todas</option>
+                                    <option th:each="c : ${categorias}" th:value="${c.name()}" th:text="${c.texto}"
+                                            th:selected="${filtro.categoria == c}">Categoría</option>
+                                </select>
+                            </div>
+                            <div class="form-group col-12 col-md-6 col-lg-3 mb-2">
+                                <label for="auditoriaTipo" class="small font-weight-bold mb-1">Evento</label>
+                                <select id="auditoriaTipo" name="tipo" class="form-control form-control-sm">
+                                    <option value="">Todos</option>
+                                    <optgroup th:each="c : ${categorias}" th:label="${c.texto}">
+                                        <option th:each="t : ${tipos}" th:if="${t.categoria == c}" th:value="${t.name()}"
+                                                th:text="${t.texto}" th:selected="${filtro.tipo == t}">Tipo</option>
+                                    </optgroup>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-end mb-2" style="gap:.5rem;">
+                            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search mr-1" aria-hidden="true"></i> Buscar</button>
+                            <a th:href="@{${urlBase}}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-undo mr-1" aria-hidden="true"></i> Limpiar</a>
+                        </div>
+                    </form>
+                </div>
+
+                <p class="auditoria-resumen text-muted mb-2" id="auditoriaResumen">
+                    <i class="far fa-calendar-alt mr-1" aria-hidden="true"></i>
+                    <span th:text="${'Del ' + #temporals.format(filtro.desde, 'dd/MM/yyyy') + ' al ' + #temporals.format(filtro.hasta, 'dd/MM/yyyy')}">Del 01/12/2026 al 07/12/2026</span>
+                    · <span th:text="${eventos.totalElements + (eventos.totalElements == 1 ? ' evento' : ' eventos')}">0 eventos</span>
+                    <span th:if="${filtrosActivos}" class="badge badge-info ml-1">Con filtros</span>
+                    · <span>hora de Madrid</span>
+                </p>
+
+                <div th:if="${eventos.totalElements == 0}" class="text-center text-muted py-5" id="auditoriaVacia">
+                    <i class="fas fa-clipboard-list fa-3x d-block mb-3" style="opacity:.35" aria-hidden="true"></i>
+                    <p class="mb-0">No hay eventos con estos filtros.</p>
+                </div>
+
+                <div class="table-responsive" th:if="${eventos.totalElements > 0}">
+                    <table class="table table-striped table-bordered datatable w-100 auditoria-tabla" id="tablaAuditoria">
+                        <thead class="table-dark">
+                        <tr>
+                            <th scope="col" class="col-fecha">Fecha y hora</th>
+                            <th scope="col" th:if="${superadmin}">Taller</th>
+                            <th scope="col">Usuario</th>
+                            <th scope="col">Evento</th>
+                            <th scope="col">Sección</th>
+                            <th scope="col">Registro</th>
+                            <th scope="col" class="col-ip">IP</th>
+                            <th scope="col">Dispositivo</th>
+                            <th scope="col" class="all text-center">Cambios</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="e : ${eventos.content}">
+                            <td class="col-fecha" data-label="Fecha" th:text="${e.fechaTexto}">01/12/2026 10:00:00</td>
+                            <td th:if="${superadmin}" data-label="Taller"
+                                th:with="emp=${e.empresaId == null ? null : empresas.?[id == __${e.empresaId}__]}"
+                                th:text="${e.empresaId == null ? 'Sin empresa' : (#lists.isEmpty(emp) ? 'Taller ' + e.empresaId : emp[0].nombre)}">Taller</td>
+                            <td data-label="Usuario" th:text="${e.usuarioTexto}">Usuario</td>
+                            <td data-label="Evento">
+                                <div>
+                                    <span th:text="${e.eventoTexto}"
+                                          th:classappend="${e.tipo != null and #strings.contains(e.tipo, 'FALLIDO')} ? 'text-danger font-weight-bold' : ''">Evento</span>
+                                    <small class="d-block text-muted" th:if="${e.categoriaTexto != null}" th:text="${e.categoriaTexto}">Acceso</small>
+                                </div>
+                            </td>
+                            <td data-label="Sección" th:text="${e.seccionTexto ?: '—'}">—</td>
+                            <td data-label="Registro" th:text="${e.registroTexto ?: '—'}">—</td>
+                            <td class="col-ip" data-label="IP" th:text="${e.ip ?: '—'}">—</td>
+                            <td data-label="Dispositivo" th:text="${e.dispositivo ?: '—'}">—</td>
+                            <td class="all text-center" data-label="Cambios">
+                                <details class="auditoria-cambios text-left" th:if="${e.tieneCambios}">
+                                    <summary class="btn btn-outline-primary btn-sm" title="Ver cambios" aria-label="Ver cambios">
+                                        <i class="fas fa-eye mr-1" aria-hidden="true"></i> Ver cambios
+                                    </summary>
+                                    <ul>
+                                        <li th:each="c : ${e.cambios}">
+                                            <strong th:text="${c.campo}">campo</strong>:
+                                            <th:block th:if="${c.antes != null}"><span class="antes" th:text="${c.antes}">antes</span> →</th:block>
+                                            <span th:text="${c.despues ?: '(vacío)'}">después</span>
+                                        </li>
+                                    </ul>
+                                </details>
+                                <span th:unless="${e.tieneCambios}" class="text-muted">—</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Una sola paginación (la del servidor, 50 por página), a la derecha; con una sola página no se pinta -->
+            <div class="auditoria-paginador d-flex justify-content-end px-3 pb-3" th:if="${page != null and page.totalPaginas > 1}">
+                <nav th:replace="paginator-nav :: paginator"></nav>
+            </div>
+        </div>
+    </section>
+</div>
+
+</body>
+</html>
