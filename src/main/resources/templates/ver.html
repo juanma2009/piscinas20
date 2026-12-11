@@ -177,6 +177,11 @@
                                             <span th:text="${cliente.telefono}"></span>
                                         </div>
                                         <div class="list-group-item d-flex justify-content-between align-items-center">
+                                            <span><i class="fas fa-sms mr-2 text-primary"></i> SMS de aviso</span>
+                                            <span th:if="${cliente.noRecibirSms}" class="badge badge-secondary">No (el cliente no quiere SMS)</span>
+                                            <span th:unless="${cliente.noRecibirSms}" class="badge badge-success">Sí</span>
+                                        </div>
+                                        <div class="list-group-item d-flex justify-content-between align-items-center">
                                             <span><i class="fas fa-envelope mr-2 text-primary"></i> Email</span>
                                             <span th:text="${cliente.email}"></span>
                                         </div>
