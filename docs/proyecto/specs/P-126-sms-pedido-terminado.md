@@ -66,13 +66,17 @@ Cada taller decide desde Configuración si sus clientes reciben un SMS cuando el
   - tests con Infobip simulado
 
   El texto sigue siendo el de hoy, aunque ya se genera con la plantilla y los marcadores.
-- **Fase 2 (otro PR, tamaño S; se empieza cuando se fusione la fase 1 y Juanma confirme las dudas no bloqueantes):**
+- **Fase 2 (otro PR, tamaño S; fase 1 fusionada en el PR #131 y dudas respondidas por Juanma el 2026-12-09):**
   - editor del texto en Configuración: marcadores, vista previa, contador de caracteres con aviso por encima de 160 y botón "Restaurar por defecto"
   - casilla por cliente "No quiere recibir SMS"
-  - estado del SMS en el listado de pedidos (opcional)
+  - `{pedido}` = número por empresa
+  - envío solo en la transición a "Fin"
+  - (el estado del SMS en el listado de pedidos queda fuera)
 
 ## Alcance
 **Entra (fase 1):** todo lo del apartado "Reparto · Fase 1".
+
+**Entra (fase 2):** todo lo del apartado "Reparto · Fase 2". Lo que no entra está en "Fuera de alcance de la fase 2".
 
 **No entra:**
 - Preferencia de contacto del cliente (`ContactPreference`): pasa a P-122.
@@ -101,10 +105,39 @@ Cada taller decide desde Configuración si sus clientes reciben un SMS cuando el
 13. El CI (`.github/workflows/ci.yml`) termina en verde.
 
 ### Fase 2
-14. Un ADMIN puede editar el texto en la pestaña "Mensajes al cliente". Se muestran los marcadores disponibles, una vista previa con datos de ejemplo y el nombre y teléfono reales del taller, y un contador de caracteres que muestra un aviso en amarillo si el texto pasa de 160.
-15. "Restaurar por defecto" deja `texto` a nulo y el SMS vuelve a ser el de hoy.
-16. Se rechaza un texto vacío o de más de 1000 caracteres (400 con mensaje).
-17. En la ficha del cliente hay una casilla "No enviar SMS a este cliente" (por defecto, sin marcar). Si está marcada, no se envía y el estado queda `DESACTIVADO_CLIENTE` ("Desactivado por el cliente").
+Decisiones de Juanma (comentario del issue, 2026-12-09): `{pedido}` es el **número del pedido por empresa** (`numeroEmpresa`) y el SMS se envía **solo en el momento en que el pedido pasa a "Fin"**.
+
+**Texto editable (Configuración → "Mensajes al cliente", solo ADMIN)**
+
+14. La tarjeta "SMS de pedido terminado" muestra un `textarea` editable (deja de ser de solo lectura), cargado con el texto efectivo (`texto` del GET), y debajo los cuatro marcadores como botones: `{cliente}`, `{pedido}`, `{taller}` y `{telefonoTaller}`. Al pulsar un marcador, se inserta en la posición del cursor.
+15. Hay una vista previa que se actualiza mientras se escribe. Sustituye los marcadores con los valores de ejemplo que devuelve el GET (`ejemplo`): cliente "María García", pedido "125", y el nombre y teléfono **reales** del taller del usuario. Un marcador desconocido se ve tal cual en la vista previa, igual que en el envío real.
+16. Un contador muestra "N / 160 caracteres", calculado sobre la **vista previa** (lo que se envía de verdad). Si pasa de 160, el contador se pone en amarillo (`text-warning`) con el texto "Más de 160 caracteres: se cobrará como 2 SMS o más". El aviso no impide guardar. *(Provisional, confirmable por Juanma: contar sobre la vista previa y no sobre el texto con marcadores, porque el nombre del cliente cambia la longitud real; la nota lo explica.)*
+17. Si el texto contiene un marcador desconocido (por ejemplo `{nombre}`), aparece un aviso en amarillo, "El marcador {nombre} no existe y se enviará tal cual". No impide guardar. *(Provisional, confirmable por Juanma.)*
+18. El botón "Guardar texto" hace `PUT /api/configuracion/mensajes/SMS_PEDIDO_TERMINADO` con `{"texto": "..."}`. Se guarda **por empresa**: el texto de la empresa A no cambia el de la empresa B. La respuesta tiene la misma forma que el GET y la pantalla muestra `mostrarMensaje('Guardado', ..., 'success')`.
+19. Validación en el servidor: un texto vacío o solo con espacios devuelve **400** `{"error": "El texto del SMS no puede estar vacío"}`, y uno de más de 1000 caracteres devuelve **400** `{"error": "El texto del SMS no puede superar los 1000 caracteres"}`. En ambos casos no se modifica la fila. El formulario muestra el error con `mostrarMensaje(..., 'danger')` y además limita el `textarea` con `maxlength="1000"`.
+20. Si el texto guardado (sin espacios a los lados) es igual al texto por defecto, se guarda `texto = null` (`personalizado=false`). *(Provisional, confirmable por Juanma: así, si más adelante cambia el texto por defecto, también les llega a esos talleres.)*
+21. El botón "Restaurar por defecto" pide confirmación y hace `POST /api/configuracion/mensajes/SMS_PEDIDO_TERMINADO/restaurar`. Deja `texto = null` sin tocar `activa`, devuelve la misma forma que el GET (`personalizado=false`, `texto` = el texto por defecto) y el siguiente SMS vuelve a ser el de siempre. El botón solo se habilita si `personalizado` es true.
+22. El PUT sigue aceptando `{"activa": true|false}` (fase 1) y ahora también `{"texto": ...}`, o los dos a la vez. Un cuerpo sin `activa` ni `texto` devuelve 400. `activa` que no sea booleano devuelve 400, como en la fase 1. Cambiar solo `activa` no toca `texto`, y al revés.
+23. `GET`, `PUT` y `POST .../restaurar` devuelven **403** a un usuario sin ADMIN. Ya lo cubre la regla de `SecurityConfig` de la fase 1 (`/api/configuracion/mensajes/**`), así que **no hay que tocar `SecurityConfig`**. La empresa sale siempre de `TenantContext.requireTenant()` y nunca de la petición: un `empresaId` en el cuerpo se ignora.
+
+**Marcador `{pedido}`**
+
+24. `{pedido}` se sustituye por `numeroEmpresa` del pedido. Si es nulo (pedidos antiguos sin numerar), se usa `npedido`, con la misma regla que `PresupuestoController` (línea 418). El texto por defecto no cambia de redacción, pero los SMS nuevos llevarán el número por empresa. Los logs siguen usando `npedido` (id técnico).
+
+**Envío solo en la transición a "Fin"**
+
+25. El SMS solo se intenta cuando el estado **anterior** del pedido no era "Fin" (comparación sin distinguir mayúsculas; un anterior nulo cuenta como "no Fin") y el **nuevo** sí lo es. Volver a guardar un pedido que ya estaba en "Fin" **no** llama a `AppSms.sendMessage`, sea cual sea su `estadoEnvioSms` (`ERROR`, `DESACTIVADO`, `SIN_TELEFONO`, `DESACTIVADO_CLIENTE` o nulo), y **no modifica** `enviadoSms`, `estadoEnvioSms` ni `fechaEnvioSms`. Tampoco se devuelve `aviso` en el JSON.
+26. Se mantiene la protección contra duplicados: si `enviadoSms` es true, no se envía aunque el pedido haya salido de "Fin" y vuelva a entrar (Fin → Pendiente → Fin). Si `enviadoSms` es false (error, desactivado, sin teléfono…) y el pedido sale de "Fin" y vuelve a entrar, **sí** se intenta de nuevo: es la única forma de reintentar. *(Provisional, confirmable por Juanma: con la nueva regla desaparece el reintento automático tras un `ERROR` que había en la fase 1.)*
+27. Crear un pedido directamente en "Fin" sigue sin enviar SMS, como en la fase 1. *(Provisional, confirmable por Juanma: en sentido estricto es "pasar a Fin", pero cambiarlo afecta a `guardarNuevoPedido` y queda fuera de este PR.)*
+
+**Casilla por cliente**
+
+28. El formulario de cliente (`templates/form.html`, alta y edición) tiene una casilla "No enviar SMS a este cliente", **sin marcar** por defecto en clientes nuevos y existentes. Se guarda en `clientes.no_recibir_sms`. Al desmarcarla y guardar, queda en `false` (el `th:field` de checkbox genera el `_noRecibirSms` oculto).
+29. La ficha del cliente (`templates/ver.html`) muestra la fila "SMS de aviso" con "Sí" o "No (el cliente no quiere SMS)".
+30. Con la opción del taller **activada** y la casilla del cliente **marcada**, al pasar el pedido a "Fin" no se llama a `sendMessage`. El pedido queda `enviadoSms=false` y `estadoEnvioSms="DESACTIVADO_CLIENTE"`, se guarda y **no** se devuelve `aviso` (es una decisión del cliente, no un fallo). En la ficha del pedido se ve un badge gris con el texto "Desactivado por el cliente".
+31. Orden de comprobación: transición a Fin → ya enviado → empresa del pedido o tenant → **opción del taller** (`DESACTIVADO`) → **casilla del cliente** (`DESACTIVADO_CLIENTE`) → teléfono (`SIN_TELEFONO`) → envío. Si el taller lo tiene desactivado, prevalece `DESACTIVADO`.
+32. Los logs siguen sin teléfono ni texto del SMS: solo id del pedido, id de la empresa y código HTTP o estado.
+33. El CI termina en verde.
 
 ## Reparto · Fase 1
 
@@ -153,18 +186,84 @@ Cada taller decide desde Configuración si sus clientes reciben un SMS cuando el
 - `templates/pedido/pedidover.html`: junto a "Estado del Pedido" (~línea 720), un bloque "SMS al cliente" con un badge según el estado (Enviado en verde con fecha, Error en rojo, Sin teléfono en amarillo, Desactivado en gris, No enviado en gris). Recomendado: que la etiqueta la calcule un método `@Transient getEstadoSmsTexto()` en `Pedido` (lo hace dev-backend) para no repetir la lógica en Thymeleaf.
 - Actualizar `docs/proyecto/frontend.md`.
 
-## Reparto · Fase 2 (resumen; se detallará al empezarla)
-- **dev-bd:** `clientes.no_recibir_sms` (boolean, por defecto false) en `Cliente.java` y script `V1008__cliente_no_recibir_sms.sql` (`ADD COLUMN IF NOT EXISTS ... DEFAULT false`).
-- **dev-backend:**
-  - `PUT /{tipo}` acepta `texto` con validación de vacío y máximo 1000.
-  - `POST /{tipo}/restaurar` pone el texto a nulo.
-  - `AvisoPedidoTerminadoService` comprueba la casilla del cliente.
-  - `ClienteController` guarda la casilla.
-- **dev-frontend:**
-  - Editor en la pestaña con chips de marcadores, vista previa en JS (los mismos 4 marcadores), contador con aviso por encima de 160 y botón restaurar.
-  - Casilla en `templates/form.html` (formulario de cliente).
+## Reparto · Fase 2 (rama `claude/p126-sms-fase2`; orden: dev-bd → dev-backend → dev-frontend)
+
+Base: `origin/master` 90e9d2e, con la fase 1 ya fusionada (PR #131). Ficheros que **no** se tocan, para no chocar con PR abiertos (#147, #139, #136): `SecurityConfig.java`, `UserController.java`, `templates/user/*`, `templates/factura/*`, `templates/presupuesto/*`, `admin_layout.html`, los `.properties` y `docs/proyecto/backlog.md`, `estado.md`, `bd.md`, `backend.md` y `frontend.md`. Las notas para esos documentos de área están al final de esta spec y las pasará el jefe de proyecto cuando se fusionen los PR que los tocan.
+
+### dev-bd
+- `src/main/java/com/bolsadeideas/springboot/app/models/entity/Cliente.java`: campo nuevo
+  ```
+  @Column(name = "no_recibir_sms", nullable = false, columnDefinition = "boolean default false")
+  private boolean noRecibirSms = false;
+  ```
+  - Va con `boolean` primitivo y `columnDefinition` con `default false` para que `ddl-auto=update` pueda añadir la columna `NOT NULL` en Heroku aunque haya filas. `@Data` genera `isNoRecibirSms()` y `setNoRecibirSms()`.
+  - Hay que comprobar que `ClienteServiceImplStubsTest` y `TenantIsolationJpaTest` siguen pasando en H2.
+- Nuevo `src/main/resources/db/migration/V1008__cliente_no_recibir_sms.sql` (número reservado en `bd.md`), idempotente, para PostgreSQL:
+  ```
+  ALTER TABLE clientes ADD COLUMN IF NOT EXISTS no_recibir_sms BOOLEAN NOT NULL DEFAULT false;
+  ```
+  - Cabecera de comentario como en `V1007__plantillas_mensaje.sql`: P-126 fase 2, sin Flyway, se aplica a mano y no hay que migrar datos.
+- `plantillas_mensaje` no cambia: `texto VARCHAR(1000)` nulo ya existe desde la fase 1.
+
+### dev-backend
+- `models/service/PlantillaMensajeService.java`:
+  - Nuevo `PlantillaMensaje cambiarTexto(Long empresaId, TipoMensaje tipo, String texto)`:
+    - valida con `IllegalArgumentException` (mensajes del criterio 19)
+    - aplica `trim`; si el resultado es igual a `tipo.getTextoPorDefecto()`, guarda null (criterio 20)
+    - si no hay fila, la crea con `activa = tipo.isActivoPorDefecto()`
+    - `fechaModificacion` ya la pone la entidad con `@PrePersist`/`@PreUpdate`, no hay que tocarla
+    - en el log solo `tipo`, `empresaId` y la longitud, nunca el texto
+  - Nuevo `PlantillaMensaje restaurarTexto(Long empresaId, TipoMensaje tipo)`: pone `texto = null`. Si no hay fila, devuelve `obtener(...)` sin crear ninguna.
+  - Constantes públicas `List<String> MARCADORES` (los 4) y `String MARCADOR_EJEMPLO_*` para el GET.
+- `controllers/MensajesConfiguracionRestController.java`:
+  - `PUT /{tipo}` acepta `activa` y/o `texto` (criterio 22). Si llegan los dos, se aplican en el mismo método.
+    - Recomendado: un único método de servicio `guardar(empresaId, tipo, Boolean activa, String texto)` con `@Transactional`, para no hacer dos escrituras.
+    - Una `IllegalArgumentException` se convierte en 400 `{"error": msg}`.
+  - Nuevo `POST /{tipo}/restaurar` (criterio 21).
+  - `aJson` añade:
+    - `"marcadores": ["cliente","pedido","taller","telefonoTaller"]`
+    - `"ejemplo": {"cliente":"María García","pedido":"125","taller":<nombreFiscal o nombre>,"telefonoTaller":<telefono o "">}`
+    - El taller se lee con `EmpresaRepository.findById(TenantContext.requireTenant())`, nunca con un id de la petición. Hay que añadir `EmpresaRepository` al constructor y actualizar los `@MockBean` del test de seguridad (ya existe).
+  - Para no repetir la regla nombreFiscal/nombre, se recomienda mover el cálculo de `{taller}` y `{telefonoTaller}` a un método estático o de paquete de `PlantillaMensajeService` (`valoresTaller(Empresa)`) que usen el controlador y `AvisoPedidoTerminadoService.valores(...)`.
+- `models/service/AvisoPedidoTerminadoService.java`:
+  - La firma pasa a `ResultadoSms notificarSiProcede(Pedido pedido, String estadoAnterior)`. Si `estadoAnterior` es "Fin" (`equalsIgnoreCase`), devuelve `NO_APLICA` sin tocar el pedido (criterio 25). Se elimina la firma de un argumento, que solo usa `PedidoController`.
+  - Nueva constante `ESTADO_DESACTIVADO_CLIENTE = "DESACTIVADO_CLIENTE"` y valor `ResultadoSms.DESACTIVADO_CLIENTE(null)`. Se comprueba `cliente.isNoRecibirSms()` en el orden del criterio 31.
+  - En `valores(...)`, `{pedido}` = `numeroEmpresa`, o `npedido` si es nulo (criterio 24).
+- `controllers/PedidoController.java`, en `actualizarPedidoExistente` (línea ~476):
+  - guardar `String estadoAnterior = pedidoExistente.getEstado();` **antes** de `pedidoExistente.setEstado(estado)` (línea 480)
+  - pasarlo a `notificarSiProcede(pedidoExistente, estadoAnterior)` (línea 497)
+  - no hay más cambios en el controlador: el `aviso` del JSON ya está hecho.
+- `models/entity/Pedido.java`:
+  - `getEstadoSmsClave()` reconoce `"DESACTIVADO_CLIENTE"`, comprobándolo **antes** que `DESACTIVADO`, aunque ya usa `equals`
+  - `getEstadoSmsTexto()` devuelve "Desactivado por el cliente".
+- `controllers/ClienteController.java`: no necesita cambios de código. `guardar` enlaza `@Valid Cliente` con `@SessionAttributes("cliente")`, así que el `th:field` de la casilla basta. Solo hay que comprobar en el test (abajo) que se guarda la casilla y no se pierde en una edición.
+  - Hay otra creación de clientes en `PedidoController` (línea ~294, alta rápida desde el pedido), que se queda con el valor por defecto `false`. No se añade la casilla ahí.
+
+### dev-frontend
+- `src/main/resources/templates/configuracion/configuracion.html`, pestaña `#mensajesCliente` (líneas ~63–90 y script ~289–380):
+  - `#smsTerminadoTexto` pasa a ser editable (quitar `readonly` y `bg-light`; `maxlength="1000"`, `rows="4"`)
+  - debajo, botones `btn-outline-secondary btn-sm` para cada marcador de `data.marcadores`, que insertan `{marcador}` en el cursor
+  - caja "Vista previa" (`<div class="border rounded p-2 bg-light small" id="smsTerminadoPreview">`) que se rellena con `.text()`, **nunca con `.html()`**, para evitar XSS con el texto del usuario
+  - contador `#smsTerminadoContador` con aviso por encima de 160 (criterio 16) y aviso de marcador desconocido (criterio 17)
+  - botones "Guardar texto" (`PUT {texto}`) y "Restaurar por defecto" (`POST .../restaurar`, con `confirm(...)`; habilitado solo si `personalizado`)
+  - un indicador "Personalizado" o "Texto por defecto"
+  - mismo CSRF y `mostrarMensaje` que el interruptor de la fase 1; los 400 muestran `xhr.responseJSON.error` (ya existe `mensajeErrorSms`)
+  - la vista previa en JS usa la misma regex que el servidor (`/\{([A-Za-z]+)\}/g`) y deja tal cual los marcadores desconocidos
+  - funciona con la navegación SPA: se inicializa dentro de `initMensajesCliente()`, que ya existe
+  - el interruptor de la fase 1 se queda como está (su `PUT {activa}` no toca el texto)
+- `src/main/resources/templates/form.html` (formulario de cliente): después de la fila de Email (línea ~140), un `custom-control custom-checkbox` con `th:field="*{noRecibirSms}"`, la etiqueta "No enviar SMS a este cliente" y la ayuda `small text-muted` "Si se marca, no recibirá el SMS de pedido terminado aunque el taller lo tenga activado".
+- `src/main/resources/templates/ver.html` (ficha del cliente, línea ~176): fila "SMS de aviso" después de Teléfono (criterio 29).
+- `src/main/resources/templates/pedido/pedidover.html` (línea ~728): no necesita cambios, porque `DESACTIVADO_CLIENTE` cae en `badge-secondary` y el texto sale de `estadoSmsTexto`. Solo hay que comprobarlo visualmente.
+
+### Fuera de alcance de la fase 2
+- Estado del SMS en el listado de pedidos (era opcional): se deja para otra tarea si Juanma lo pide.
+- Aviso de caracteres fuera de GSM-7 (límite de 70).
+- Reenvío manual del SMS.
+- Casilla en el alta rápida de cliente desde el pedido.
+- Cambios en `AppSms` (T-001).
 
 ## Pruebas (JUnit 5, Mockito, H2 con perfil `test`)
+### Pruebas · Fase 1
 - **Nuevo** `src/test/java/com/bolsadeideas/springboot/app/models/service/AvisoPedidoTerminadoServiceTest.java`, test unitario con `mock(AppSms.class)` (nunca se llama a Infobip de verdad) que sigue el patrón de `AltaEmpresaServiceTest`:
   - desactivada → `verify(appSms, never()).sendMessage(...)` y estado `DESACTIVADO` (criterio 5)
   - sin fila → se envía con el texto por defecto exacto (criterios 4 y 11)
@@ -186,19 +285,73 @@ Cada taller decide desde Configuración si sus clientes reciben un SMS cuando el
   - cliente sin teléfono (debe salir el aviso)
   - ficha del pedido con el estado
 
+### Pruebas · Fase 2
+Se amplían los tests de la fase 1 (que ya existen) y se añade uno. Todos en H2 con el perfil `test` y con `AppSms` simulado (nunca se llama a Infobip).
+- `src/test/java/com/bolsadeideas/springboot/app/models/service/AvisoPedidoTerminadoServiceTest.java` (se amplía y se adaptan **todas** las llamadas a la nueva firma con `estadoAnterior`):
+  - **Transición:**
+    - `"Pendiente"` → `"Fin"` envía
+    - `estadoAnterior = null` → `"Fin"` envía
+    - `"Fin"` → `"Fin"` con `estadoEnvioSms` a `ERROR: 500`, `DESACTIVADO`, `SIN_TELEFONO` y nulo: `verify(appSms, never())` y los tres campos del SMS sin cambios (criterio 25)
+    - `"fin"` en minúsculas cuenta como Fin
+  - **Duplicados:** `enviadoSms = true` y `"Pendiente"` → `"Fin"`: no se envía (criterio 26).
+  - **Casilla del cliente** (criterios 30 y 31):
+    - opción activa y `noRecibirSms = true`: sin `sendMessage`, `DESACTIVADO_CLIENTE` y `getAviso() == null`
+    - opción desactivada y casilla marcada: `DESACTIVADO`
+    - casilla marcada y sin teléfono: `DESACTIVADO_CLIENTE` (gana la casilla)
+  - **Marcador `{pedido}`:** con `numeroEmpresa = 42` y `npedido = 9001`, el texto enviado (`ArgumentCaptor`) contiene "42" y no "9001". Con `numeroEmpresa = null`, contiene "9001" (criterio 24).
+  - **Aislamiento:** el test de la fase 1 `usaLaConfiguracionDeLaEmpresaDelPedido` / `tenantDistintoDelDelPedidoNoEnvia` se mantiene con la nueva firma.
+  - `estadosAntiguosSeInterpretan`: se añade `DESACTIVADO_CLIENTE` → clave `DESACTIVADO_CLIENTE` y texto "Desactivado por el cliente".
+- `src/test/java/com/bolsadeideas/springboot/app/models/service/PlantillaMensajeServiceTest.java` (se amplía):
+  - `cambiarTexto`:
+    - crea la fila si no existe, con `activa` por defecto
+    - actualiza si existe y no toca `activa`
+    - vacío, espacios y 1001 caracteres lanzan `IllegalArgumentException` y no hay `save`
+    - exactamente 1000 caracteres se acepta
+    - un texto igual al de por defecto (con espacios a los lados) guarda null
+  - `restaurarTexto` deja null y conserva `activa`; sin fila, no crea ninguna.
+  - `renderizar` con los 4 marcadores juntos, repetidos y con uno desconocido.
+- `src/test/java/com/bolsadeideas/springboot/app/models/dao/PlantillaMensajeJpaTest.java` (se amplía): la empresa A guarda un texto personalizado y la empresa B no tiene fila; `findByEmpresaIdAndTipo(B)` está vacío y el texto de A no aparece para B (aislamiento del texto, criterio 18).
+- `src/test/java/com/bolsadeideas/springboot/app/controllers/MensajesConfiguracionRestControllerTest.java` (se amplía):
+  - `PUT {texto}` con tenant 7 cambia la fila de la empresa 7 y no la de la 8
+  - `PUT {texto, empresaId: 8}` ignora el `empresaId`
+  - `PUT {}` → 400; `PUT {texto: ""}` → 400 con el mensaje; `PUT {texto: <1001 caracteres>}` → 400
+  - `PUT {activa:false, texto:"x"}` aplica los dos
+  - `POST restaurar` → `personalizado = false`
+  - el GET incluye `marcadores` y `ejemplo.taller` con el nombre fiscal de la empresa **del contexto**, no de otra
+  - el test de la fase 1 `putSinActivaDevuelve400` se adapta a "cuerpo sin activa ni texto → 400"
+- `src/test/java/com/bolsadeideas/springboot/app/controllers/MensajesConfiguracionSecurityTest.java` (se amplía, **sin tocar `SecurityConfig`**): `POST .../restaurar` con `csrf()` da 403 con `roles="USER"` y 200 con `roles="ADMIN"`. Hay que añadir `@MockBean EmpresaRepository` si no está (ya está en la lista actual).
+- **Nuevo** `src/test/java/com/bolsadeideas/springboot/app/models/dao/ClienteNoRecibirSmsJpaTest.java` (`@DataJpaTest`, como `TenantIsolationJpaTest`):
+  - un cliente nuevo queda con `noRecibirSms = false`
+  - se guarda `true` y se vuelve a leer `true`
+  - con dos empresas, la casilla de un cliente de A no afecta a uno de B
+- `PedidoController` no tiene test de integración del guardado. El cambio en el controlador es solo capturar `estadoAnterior`, y la lógica se prueba en el servicio. Se comprueba a mano (abajo).
+
+### Pasos manuales en producción (Heroku) · Fase 2
+1. **Antes o justo después del despliegue**, aplicar a mano `V1008__cliente_no_recibir_sms.sql` en PostgreSQL. Si no se aplica, `ddl-auto=update` añade la columna igualmente gracias al `columnDefinition`, pero el script deja constancia y es idempotente. Hay que indicarlo en el PR.
+2. Comprobar: `SELECT count(*) FROM clientes WHERE no_recibir_sms IS NULL;` debe dar 0.
+3. Con un usuario ADMIN, en Configuración → Mensajes al cliente:
+   - editar el texto con `{cliente}` y `{pedido}`, comprobar la vista previa y el contador (pasar de 160) y guardar
+   - pulsar "Restaurar por defecto"
+4. Con un usuario sin ADMIN, comprobar que no ve la pestaña.
+5. Con un pedido de prueba de un cliente **con teléfono propio del equipo** (nunca de un cliente real):
+   - Pendiente → Fin: llega el SMS con el número por empresa
+   - volver a guardarlo en Fin: **no** llega otro
+6. Marcar "No enviar SMS a este cliente" en ese cliente, pasar otro pedido suyo a Fin y comprobar que la ficha muestra "Desactivado por el cliente" y que no llega SMS.
+7. La credencial de Infobip sigue en el código (T-001); esta fase no la toca ni necesita variables de entorno nuevas.
+
 ## Riesgos y dudas
 
 ### Bloquean la implementación
 - **Fase 1: ninguna.** Todas las dudas abiertas se resuelven con valores por defecto que mantienen el comportamiento de hoy (ver abajo).
-- **Fase 2: ninguna bloqueante**, pero conviene que Juanma confirme los puntos 1 y 4 de la lista siguiente antes de empezarla, porque cambian lo que ve el cliente final.
+- **Fase 2: ninguna.** Juanma respondió el 2026-12-09 a los puntos 4 y 6. Las decisiones nuevas de la fase 2 llevan un valor por defecto marcado como *provisional, confirmable por Juanma* (criterios 16, 17, 20, 26 y 27).
 
 ### No bloquean: se resuelven con un valor por defecto (que Juanma puede cambiar después)
 1. **(a) Opción del taller y también por cliente:** la fase 1 hace el interruptor general y la fase 2 la casilla por cliente, que es lo que propone Juanma en el issue. Por defecto, todos los clientes reciben SMS.
 2. **(b) Preferencia de contacto del cliente (`ContactPreference`):** fuera de alcance. El enum no está ligado a ningún cliente, así que no hay nada que respetar todavía. Se resuelve en P-122 (WhatsApp) con la plantilla genérica de esta tarea.
 3. **(c) Valor por defecto para talleres existentes y nuevos: activado**, como ahora. Como el valor por defecto se aplica cuando no hay fila, cambiarlo luego es una línea en `TipoMensaje`.
-4. **Número del pedido en `{pedido}`:** hoy el SMS usa `npedido` (id global) y la ficha también muestra `npedido`, pero el formulario de alta muestra `numeroEmpresa`. Se mantiene `npedido`, como hoy. Si Juanma prefiere el número por empresa, es un cambio de una línea.
+4. **Número del pedido en `{pedido}`:** hoy el SMS usa `npedido` (id global) y la ficha también muestra `npedido`, pero el formulario de alta muestra `numeroEmpresa`. ~~Se mantiene `npedido`~~ **Resuelto (Juanma, 2026-12-09): número por empresa (`numeroEmpresa`), con `npedido` como respaldo si es nulo.** Ver criterio 24.
 5. **Permisos:** solo ADMIN puede cambiar la opción, según la seguridad actual (`hasRole("ADMIN")`). El resto de `/configuracion` sigue abierto a cualquier usuario autenticado, como hoy. Restringirlo corresponde a P-121.
-6. **Al reactivar la opción**, los pedidos que ya están en "Fin" con estado `DESACTIVADO` enviarán el SMS **la próxima vez que alguien los guarde** (la regla de hoy es "Fin y no enviado"). Si Juanma no lo quiere, la alternativa es enviar solo en el cambio de estado a "Fin". Se propone mantener la regla actual.
+6. **Al reactivar la opción**, los pedidos que ya están en "Fin" con estado `DESACTIVADO` enviarán el SMS **la próxima vez que alguien los guarde** (la regla de hoy es "Fin y no enviado"). **Resuelto (Juanma, 2026-12-09): solo se envía en el cambio de estado a "Fin".** Ver criterios 25 y 26. Efecto: un `ERROR` ya no se reintenta solo al volver a guardar; para reintentar, hay que sacar el pedido de "Fin" y volver a ponerlo.
 
 ### Riesgos técnicos
 - **Credencial de Infobip y remitente escritos en `AppSms.java`.** No se copian aquí y esta tarea no los toca. Ya está registrado en T-001 (Bloqueado: necesita a Juanma para rotar la clave y pasarla a una variable de entorno, p. ej. `INFOBIP_API_KEY`). Al inyectar `AppSms` como bean no cambia nada de esto.
@@ -206,3 +359,18 @@ Cada taller decide desde Configuración si sus clientes reciben un SMS cuando el
 - **Formato del teléfono:** se envía tal cual está guardado. Los teléfonos sin prefijo internacional pueden fallar en Infobip y quedarían como `ERROR`, que ahora al menos se ve en la ficha.
 - **El guardado responde con `success: true` aunque falle `pedidoService.save`** (el error va a un flash que no se muestra). Es un problema anterior a esta tarea. Se propone como tarea aparte y no se corrige aquí para que el PR siga siendo pequeño.
 - El script `V1007__plantillas_mensaje.sql` se aplica a mano en producción. Si no se aplica, `ddl-auto=update` crea la tabla igualmente, pero sin la restricción única si Hibernate no la genera. dev-bd debe declararla en `@Table(uniqueConstraints=...)` para que también la cree Hibernate.
+
+## Notas para los documentos de área (fase 2)
+Esta fase no edita `bd.md`, `backend.md` ni `frontend.md`, porque los están tocando PR paralelos. El jefe de proyecto pasará estas notas cuando se puedan editar sin conflicto.
+- **bd.md:**
+  - `clientes.no_recibir_sms` (boolean, NOT NULL, por defecto false; P-126 fase 2)
+  - script `V1008__cliente_no_recibir_sms.sql` aplicado: hay que quitarlo de la lista de "Reservados" y añadirlo a la de scripts
+  - el siguiente número libre no cambia (`V1010__`, salvo que lo use antes otro PR)
+- **backend.md:**
+  - `PlantillaMensajeService.cambiarTexto/restaurarTexto`
+  - `PUT /api/configuracion/mensajes/{tipo}` admite `activa` y/o `texto`
+  - `POST /api/configuracion/mensajes/{tipo}/restaurar`
+  - `AvisoPedidoTerminadoService.notificarSiProcede(pedido, estadoAnterior)`: solo se envía en la transición a "Fin"; `{pedido}` = `numeroEmpresa`, o `npedido` si es nulo; estado nuevo `DESACTIVADO_CLIENTE`
+- **frontend.md:**
+  - editor del SMS en `configuracion.html` (marcadores, vista previa con `.text()`, contador de 160 y restaurar)
+  - casilla `noRecibirSms` en `form.html` y fila en `ver.html`
