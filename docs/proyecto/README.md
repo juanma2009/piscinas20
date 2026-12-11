@@ -19,7 +19,7 @@ El jefe de proyecto trabaja **hasta 3 encargos en paralelo por daily**, cada uno
 
 El jefe de proyecto se ejecuta como sesión principal (no como subagente) porque es quien lanza a los demás.
 
-**Dueño del producto: Juanma.** Revisa y fusiona los pull requests, decide prioridades y es el único que toca Heroku, claves y pagos.
+**Dueño del producto: Juanma.** Revisa y fusiona los pull requests, decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
 
 ## Cómo pedirle cosas al jefe de proyecto
 El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslada al analista y a los desarrolladores.
@@ -48,6 +48,14 @@ Petición de Juanma → `Pendiente` → (analista) spec en `specs/` → `En curs
 | `frontend.md` | Pantallas, plantillas, JS | dev-frontend |
 | `specs/` | Especificaciones de tareas | Analista |
 | `dailies/` | Una acta por día laborable | Jefe de proyecto |
+
+## Variables de entorno (local y Heroku)
+Ninguna credencial se escribe en el repositorio (P-142, P-145): los `.properties` solo llevan `${VARIABLE:}` sin valor por defecto.
+- **Lista de nombres**: `.env.example` en la raíz (sin valores).
+- **En local**: copia `.env.example` a `.env` (está en `.gitignore`) y rellena tus valores; cárgalas en la configuración de ejecución del IDE (IntelliJ: *Run configuration → Environment variables*, o el plugin EnvFile) o exportándolas en la terminal antes de `mvn spring-boot:run`.
+- **En Heroku**: las pone Juanma con `heroku config:set` (nadie las copia en issues, PR ni documentos).
+- Sin `MAIL_*`, `CLOUDINARY_*` o `GOOGLE_OAUTH_*` la aplicación arranca igual: el correo y Cloudinary quedan "sin configurar" con un aviso en el log, y el alta de usuarios funciona con "Copiar enlace de activación".
+- Correo: `MAIL_FROM` es la dirección remitente verificada en el proveedor (Brevo) y es distinta de `MAIL_USER` (login SMTP). `MAIL_FROM_NAME` es opcional.
 
 ## Verificar
 - `mvn -B -ntp test` compila y ejecuta los tests con H2 en memoria (no necesita base de datos real).

@@ -1,0 +1,129 @@
+package com.bolsadeideas.springboot.app.models.service;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Service;
+
+import javax.annotation.PostConstruct;
+import javax.mail.internet.InternetAddress;
+import javax.mail.internet.MimeMessage;
+
+/**
+ * P-145: unico punto de envio de correo de la plataforma (en 1a, solo el email de activacion).
+ *
+ * <p>{@link #enviar} nunca lanza excepcion: devuelve un {@link ResultadoEnvio} con un motivo legible para el
+ * administrador y deja una linea de log por intento, con el destinatario enmascarado y sin token, enlace ni
+ * contrasena.</p>
+ */
+@Service
+public class CorreoService {
+
+    private static final Logger log = LoggerFactory.getLogger(CorreoService.class);
+
+    static final String MOTIVO_SIN_CONFIGURAR = "El correo de la plataforma no está configurado. "
+            + "Usa «Copiar enlace de activación» y envíaselo al usuario.";
+    static final String MOTIVO_AUTENTICACION = "El servidor de correo rechazó el usuario o la contraseña de envío.";
+    static final String MOTIVO_ENVIO = "No se pudo conectar con el servidor de correo o rechazó el envío.";
+    static final String MOTIVO_SIN_DESTINO = "El usuario no tiene un email al que enviar el mensaje.";
+
+    private final JavaMailSender mailSender;
+    private final String host;
+    private final String usuarioSmtp;
+    private final String claveSmtp;
+    private final String remitente;
+    private final String nombreRemitente;
+
+    public CorreoService(JavaMailSender mailSender,
+                         @Value("${spring.mail.host:}") String host,
+                         @Value("${spring.mail.username:}") String usuarioSmtp,
+                         @Value("${spring.mail.password:}") String claveSmtp,
+                         @Value("${app.mail.from:}") String remitente,
+                         @Value("${app.mail.from-name:Taller Joyería}") String nombreRemitente) {
+        this.mailSender = mailSender;
+        this.host = host;
+        this.usuarioSmtp = usuarioSmtp;
+        this.claveSmtp = claveSmtp;
+        this.remitente = remitente;
+        this.nombreRemitente = (nombreRemitente == null || nombreRemitente.isBlank()) ? "Taller Joyería" : nombreRemitente;
+    }
+
+    @PostConstruct
+    void avisarSiNoEstaConfigurado() {
+        if (!estaConfigurado()) {
+            log.warn("Correo de la plataforma sin configurar: faltan MAIL_HOST/MAIL_USER/MAIL_PASS/MAIL_FROM");
+        }
+    }
+
+    public boolean estaConfigurado() {
+        return tieneValor(host) && tieneValor(usuarioSmtp) && tieneValor(claveSmtp) && tieneValor(remitente);
+    }
+
+    /** Envia un correo HTML. Nunca lanza: cualquier fallo se traduce en {@code enviado=false} y un motivo. */
+    public ResultadoEnvio enviar(TipoCorreo tipo, Long empresaId, String destino, String asunto, String html) {
+        String destinoLog = enmascarar(destino);
+        if (!estaConfigurado()) {
+            log.warn("Correo tipo={} empresaId={} destino={} resultado=SIN_CONFIGURAR error=-", tipo, empresaId, destinoLog);
+            return ResultadoEnvio.fallo(MOTIVO_SIN_CONFIGURAR);
+        }
+        if (!tieneValor(destino)) {
+            log.warn("Correo tipo={} empresaId={} destino={} resultado=ERROR error=SinDestinatario", tipo, empresaId, destinoLog);
+            return ResultadoEnvio.fallo(MOTIVO_SIN_DESTINO);
+        }
+        try {
+            MimeMessage mensaje = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
+            helper.setFrom(new InternetAddress(remitente.trim(), nombreRemitente, "UTF-8"));
+            helper.setTo(destino.trim());
+            helper.setSubject(asunto);
+            helper.setText(html, true);
+            mailSender.send(mensaje);
+            log.info("Correo tipo={} empresaId={} destino={} resultado=ENVIADO", tipo, empresaId, destinoLog);
+            return ResultadoEnvio.ok();
+        } catch (MailAuthenticationException e) {
+            registrarError(tipo, empresaId, destinoLog, e);
+            return ResultadoEnvio.fallo(MOTIVO_AUTENTICACION);
+        } catch (Exception e) {
+            // MailSendException, MessagingException, timeouts, direcciones mal formadas...: nunca se propaga.
+            registrarError(tipo, empresaId, destinoLog, e);
+            return ResultadoEnvio.fallo(MOTIVO_ENVIO);
+        }
+    }
+
+    /**
+     * Solo se registran los nombres de clase de la excepcion y de su causa raiz: el mensaje de JavaMail puede
+     * incluir direcciones o respuestas del servidor y no debe acabar en el log ni en la respuesta al usuario.
+     */
+    private static void registrarError(TipoCorreo tipo, Long empresaId, String destinoLog, Exception e) {
+        log.warn("Correo tipo={} empresaId={} destino={} resultado=ERROR error={} causa={}",
+                tipo, empresaId, destinoLog, e.getClass().getSimpleName(), causaRaiz(e).getClass().getSimpleName());
+    }
+
+    private static Throwable causaRaiz(Throwable e) {
+        Throwable actual = e;
+        while (actual.getCause() != null && actual.getCause() != actual) {
+            actual = actual.getCause();
+        }
+        return actual;
+    }
+
+    /** {@code juan@gmail.com} -> {@code j***@gmail.com}. Nunca devuelve la direccion completa. */
+    static String enmascarar(String email) {
+        if (!tieneValor(email)) {
+            return "-";
+        }
+        String limpio = email.trim();
+        int arroba = limpio.lastIndexOf('@');
+        if (arroba <= 0 || arroba == limpio.length() - 1) {
+            return "***";
+        }
+        return limpio.charAt(0) + "***@" + limpio.substring(arroba + 1);
+    }
+
+    private static boolean tieneValor(String valor) {
+        return valor != null && !valor.isBlank();
+    }
+}

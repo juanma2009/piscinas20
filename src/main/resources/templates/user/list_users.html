@@ -1,11 +1,20 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org"
+<html lang="es"
+      xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
-      layout:decorate="admin/admin_layout.html">
+      layout:decorate="admin/admin_layout">
 
 <head>
     <meta charset="utf-8"/>
     <title>Usuarios</title>
+    <style>
+        .usuarios-paginador .pagination { flex-wrap: wrap; justify-content: flex-end; margin-bottom: 0; }
+        .usuario-acciones { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: center; }
+        .usuario-acciones form { margin: 0; }
+        @media (max-width: 575.98px) {
+            .usuario-accion { min-width: 45px; min-height: 45px; padding: 8px !important; font-size: 1.25rem !important; display: inline-flex; align-items: center; justify-content: center; }
+        }
+    </style>
 </head>
 
 <div layout:fragment="content">
@@ -18,18 +27,10 @@
                     <span th:text="${titulo != null ? titulo : 'Usuarios'}">Usuarios</span>
                 </div>
 
+                <!-- Accesos rápidos: en móvil los convierte en botón flotante initDynamicMobileFAB (admin_layout) -->
                 <div class="toolbar">
-                    <a class="btn btn-outline-primary btn-sm" th:href="@{/users/new}">
-                        <i class="fas fa-user-plus mr-1"></i> Crear Usuario
-                    </a>
-                    <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-list mr-1"></i> Pedidos
-                    </a>
-                    <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-images mr-1"></i> Galería
-                    </a>
-                    <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-user mr-1"></i> Clientes
+                    <a class="btn btn-success btn-sm" th:href="@{/users/new}">
+                        <i class="fas fa-user-plus mr-1"></i> Crear usuario
                     </a>
                 </div>
 
@@ -38,21 +39,24 @@
                         <table id="tablaUsuarios"
                                class="table table-striped table-bordered datatable w-100 text-center align-middle"
                                data-dt="auto"
+                               data-dt-paging="false"
                                data-dt-hide-mobile="4">
                             <thead class="table-dark">
                             <tr>
-                                <th>ID</th>
-                                <th>Username</th>
-                                <th>Email</th>
-                                <th>Nombre</th>
-                                <th>Apellido</th>
-                                <th>Roles</th>
-                                <th>Acciones</th>
+                                <th scope="col">ID</th>
+                                <th scope="col">Username</th>
+                                <th scope="col">Email</th>
+                                <th scope="col">Nombre</th>
+                                <th scope="col">Apellido</th>
+                                <th scope="col">Roles</th>
+                                <th scope="col">Estado</th>
+                                <th scope="col" class="all" data-priority="1">Acciones</th>
                             </tr>
                             </thead>
 
                             <tbody>
-                            <tr th:each="user : ${users}">
+                            <tr th:each="user : ${users}"
+                                th:with="pendiente=${user.status != null and user.status.name() == 'PENDIENTE_ACTIVACION'}">
                                 <td th:text="${user.id}"></td>
                                 <td th:text="${user.username}"></td>
                                 <td th:text="${user.email}"></td>
@@ -65,18 +69,42 @@
                                           th:text="${role.nombre}"></span>
                                 </td>
 
-                                <td class="text-left">
-                                    <div class="d-flex gap-2">
-                                        <a class="btn btn-outline-primary btn-sm"
+                                <td>
+                                    <span th:if="${pendiente}" class="badge badge-warning usuario-estado">Pendiente de activación</span>
+                                    <span th:if="${!pendiente and user.status != null and user.status.name() == 'BLOQUEADO'}"
+                                          class="badge badge-danger usuario-estado">Bloqueado</span>
+                                    <span th:if="${!pendiente and (user.status == null or user.status.name() == 'ACTIVO')}"
+                                          class="badge badge-success usuario-estado">Activo</span>
+                                </td>
+
+                                <td>
+                                    <div class="usuario-acciones">
+                                        <a class="btn btn-outline-primary btn-sm usuario-accion"
                                            th:href="@{/user/profile(userId=${user.id})}"
-                                           title="Editar">
+                                           title="Editar usuario" aria-label="Editar usuario">
                                             <i class="fas fa-edit"></i>
                                         </a>
-                                        <form method="post" th:action="@{/users/deactivate/{id}(id=${user.id})}">
-                                            <button class="btn btn-outline-warning btn-sm"
+                                        <th:block th:if="${pendiente and isAdmin != null and isAdmin}">
+                                            <button type="button"
+                                                    class="btn btn-outline-success btn-sm usuario-accion js-reenviar-activacion"
+                                                    th:attr="data-user-id=${user.id},data-username=${user.username}"
+                                                    title="Reenviar enlace de activación"
+                                                    aria-label="Reenviar enlace de activación">
+                                                <i class="fas fa-paper-plane"></i>
+                                            </button>
+                                            <button type="button"
+                                                    class="btn btn-outline-primary btn-sm usuario-accion js-copiar-activacion"
+                                                    th:attr="data-user-id=${user.id},data-username=${user.username}"
+                                                    title="Copiar enlace de activación"
+                                                    aria-label="Copiar enlace de activación">
+                                                <i class="fas fa-link"></i>
+                                            </button>
+                                        </th:block>
+                                        <form method="post" class="js-baja-usuario"
+                                              th:action="@{/users/deactivate/{id}(id=${user.id})}">
+                                            <button class="btn btn-outline-danger btn-sm usuario-accion"
                                                     type="submit"
-                                                    onclick="return confirm('¿Estás seguro que quieres dar de baja a este usuario?');"
-                                                    title="Dar Baja">
+                                                    title="Dar de baja" aria-label="Dar de baja">
                                                 <i class="fas fa-user-slash"></i>
                                             </button>
                                         </form>
@@ -86,22 +114,191 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
 
-                    <div class="mt-2" th:if="${cantidad != null}">
-                        <span class="badge badge-info p-2" th:text="${textoR} + ${cantidad}">
-                            Resultados encontrados
-                        </span>
-                    </div>
-
+                <!-- Una sola paginación (la del servidor), a la derecha; con una sola página no se pinta -->
+                <div class="usuarios-paginador d-flex justify-content-end px-3 pb-3"
+                     th:if="${page != null and page.totalPaginas > 1}">
+                    <nav th:replace="paginator-nav :: paginator"></nav>
                 </div>
             </div>
         </section>
+
+        <!-- Enlace de activación para copiar a mano si el navegador no deja usar el portapapeles -->
+        <div class="modal fade" id="modalEnlaceActivacion" tabindex="-1" role="dialog"
+             aria-labelledby="modalEnlaceActivacionTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content shadow-lg">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title" id="modalEnlaceActivacionTitulo">Enlace de activación</h5>
+                        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <p id="modalEnlaceActivacionAviso" class="mb-2"></p>
+                        <label for="campoEnlaceActivacion" class="font-weight-bold">Copia este enlace y envíaselo al usuario:</label>
+                        <input type="text" id="campoEnlaceActivacion" class="form-control" readonly autocomplete="off">
+                    </div>
+                    <div class="modal-footer justify-content-center">
+                        <button type="button" class="btn btn-primary" data-dismiss="modal">Cerrar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
 <div layout:fragment="script">
-    <!-- El script manual ya no es necesario gracias a data-dt="auto" -->
-</div>
+    <script>
+        // P-145: reenviar y copiar el enlace de activación de los usuarios PENDIENTE.
+        // Eventos delegados en document (una sola vez): funciona también si la lista se carga por AJAX.
+        (function ($) {
+            'use strict';
+            if (!$ || window.__usuariosListaInit) return;
+            window.__usuariosListaInit = true;
 
+            function escapar(texto) {
+                return $('<div>').text(texto == null ? '' : String(texto)).html();
+            }
+
+            function mensaje(titulo, cuerpoHtml, tipo) {
+                if (typeof window.mostrarMensaje === 'function') {
+                    window.mostrarMensaje(titulo, cuerpoHtml, tipo);
+                }
+            }
+
+            function cabeceras() {
+                var h = { 'Accept': 'application/json' };
+                var csrfHeader = document.querySelector('meta[name="_csrf_header"]');
+                var csrfToken = document.querySelector('meta[name="_csrf"]');
+                if (csrfHeader && csrfToken) h[csrfHeader.content] = csrfToken.content;
+                return h;
+            }
+
+            // Devuelve {ok, status, datos} o {sesionCaducada:true}. Lanza solo si no hay respuesta (red).
+            function postJson(url) {
+                return fetch(url, { method: 'POST', headers: cabeceras(), credentials: 'same-origin' })
+                    .then(function (resp) {
+                        var tipo = resp.headers.get('Content-Type') || '';
+                        return resp.text().then(function (cuerpo) {
+                            var texto = (cuerpo || '').trim();
+                            if (resp.status === 401 || resp.redirected && /login/.test(resp.url)
+                                || texto.charAt(0) === '<' || tipo.indexOf('json') === -1) {
+                                return { sesionCaducada: true, status: resp.status };
+                            }
+                            var datos;
+                            try { datos = JSON.parse(texto); } catch (e) { return { sesionCaducada: true, status: resp.status }; }
+                            return { ok: resp.ok, status: resp.status, datos: datos || {} };
+                        });
+                    });
+            }
+
+            function avisarSesion() {
+                mensaje('Sesión caducada', 'Sesión caducada, vuelve a iniciar sesión.', 'warning');
+            }
+
+            function avisarError(r) {
+                var texto = (r.datos && r.datos.message) || 'No se pudo completar la operación.';
+                mensaje('Error', escapar(texto), 'danger');
+            }
+
+            function bloquear($btn, si) {
+                $btn.prop('disabled', si);
+            }
+
+            // ---- Reenviar enlace de activación (envía un email nuevo; el enlace anterior deja de valer)
+            $(document).on('click', '.js-reenviar-activacion', function (e) {
+                e.preventDefault();
+                var $btn = $(this);
+                var id = $btn.attr('data-user-id');
+                var nombre = $btn.attr('data-username') || '';
+                window.mostrarConfirmacion('Reenviar enlace de activación',
+                    'Se enviará un email nuevo a <strong>' + escapar(nombre) + '</strong>. '
+                    + 'El enlace anterior dejará de funcionar.')
+                    .then(function (si) {
+                        if (!si) return;
+                        bloquear($btn, true);
+                        postJson('/api/users/' + encodeURIComponent(id) + '/reenviar-activacion')
+                            .then(function (r) {
+                                if (r.sesionCaducada) return avisarSesion();
+                                if (!r.ok) return avisarError(r);
+                                if (r.datos.emailEnviado === false) {
+                                    mensaje('Email no enviado',
+                                        escapar(r.datos.message || 'Se ha generado un enlace nuevo, pero el email no se pudo enviar')
+                                        + '. ' + (r.datos.motivo ? escapar(r.datos.motivo)
+                                            : 'Puedes usar «Copiar enlace de activación».'), 'warning');
+                                } else {
+                                    mensaje('Enlace reenviado', escapar(r.datos.message || 'Enlace de activación reenviado.'), 'success');
+                                }
+                            })
+                            .catch(function () { mensaje('Error', 'Fallo de conexión.', 'danger'); })
+                            .then(function () { bloquear($btn, false); });
+                    });
+            });
+
+            // ---- Copiar enlace de activación (genera uno nuevo; el del email deja de valer)
+            function mostrarCampoEnlace(enlace, aviso) {
+                $('#modalEnlaceActivacionAviso').text(aviso || '');
+                var $campo = $('#campoEnlaceActivacion');
+                $campo.val(enlace);
+                $('#modalEnlaceActivacion')
+                    .off('shown.bs.modal.enlace')
+                    .on('shown.bs.modal.enlace', function () { $campo.trigger('focus').trigger('select'); })
+                    .off('hidden.bs.modal.enlace')
+                    .on('hidden.bs.modal.enlace', function () { $campo.val(''); })
+                    .modal('show');
+            }
+
+            $(document).on('click', '#campoEnlaceActivacion', function () { this.select(); });
+
+            $(document).on('click', '.js-copiar-activacion', function (e) {
+                e.preventDefault();
+                var $btn = $(this);
+                var id = $btn.attr('data-user-id');
+                var nombre = $btn.attr('data-username') || '';
+                window.mostrarConfirmacion('Copiar enlace de activación',
+                    'Se generará un enlace nuevo para <strong>' + escapar(nombre) + '</strong>. '
+                    + 'El enlace anterior, también el enviado por email, dejará de funcionar.')
+                    .then(function (si) {
+                        if (!si) return;
+                        bloquear($btn, true);
+                        postJson('/api/users/' + encodeURIComponent(id) + '/enlace-activacion')
+                            .then(function (r) {
+                                if (r.sesionCaducada) return avisarSesion();
+                                if (!r.ok || !r.datos.enlace) return avisarError(r);
+                                var enlace = r.datos.enlace;
+                                var aviso = r.datos.message || 'Enlace generado. Caduca en 24 horas.';
+                                var copiar = (navigator.clipboard && window.isSecureContext)
+                                    ? navigator.clipboard.writeText(enlace)
+                                    : Promise.reject(new Error('sin portapapeles'));
+                                return copiar.then(function () {
+                                    mensaje('Enlace copiado',
+                                        'El enlace está en el portapapeles. ' + escapar(aviso), 'success');
+                                }, function () {
+                                    mostrarCampoEnlace(enlace, 'No se pudo copiar automáticamente. ' + aviso);
+                                });
+                            })
+                            .catch(function () { mensaje('Error', 'Fallo de conexión.', 'danger'); })
+                            .then(function () { bloquear($btn, false); });
+                    });
+            });
+
+            // ---- Dar de baja con confirmación propia con mostrarConfirmacion
+            $(document).on('submit', 'form.js-baja-usuario', function (e) {
+                var form = this;
+                if (form.dataset.confirmado === 'true') return;
+                e.preventDefault();
+                window.mostrarConfirmacion('Dar de baja',
+                    '¿Seguro que quieres dar de baja a este usuario?')
+                    .then(function (si) {
+                        if (!si) return;
+                        form.dataset.confirmado = 'true';
+                        form.submit();
+                    });
+            });
+        })(window.jQuery);
+    </script>
+</div>
 
 </html>

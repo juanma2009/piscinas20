@@ -18,11 +18,11 @@ public class EmailService { // Force recompile
     @Autowired
     private JavaMailSender mailSender;
 
-    @Value("${spring.mail.username}")
-    private String fromEmail;
+    @Autowired
+    private CorreoService correoService;
 
-    @Value("${spring.mail.password:}")
-    private String smtpPassword;
+    @Value("${spring.mail.username:}")
+    private String fromEmail;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String appBaseUrl;
@@ -107,45 +107,31 @@ public class EmailService { // Force recompile
                 "</html>";
     }
 
+    /**
+     * Alta de empresa (superadmin): delega en {@link CorreoService} y, si el email no sale, lanza
+     * {@link IllegalStateException} con el motivo para que {@code AltaEmpresaService} deshaga el alta (comportamiento
+     * de siempre; en P-145 1b pasara a dejar la empresa PENDIENTE como los usuarios).
+     */
     public void enviarEmailActivacion(String emailDestino, String nombre, String plainToken) throws MessagingException {
         verificarConfiguracionInvitaciones();
-        try {
-            MimeMessage msg = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(msg, true, "UTF-8");
-
-            helper.setFrom(fromEmail);
-            helper.setTo(emailDestino);
-            helper.setSubject("Activación de tu cuenta en el CRM");
-
-            String appUrl = appBaseUrl.replaceAll("/+$", "");
-            String link = appUrl + "/activar-cuenta?token=" + plainToken;
-
-            String htmlBody = "<h3>Hola " + org.springframework.web.util.HtmlUtils.htmlEscape(nombre) + "</h3>" +
-                    "<p>Te informamos que se ha creado un perfil interactivo para ti en nuestro sistema CRM corporativo.</p>" +
-                    "<p>Por motivos de seguridad, para poder establecer tu contraseña personal y habilitar el acceso a la plataforma, debes hacer clic en el siguiente enlace:</p>" +
-                    "<br>" +
-                    "<a href='" + link + "' style='background-color:#28a745;color:white;padding:12px 20px;text-decoration:none;border-radius:5px;'>Establecer Contraseña y Activar Cuenta</a>" +
-                    "<br><br>" +
-                    "<p><small>Este enlace es de uso único (Security One-Time) y caducará permanentemente en <strong>24 horas</strong>. Si superas este límite, deberás solicitar a recursos humanos o al administrador que te generen un nuevo enlace de acceso.</small></p>";
-
-            helper.setText(htmlBody, true);
-            mailSender.send(msg);
-        } catch (MessagingException e) {
-            throw e;
+        String html = ActivacionEmail.html(nombre, ActivacionEmail.enlace(appBaseUrl, plainToken));
+        ResultadoEnvio resultado = correoService.enviar(TipoCorreo.ACTIVACION, null, emailDestino, ActivacionEmail.ASUNTO, html);
+        if (!resultado.enviado()) {
+            throw new IllegalStateException(resultado.motivo());
         }
     }
 
     public void verificarConfiguracionInvitaciones() {
-        if (fromEmail == null || fromEmail.isBlank() || smtpPassword == null || smtpPassword.isBlank()) {
-            throw new IllegalStateException("El correo de activación no está configurado en el servidor. " +
-                    "Define MAIL_USER y MAIL_PASS en el entorno del proceso y reinicia la aplicación.");
+        if (!correoService.estaConfigurado()) {
+            throw new IllegalStateException("El correo de la plataforma no está configurado en el servidor. " +
+                    "Define MAIL_HOST, MAIL_USER, MAIL_PASS y MAIL_FROM en el entorno y reinicia la aplicación.");
         }
     }
 
     /** Envía el archivo tributario solo cuando ya se ha construido correctamente. */
     public void enviarDocumentacionGestor(String destino, String asunto, String texto, byte[] zip, String nombreZip) throws MessagingException {
-        if (fromEmail == null || fromEmail.isBlank() || smtpPassword == null || smtpPassword.isBlank()) {
-            throw new IllegalStateException("Configura MAIL_USER y MAIL_PASS antes de enviar al gestor; la factura sigue pendiente.");
+        if (fromEmail == null || fromEmail.isBlank() || !correoService.estaConfigurado()) {
+            throw new IllegalStateException("Configura MAIL_HOST, MAIL_USER, MAIL_PASS y MAIL_FROM antes de enviar al gestor; la factura sigue pendiente.");
         }
         MimeMessage mensaje = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");

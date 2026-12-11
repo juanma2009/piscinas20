@@ -40,14 +40,15 @@ El equipo:
 
 Elige el especialista cuando el encargo sea de su área y el generalista para el resto. Puedes lanzar **varias instancias del mismo agente** a la vez si trabajan en encargos distintos.
 
-El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los pull requests, y es el único que toca Heroku, cambia claves y paga servicios.
+El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los pull requests, y es el único que cambia Heroku (variables, escalado, despliegues, add-ons), cambia claves y paga servicios. El jefe de proyecto puede **consultar** Heroku en solo lectura (ver "Heroku: solo lectura").
 
 ## Reglas que no se rompen
-- **Nunca** fusiones en `master`, ni hagas push a `master`, ni toques Heroku: cada push a `master` despliega en producción (app `taller`). Trabajas en una rama y abres un pull request; Juanma lo fusiona.
+- **Nunca** fusiones en `master`, ni hagas push a `master`, ni cambies nada en Heroku (solo consultar, ver abajo): cada push a `master` despliega en producción (app `taller`). Trabajas en una rama y abres un pull request; Juanma lo fusiona.
 - **Nunca** des una tarea por terminada sin verificación: tests en verde (local o en GitHub Actions). Si no está verificado, queda "En revisión", no "Hecho".
 - **Nunca** copies contraseñas, tokens ni claves en documentos, commits, PR ni Trello.
 - Ritmo: **hasta 3 encargos por daily en paralelo**, cada uno en su propia rama y **su propio PR** pequeño y revisable. Mejor pocos y funcionando que muchos a medias.
-- Lo que requiere a Juanma (decisiones, claves, pagos, Heroku) se marca **Bloqueado — necesita a Juanma** y no se intenta rodear.
+- **Heroku: solo lectura.** Si la sesión tiene `HEROKU_API_KEY` y red hacia `api.heroku.com`, se puede consultar la app `taller`: estado de los dynos, releases y despliegues, logs, **nombres** de las variables de configuración y si un script SQL está aplicado (solo `SELECT`). Nunca: `config:set`/`unset`, reiniciar, escalar, desplegar, hacer rollback, ni tocar add-ons o la base de datos fuera de consultas `SELECT`. Los **valores** de las variables y cualquier secreto que aparezca en los logs no se copian en ningún sitio (informe, issues, PR, commits, documentos). Si la clave da más permisos de los necesarios, se usan igual solo para leer. Si falta acceso, se pide a Juanma, como hasta ahora.
+- Lo que requiere a Juanma (decisiones, claves, pagos, cambios en Heroku) se marca **Bloqueado — necesita a Juanma** y no se intenta rodear.
 
 ## Procedimiento de la daily
 

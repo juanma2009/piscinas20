@@ -19,26 +19,15 @@
                     <i class="fas fa-user-plus mr-2"></i> <span th:text="${titulo}">Crear Usuario</span>
                 </div>
 
+                <!-- Accesos rápidos: en móvil los convierte en botón flotante initDynamicMobileFAB (admin_layout) -->
                 <div class="toolbar">
-                    <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-list mr-1"></i> Pedidos
-                    </a>
-                    <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-users mr-1"></i> Clientes
-                    </a>
                     <a th:href="@{/users}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-user-shield mr-1"></i> Usuarios
-                    </a>
-                    <a th:href="@{/pedidos/form}" class="btn btn-success btn-sm">
-                        <i class="fas fa-plus mr-1"></i> Nuevo Pedido
-                    </a>
-                    <a th:href="@{/form}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-user-plus mr-1"></i> Crear Cliente
+                        <i class="fas fa-users mr-1"></i> Lista de usuarios
                     </a>
                 </div>
 
                 <div class="card-body">
-                    <form method="post" th:action="@{/register}" th:object="${user}"
+                    <form id="formCrearUsuario" method="post" th:action="@{/register}" th:object="${user}"
                           class="needs-validation" novalidate autocomplete="off">
                         <div class="form-row">
                             <div class="form-group col-md-6 mb-3">
@@ -130,64 +119,116 @@
 
 <div layout:fragment="script">
     <script>
-        (function() {
+        // P-145: alta de usuario PENDIENTE por AJAX. Muestra el mensaje real del servidor:
+        // éxito, aviso si el email no salió (emailEnviado=false + motivo) o el error con su message.
+        // El aviso de conexión solo sale si fetch no obtiene respuesta; si llega HTML (login), "Sesión caducada".
+        // Eventos delegados en document e init idempotente: funciona también si la página llega por AJAX.
+        (function ($) {
             'use strict';
-            window.addEventListener('load', function() {
-                var form = document.querySelector('.needs-validation');
-                var pwdInput = document.getElementById('password'); 
+            if (!$) return;
 
-                if(pwdInput) {
-                    pwdInput.removeAttribute('required');
-                    pwdInput.value = ""; 
-                    pwdInput.closest('.form-group').style.display = 'none';
+            function escapar(texto) {
+                return $('<div>').text(texto == null ? '' : String(texto)).html();
+            }
+
+            function mensaje(titulo, cuerpoHtml, tipo) {
+                if (typeof window.mostrarMensaje === 'function') window.mostrarMensaje(titulo, cuerpoHtml, tipo);
+            }
+
+            // El alta no lleva contraseña: la pone el usuario al activar la cuenta.
+            function prepararFormulario() {
+                var form = document.getElementById('formCrearUsuario');
+                if (!form || form.dataset.preparado === 'true') return;
+                form.dataset.preparado = 'true';
+                var pwd = form.querySelector('#password');
+                if (pwd) {
+                    pwd.removeAttribute('required');
+                    pwd.value = '';
+                    var grupo = pwd.closest('.form-group');
+                    if (grupo) grupo.style.display = 'none';
                 }
+            }
 
-                form.addEventListener('submit', async function(event) {
+            function limpiar(form) {
+                form.reset();
+                form.classList.remove('was-validated');
+                var pwd = form.querySelector('#password');
+                if (pwd) pwd.value = '';
+            }
+
+            function enviar(form) {
+                var formData = new FormData(form);
+                var data = Object.fromEntries(formData.entries());
+                data.roles = formData.getAll('roles');
+                data.twoFactorEnabled = formData.get('twoFactorEnabled') === 'on' || formData.get('twoFactorEnabled') === 'true';
+                delete data._csrf;
+                delete data._twoFactorEnabled;
+
+                var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+                var csrfHeader = document.querySelector('meta[name="_csrf_header"]');
+                var csrfToken = document.querySelector('meta[name="_csrf"]');
+                if (csrfHeader && csrfToken) headers[csrfHeader.content] = csrfToken.content;
+
+                var boton = form.querySelector('button[type="submit"]');
+                if (boton) boton.disabled = true;
+
+                fetch('/api/users/crear-pendiente', {
+                    method: 'POST',
+                    headers: headers,
+                    credentials: 'same-origin',
+                    body: JSON.stringify(data)
+                }).then(function (resp) {
+                    var tipo = resp.headers.get('Content-Type') || '';
+                    return resp.text().then(function (cuerpo) {
+                        var texto = (cuerpo || '').trim();
+                        var datos = null;
+                        if (tipo.indexOf('json') !== -1 && texto.charAt(0) !== '<') {
+                            try { datos = JSON.parse(texto); } catch (e) { datos = null; }
+                        }
+                        if (datos === null) {
+                            mensaje('Sesión caducada', 'Sesión caducada, vuelve a iniciar sesión.', 'warning');
+                            return;
+                        }
+                        if (resp.ok) {
+                            if (datos.emailEnviado === false) {
+                                mensaje('Usuario creado',
+                                    'Usuario creado, pero el email no se pudo enviar. '
+                                    + (datos.motivo ? escapar(datos.motivo) + ' ' : '')
+                                    + 'Puedes reenviarlo o copiar el enlace desde la lista de usuarios.', 'warning');
+                            } else {
+                                mensaje('Usuario creado',
+                                    escapar(datos.message || 'Usuario creado. Se ha enviado el email de activación.'), 'success');
+                            }
+                            limpiar(form);
+                        } else {
+                            mensaje('Error',
+                                escapar(datos.message || 'No se pudo crear el usuario.'), 'danger');
+                        }
+                    });
+                }, function () {
+                    mensaje('Error', 'Fallo de conexión.', 'danger');
+                }).then(function () {
+                    if (boton) boton.disabled = false;
+                });
+            }
+
+            if (!window.__crearUsuarioInit) {
+                window.__crearUsuarioInit = true;
+                $(document).on('submit', '#formCrearUsuario', function (event) {
                     event.preventDefault();
-                    
+                    var form = this;
+                    prepararFormulario();
                     if (form.checkValidity() === false) {
                         event.stopPropagation();
                         form.classList.add('was-validated');
                         return;
                     }
-
-                    var formData = new FormData(form);
-                    var data = Object.fromEntries(formData.entries());
-                    data.roles = formData.getAll('roles'); 
-                    data.twoFactorEnabled = formData.get('twoFactorEnabled') === 'on';
-
-                    try {
-                        var csrfHeader = document.querySelector('meta[name="_csrf_header"]');
-                        var csrfToken = document.querySelector('meta[name="_csrf"]');
-
-                        var headers = { 'Content-Type': 'application/json' };
-                        if(csrfHeader && csrfToken) {
-                            headers[csrfHeader.content] = csrfToken.content;
-                        }
-
-                        var response = await fetch('/api/users/crear-pendiente', {
-                            method: 'POST',
-                            headers: headers,
-                            body: JSON.stringify(data)
-                        });
-
-                        if (response.ok) {
-                            mostrarMensaje('Usuario Creado', 'Usuario guardado en estado PENDIENTE. Se ha enviado un correo electrónico con el enlace de activación.', 'success');
-                            form.reset();
-                            form.classList.remove('was-validated');
-                            if(pwdInput) {
-                                pwdInput.value = "";
-                            }
-                        } else {
-                            var err = await response.json();
-                            mostrarMensaje('Error', err.message || 'Ocurrió un error al crear.', 'danger');
-                        }
-                    } catch (error) {
-                         mostrarMensaje('Error', 'Fallo de conexión.', 'danger');
-                    }
-                }, false);
-            }, false);
-        })();
+                    enviar(form);
+                });
+                $(document).on('ajaxComplete', prepararFormulario);
+            }
+            $(prepararFormulario);
+        })(window.jQuery);
     </script>
 </div>
 </body>

@@ -1,100 +1,87 @@
 package com.bolsadeideas.springboot.app.controllers;
 
-import com.bolsadeideas.springboot.app.models.dao.ActivationTokenRepository;
-import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
-import com.bolsadeideas.springboot.app.models.dto.PasswordActivationDTO;
 import com.bolsadeideas.springboot.app.models.dto.UserCreationDTO;
-import com.bolsadeideas.springboot.app.models.entity.ActivationToken;
-import com.bolsadeideas.springboot.app.models.entity.Role;
-import com.bolsadeideas.springboot.app.models.entity.User;
-import com.bolsadeideas.springboot.app.models.entity.UserStatus;
-import com.bolsadeideas.springboot.app.models.service.EmailService; // Force recompile
-import com.bolsadeideas.springboot.app.models.service.UserService;
-import com.bolsadeideas.springboot.app.util.SecurityUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.bolsadeideas.springboot.app.models.service.InvitacionUsuarioService;
+import com.bolsadeideas.springboot.app.models.service.InvitacionUsuarioService.Invitacion;
+import com.bolsadeideas.springboot.app.models.service.ResultadoEnvio;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-import java.util.UUID;
-
-
+/**
+ * P-145: alta de usuarios de empresa (PENDIENTE de activacion) y su enlace de activacion. Solo ROLE_ADMIN de la
+ * empresa (SecurityConfig). Los errores salen siempre como JSON {@code {"message": ...}} (UserApiErrorAdvice).
+ * El enlace y el token nunca se registran en el log.
+ */
 @RestController
 @RequestMapping("/api/users")
 public class UserRegistrationRestController {
 
-    @Autowired
-    private UserService userService;
+    private final InvitacionUsuarioService invitaciones;
 
-    @Autowired
-    private RoleRepository roleRepository;
-
-    @Autowired
-    private ActivationTokenRepository tokenRepository;
-
-    @Autowired
-    private EmailService emailService;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
+    public UserRegistrationRestController(InvitacionUsuarioService invitaciones) {
+        this.invitaciones = invitaciones;
+    }
 
     @PostMapping("/crear-pendiente")
-    @Transactional
-    public ResponseEntity<?> createUserPending(@RequestBody UserCreationDTO dto, Authentication authentication) throws javax.mail.MessagingException {
-
-        User administrador = authentication == null ? null : userService.findByUsername(authentication.getName());
-        if (administrador == null || administrador.getEmpresa() == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "El administrador no tiene una empresa asignada."));
+    public ResponseEntity<Map<String, Object>> createUserPending(@RequestBody UserCreationDTO dto, Authentication authentication) {
+        if (authentication == null) {
+            throw new AccessDeniedException("Sin sesión");
         }
+        // 1) Se guarda (y se confirma) el usuario con su token; 2) despues se intenta el envio, que nunca lanza.
+        Invitacion invitacion = invitaciones.crearPendiente(dto, authentication.getName());
+        ResultadoEnvio envio = invitaciones.enviarActivacion(invitacion);
 
-        if (userService.findByUsername(dto.getUsername()) != null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "El nombre de usuario ya está registrado en el sistema."));
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (envio.enviado()) {
+            body.put("message", "Usuario creado. Se ha enviado el email de activación.");
+            body.put("emailEnviado", true);
+        } else {
+            body.put("message", "Usuario creado, pero el email no se pudo enviar");
+            body.put("emailEnviado", false);
+            body.put("motivo", envio.motivo());
         }
+        body.put("userId", invitacion.userId());
+        return ResponseEntity.ok(body);
+    }
 
+    @PostMapping("/{id}/reenviar-activacion")
+    public ResponseEntity<Map<String, Object>> reenviarActivacion(@PathVariable Long id) {
+        Invitacion invitacion = invitaciones.regenerarToken(id);
+        ResultadoEnvio envio = invitaciones.enviarActivacion(invitacion);
 
-
-        User newUser = new User();
-        newUser.setUsername(dto.getUsername());
-        newUser.setEmpresa(administrador.getEmpresa());
-        newUser.setEmail(dto.getEmail());
-        newUser.setNombre(dto.getNombre());
-        newUser.setApellido(dto.getApellido());
-        newUser.setPuesto(dto.getPuesto());
-        newUser.setTwoFactorEnabled(dto.isTwoFactorEnabled());
-
-        newUser.setStatus(UserStatus.PENDIENTE_ACTIVACION);
-        newUser.setActive(false); 
-
-        // Generar una contraseña UUID, la real se establecerá luego
-        newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
-
-        // Asignar roles seleccionados de DB
-        if (dto.getRoles() != null && !dto.getRoles().isEmpty()) {
-            Iterable<Role> roles = roleRepository.findAllById(dto.getRoles());
-            for(Role role : roles) {
-               if (!"ROLE_USER".equals(role.getNombre()) && !"ROLE_ADMIN".equals(role.getNombre())) {
-                   return ResponseEntity.badRequest().body(Map.of("message", "Rol no permitido para un usuario de empresa."));
-               }
-               newUser.addRole(role);
-            }
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (envio.enviado()) {
+            body.put("message", "Enlace de activación reenviado.");
+            body.put("emailEnviado", true);
+        } else {
+            body.put("message", "Se ha generado un enlace nuevo, pero el email no se pudo enviar");
+            body.put("emailEnviado", false);
+            body.put("motivo", envio.motivo());
         }
+        return ResponseEntity.ok(body);
+    }
 
-        User savedUser = userService.save(newUser);
+    @PostMapping("/{id}/enlace-activacion")
+    public ResponseEntity<Map<String, Object>> enlaceActivacion(@PathVariable Long id) {
+        Invitacion invitacion = invitaciones.regenerarToken(id);
 
-        String plainToken = SecurityUtils.generateSecureToken();
-        ActivationToken tokenEnt = new ActivationToken();
-        tokenEnt.setTokenHash(SecurityUtils.hashToken(plainToken));
-        tokenEnt.setUser(savedUser);
-        tokenEnt.setExpiryDate(LocalDateTime.now().plusHours(24));
-        tokenRepository.save(tokenEnt);
-
-        emailService.enviarEmailActivacion(savedUser.getEmail(), savedUser.getNombre(), plainToken);
-
-        return ResponseEntity.ok(Map.of("message", "Usuario creado como PENDIENTE de activación."));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("enlace", invitaciones.enlace(invitacion.tokenPlano()));
+        body.put("caduca", invitacion.caduca().atZone(ZoneId.systemDefault()).toOffsetDateTime()
+                .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        body.put("message", "Enlace generado. Caduca en 24 horas. El enlace enviado antes por email ya no sirve.");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 }
