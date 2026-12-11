@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.bolsadeideas.springboot.app.models.service.auditoria.AuditoriaEjecutor;
 
 import java.util.concurrent.TimeUnit;
 
@@ -33,6 +34,13 @@ public class TestConfig {
                 .expireAfterWrite(1, TimeUnit.MINUTES)
         );
         return cacheManager;
+    }
+
+    /** P-120: la auditoría se guarda en el hilo de la prueba (sin esperas). */
+    @Bean
+    @Primary
+    public AuditoriaEjecutor auditoriaEjecutorSincrono() {
+        return AuditoriaEjecutor.sincrono();
     }
 
     @MockBean
