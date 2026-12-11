@@ -1,103 +1,117 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org"
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
-      layout:decorator="admin/admin_layout">
-
+      layout:decorate="~{admin/admin_layout}">
 <head>
     <meta charset="utf-8"/>
-    <title>Gestión de Roles</title>
+    <title>Gestión de roles</title>
+    <style>
+        #rolesPagina .card { border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); overflow: hidden; }
+        #rolesPagina .card-header { background: linear-gradient(135deg, #0062cc, #004085); color: #fff; font-weight: 700; text-transform: uppercase; padding: 15px; }
+        #rolesPagina .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem 0; }
+        #rolesPagina .table-responsive, #rolesPagina .dataTables_wrapper { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        #rolesPagina table.dataTable { width: 100% !important; }
+        #rolesPagina .table td, #rolesPagina .table th { white-space: nowrap; font-size: 14px; padding: 8px; vertical-align: middle; }
+        #rolesPagina .table td.rol-descripcion { white-space: normal; min-width: 12rem; }
+        #rolesPagina .rol-codigo { font-size: 13px; }
+        .roles-fab-wrapper { position: fixed; right: 25px; bottom: 25px; z-index: 1040; }
+        @media (max-width: 575.98px) {
+            #rolesPagina .rol-accion { min-width: 45px; min-height: 45px; padding: 8px !important; font-size: 1.25rem !important; display: inline-flex; align-items: center; justify-content: center; }
+        }
+    </style>
 </head>
 
 <div layout:fragment="content">
-    <div class="container-fluid px-2 px-md-3">
+    <div class="container-fluid px-2 px-md-3" id="rolesPagina">
         <section class="content-header">
             <div class="card">
                 <div class="card-header">
-                    <i class="fas fa-user-shield mr-2"></i> Gestión de Roles
+                    <i class="fas fa-user-shield mr-2"></i> Gestión de roles
                 </div>
 
-                <div class="toolbar">
-                    <button type="button" class="btn btn-outline-primary btn-sm" id="toggleNuevoRol">
-                        <i class="fas fa-plus mr-1"></i> Nuevo Rol
+                <div class="toolbar d-none d-md-flex" data-mobile-fab="static">
+                    <button type="button" class="btn btn-outline-primary btn-sm js-rol-nuevo" id="rolesBtnNuevo">
+                        <i class="fas fa-plus mr-1"></i> Nuevo rol
                     </button>
-                    <a class="btn btn-outline-secondary btn-sm" th:href="@{/users}">
-                        <i class="fas fa-users mr-1"></i> Usuarios
-                    </a>
                 </div>
 
                 <div class="card-body">
-                    <!-- Formulario para nuevo rol -->
-                    <div id="formNuevoRol" style="display:none; margin-bottom: 2rem; padding: 1rem; background: #f8f9fa; border-radius: 8px;">
-                        <form th:action="@{/admin/roles}" method="post" th:object="${role}" class="row align-items-end">
-                            <div class="col-12 col-md-4 mb-2">
-                                <label class="form-label font-weight-bold">Nombre del rol</label>
-                                <input type="text" th:field="*{nombre}" class="form-control form-control-sm" placeholder="Ej: ROLE_USER" required>
-                                <div class="text-danger small" th:if="${#fields.hasErrors('nombre')}" th:errors="*{nombre}"></div>
-                            </div>
-                            <div class="col-12 col-md-4 mb-2">
-                                <label class="form-label font-weight-bold">Descripción</label>
-                                <input type="text" th:field="*{descripcion}" class="form-control form-control-sm" placeholder="Descripción breve" required>
-                                <div class="text-danger small" th:if="${#fields.hasErrors('descripcion')}" th:errors="*{descripcion}"></div>
-                            </div>
-                            <div class="col-6 col-md-2 mb-2 text-center">
-                                <label class="form-label font-weight-bold d-block">Estado</label>
-                                <div class="custom-control custom-switch">
-                                    <input type="checkbox" th:field="*{estado}" class="custom-control-input" id="estadoSwitch">
-                                    <label class="custom-control-label" for="estadoSwitch">Activo</label>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-2 mb-2">
-                                <button type="submit" class="btn btn-primary btn-sm w-100">
-                                    <i class="fas fa-save mr-1"></i> Guardar
-                                </button>
-                            </div>
-                        </form>
-                    </div>
+                    <!-- Avisos flash: el script los muestra con mostrarMensaje y oculta la caja; sin JS quedan visibles -->
+                    <div th:if="${errorMessage}" class="alert alert-danger js-rol-flash" role="alert"
+                         data-tipo="danger" th:text="${errorMessage}"></div>
+                    <output th:if="${successMessage}" class="d-block alert alert-success js-rol-flash"
+                            data-tipo="success" th:text="${successMessage}"></output>
 
-                    <div th:if="${errorMessage}" class="alert alert-danger fade show" th:text="${errorMessage}"></div>
-                    <div th:if="${successMessage}" class="alert alert-success fade show" th:text="${successMessage}"></div>
+                    <!-- Aviso P-134 criterio 14: se quita en la fase 2 (permisos por sección) -->
+                    <output class="d-block alert alert-info mb-3" id="rolesAvisoFase2">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        Tienda y Taller tienen de momento el mismo acceso que un usuario normal; los permisos por sección llegan en la fase 2.
+                    </output>
 
-                    <div class="table-responsive">
-                        <table id="rolesTable" class="table table-striped table-bordered datatable w-100" data-dt="auto">
+                    <div class="table-responsive mt-2">
+                        <table id="rolesTabla" class="table table-striped table-bordered datatable w-100" data-dt="auto">
                             <thead class="table-dark text-center align-middle">
                             <tr>
-                                <th>Nombre</th>
-                                <th>Descripción</th>
-                                <th>Estado</th>
-                                <th>Acciones</th>
+                                <th scope="col" class="all" data-priority="1">Nombre</th>
+                                <th scope="col">Código</th>
+                                <th scope="col">Descripción</th>
+                                <th scope="col">Usuarios</th>
+                                <th scope="col">Estado</th>
+                                <th scope="col" class="all text-center" data-priority="1">Acciones</th>
                             </tr>
                             </thead>
                             <tbody>
-                            <tr th:each="role : ${roles}">
-                                <form th:action="@{/admin/roles/update}" method="post">
-                                    <input type="hidden" name="id" th:value="${role.id}" />
-                                    <td>
-                                        <input type="text" name="nombre" th:value="${role.nombre}" class="form-control form-control-sm" required />
-                                    </td>
-                                    <td>
-                                        <input type="text" name="descripcion" th:value="${role.descripcion}" class="form-control form-control-sm" required />
-                                    </td>
-                                    <td class="text-center align-middle">
-                                        <div class="custom-control custom-checkbox">
-                                            <input type="hidden" name="estado" value="false" />
-                                            <input type="checkbox" name="estado" value="true" th:checked="${role.estado}" class="custom-control-input" th:id="'check' + ${role.id}" />
-                                            <label class="custom-control-label" th:for="'check' + ${role.id}"></label>
-                                        </div>
-                                    </td>
-                                    <td class="text-center align-middle">
-                                        <div class="btn-group">
-                                            <button type="submit" class="btn btn-sm btn-outline-success" title="Actualizar">
-                                                <i class="fas fa-save"></i>
-                                            </button>
-                                </form>
-                                            <form th:action="@{/admin/roles/delete}" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este rol?');">
-                                                <input type="hidden" name="id" th:value="${role.id}" />
-                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar">
-                                                    <i class="fas fa-trash-alt"></i>
-                                                </button>
-                                            </form>
-                                        </div>
-                                    </td>
+                            <tr th:each="role : ${roles}"
+                                th:with="esSistema=${role.sistema or #lists.contains({'ROLE_ADMIN','ROLE_TIENDA','ROLE_TALLER','ROLE_USER'}, role.nombre)},
+                                         numUsuarios=${usuariosPorRol != null and usuariosPorRol.get(role.id) != null ? usuariosPorRol.get(role.id) : 0}"
+                                th:attr="data-rol-id=${role.id}">
+                                <td>
+                                    <span class="font-weight-bold" th:text="${role.nombreVisible}">Tienda</span>
+                                    <span th:if="${esSistema}" class="badge badge-secondary ml-1">Sistema</span>
+                                </td>
+                                <td><code class="rol-codigo" th:text="${role.nombre}">ROLE_TIENDA</code></td>
+                                <td class="rol-descripcion" th:text="${role.descripcion}"></td>
+                                <td class="text-center">
+                                    <span class="badge badge-light border rol-usuarios" th:text="${numUsuarios}"
+                                          th:title="${numUsuarios == 1 ? '1 usuario' : numUsuarios + ' usuarios'}">0</span>
+                                </td>
+                                <td class="text-center">
+                                    <span th:if="${role.estado}" class="badge badge-success">Activo</span>
+                                    <span th:unless="${role.estado}" class="badge badge-danger">Inactivo</span>
+                                </td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-outline-primary btn-sm rol-accion js-rol-editar"
+                                            th:title="'Editar ' + ${role.nombreVisible}"
+                                            th:attr="aria-label='Editar ' + ${role.nombreVisible},data-id=${role.id},data-etiqueta=${role.nombreVisible},data-descripcion=${role.descripcion},data-codigo=${role.nombre},data-estado=${role.estado},data-sistema=${esSistema}">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <th:block th:unless="${esSistema}">
+                                        <button type="button" th:if="${role.estado}"
+                                                class="btn btn-outline-warning btn-sm rol-accion js-rol-toggle"
+                                                th:title="'Desactivar ' + ${role.nombreVisible}"
+                                                th:attr="aria-label='Desactivar ' + ${role.nombreVisible},data-id=${role.id},data-nombre=${role.nombreVisible},data-usuarios=${numUsuarios},data-activo='true'">
+                                            <i class="fas fa-ban"></i>
+                                        </button>
+                                        <button type="button" th:unless="${role.estado}"
+                                                class="btn btn-outline-success btn-sm rol-accion js-rol-toggle"
+                                                th:title="'Activar ' + ${role.nombreVisible}"
+                                                th:attr="aria-label='Activar ' + ${role.nombreVisible},data-id=${role.id},data-nombre=${role.nombreVisible},data-usuarios=${numUsuarios},data-activo='false'">
+                                            <i class="fas fa-check-circle"></i>
+                                        </button>
+                                        <button type="button" th:if="${numUsuarios == 0}"
+                                                class="btn btn-outline-danger btn-sm rol-accion js-rol-eliminar"
+                                                th:title="'Eliminar ' + ${role.nombreVisible}"
+                                                th:attr="aria-label='Eliminar ' + ${role.nombreVisible},data-id=${role.id},data-nombre=${role.nombreVisible}">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                        <button type="button" th:unless="${numUsuarios == 0}" disabled="disabled"
+                                                class="btn btn-outline-danger btn-sm rol-accion"
+                                                th:title="${numUsuarios == 1 ? 'Tiene 1 usuario' : 'Tiene ' + numUsuarios + ' usuarios'}"
+                                                th:attr="aria-label='No se puede eliminar ' + ${role.nombreVisible} + ': ' + ${numUsuarios == 1 ? 'tiene 1 usuario' : 'tiene ' + numUsuarios + ' usuarios'}">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </th:block>
+                                </td>
                             </tr>
                             </tbody>
                         </table>
@@ -105,21 +119,246 @@
                 </div>
             </div>
         </section>
+
+        <!-- Formularios de activar/desactivar y eliminar: fuera de la tabla (sin <form> dentro de <tr>) -->
+        <form id="rolesFormToggle" th:action="@{/superadmin/roles/toggle}" method="post" class="d-none">
+            <input type="hidden" name="id" value=""/>
+        </form>
+        <form id="rolesFormEliminar" th:action="@{/superadmin/roles/delete}" method="post" class="d-none">
+            <input type="hidden" name="id" value=""/>
+        </form>
+
+        <!-- Modal: nuevo rol -->
+        <div class="modal fade" id="rolesModalNuevo" tabindex="-1" role="dialog" aria-labelledby="rolesModalNuevoTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <form class="modal-content" id="rolesFormNuevo" th:action="@{/superadmin/roles}" method="post">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title" id="rolesModalNuevoTitulo"><i class="fas fa-plus mr-1"></i> Nuevo rol</h5>
+                        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="rolNuevoEtiqueta" class="font-weight-bold">Nombre visible</label>
+                            <input type="text" id="rolNuevoEtiqueta" name="etiqueta" class="form-control" maxlength="60" required="required"
+                                   placeholder="Ej.: Contable" autocomplete="off"/>
+                            <small class="form-text text-muted" id="rolNuevoCodigo" aria-live="polite">Código: <code>ROLE_…</code> (se genera a partir del nombre)</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="rolNuevoDescripcion" class="font-weight-bold">Descripción</label>
+                            <textarea id="rolNuevoDescripcion" name="descripcion" class="form-control" maxlength="255" rows="2"></textarea>
+                        </div>
+                        <div class="custom-control custom-switch">
+                            <input type="checkbox" id="rolNuevoEstado" name="estado" value="true" class="custom-control-input" checked="checked"/>
+                            <input type="hidden" name="_estado" value="on"/>
+                            <label class="custom-control-label" for="rolNuevoEstado">Activo</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-save mr-1"></i> Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal: editar rol (un único formulario; el código es de solo lectura y no se envía) -->
+        <div class="modal fade" id="rolesModalEditar" tabindex="-1" role="dialog" aria-labelledby="rolesModalEditarTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <form class="modal-content" id="rolesFormEditar" th:action="@{/superadmin/roles/update}" method="post">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title" id="rolesModalEditarTitulo"><i class="fas fa-edit mr-1"></i> Editar rol</h5>
+                        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="id" id="rolEditarId" value=""/>
+                        <div class="form-group">
+                            <label for="rolEditarCodigo" class="font-weight-bold">Código</label>
+                            <input type="text" id="rolEditarCodigo" class="form-control-plaintext" readonly="readonly"/>
+                        </div>
+                        <div class="form-group">
+                            <label for="rolEditarEtiqueta" class="font-weight-bold">Nombre visible</label>
+                            <input type="text" id="rolEditarEtiqueta" name="etiqueta" class="form-control" maxlength="60" required="required" autocomplete="off"/>
+                        </div>
+                        <div class="form-group">
+                            <label for="rolEditarDescripcion" class="font-weight-bold">Descripción</label>
+                            <textarea id="rolEditarDescripcion" name="descripcion" class="form-control" maxlength="255" rows="2"></textarea>
+                        </div>
+                        <!-- Solo en roles que no son del sistema: en los del sistema el script la oculta y la deshabilita
+                             (con su _estado), así no se envía y el estado no cambia -->
+                        <div class="custom-control custom-switch" id="rolEditarEstadoGrupo">
+                            <input type="checkbox" id="rolEditarEstado" name="estado" value="true" class="custom-control-input"/>
+                            <input type="hidden" id="rolEditarEstadoMarcador" name="_estado" value="on"/>
+                            <label class="custom-control-label" for="rolEditarEstado">Activo</label>
+                        </div>
+                        <p class="text-muted small mb-0 d-none" id="rolEditarSistemaAviso">
+                            <i class="fas fa-lock mr-1"></i> Rol del sistema: no se puede desactivar ni eliminar.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-save mr-1"></i> Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Acceso rápido en móvil: el mismo que la barra de escritorio -->
+        <div class="roles-fab-wrapper d-block d-md-none">
+            <div class="fab-menu" id="rolesFabMenu">
+                <div class="fab-item-container">
+                    <span class="fab-label">Nuevo rol</span>
+                    <button type="button" class="fab-item bg-success text-white border-0 js-rol-nuevo" id="rolesFabNuevo" title="Nuevo rol" aria-label="Nuevo rol">
+                        <i class="fas fa-plus"></i>
+                    </button>
+                </div>
+            </div>
+            <button type="button" class="fab-btn bg-primary text-white" id="rolesFabMain" aria-label="Acciones de roles">
+                <i class="fas fa-plus"></i>
+            </button>
+        </div>
     </div>
 </div>
 
 <div layout:fragment="script">
     <script>
-        $(document).ready(function() {
-            $('#toggleNuevoRol').click(function() {
-                $('#formNuevoRol').slideToggle();
-            });
+        (function () {
+            'use strict';
 
-            setTimeout(() => {
-                $('.alert').fadeOut();
-            }, 3000);
-        });
+            function escapar(texto) {
+                return $('<div>').text(texto == null ? '' : String(texto)).html();
+            }
+
+            // Mismo cálculo que RoleService.generarCodigo (solo informativo: el código real lo genera el servidor).
+            function codigoDe(etiqueta) {
+                var base = (etiqueta || '').trim().normalize('NFD').replace(/[̀-ͯ]+/g, '');
+                base = base.toUpperCase()
+                    .replace(/[\s\-]+/g, '_')
+                    .replace(/[^A-Z0-9_]/g, '')
+                    .replace(/_+/g, '_')
+                    .replace(/^_+/, '');
+                while (base.indexOf('ROLE_') === 0) {
+                    base = base.substring(5).replace(/^_+/, '');
+                }
+                base = base.replace(/_+$/, '');
+                return base ? 'ROLE_' + base : '';
+            }
+
+            function confirmar(titulo, cuerpo) {
+                if (typeof window.mostrarConfirmacion === 'function') {
+                    return window.mostrarConfirmacion(titulo, cuerpo);
+                }
+                return Promise.resolve(false);
+            }
+
+            function enviar(formId, id) {
+                var form = document.getElementById(formId);
+                if (!form) return;
+                form.querySelector('input[name="id"]').value = id;
+                form.submit();
+            }
+
+            function cerrarFab() {
+                $('#rolesFabMain').removeClass('active');
+                $('#rolesFabMenu').removeClass('show');
+            }
+
+            // Inicialización de la página (idempotente): avisos flash con mostrarMensaje, una sola vez cada uno.
+            function init() {
+                if (!document.getElementById('rolesPagina')) return;
+                $('#rolesPagina .js-rol-flash').not('[data-mostrado]').each(function () {
+                    var $aviso = $(this);
+                    $aviso.attr('data-mostrado', 'true');
+                    if (typeof window.mostrarMensaje === 'function') {
+                        var exito = $aviso.attr('data-tipo') === 'success';
+                        window.mostrarMensaje(exito ? 'Roles' : 'No se ha podido guardar',
+                            escapar($aviso.text().trim()), exito ? 'success' : 'danger');
+                        $aviso.addClass('d-none');
+                    }
+                });
+            }
+
+            // Manejadores delegados en document, registrados una sola vez aunque la página se cargue por AJAX.
+            if (!window.__rolesPaginaManejadores) {
+                window.__rolesPaginaManejadores = true;
+
+                $(document).on('click', '#rolesFabMain', function () {
+                    $(this).toggleClass('active');
+                    $('#rolesFabMenu').toggleClass('show');
+                });
+
+                $(document).on('click', '.js-rol-nuevo', function () {
+                    cerrarFab();
+                    var form = document.getElementById('rolesFormNuevo');
+                    if (form) form.reset();
+                    $('#rolNuevoEtiqueta').trigger('input');
+                    $('#rolesModalNuevo').modal('show');
+                });
+
+                $(document).on('shown.bs.modal', '#rolesModalNuevo', function () {
+                    $('#rolNuevoEtiqueta').trigger('focus');
+                });
+
+                $(document).on('input', '#rolNuevoEtiqueta', function () {
+                    var codigo = codigoDe(this.value);
+                    $('#rolNuevoCodigo').html(codigo
+                        ? 'Código: <code>' + escapar(codigo) + '</code>'
+                        : 'Código: <code>ROLE_…</code> (se genera a partir del nombre)');
+                });
+
+                $(document).on('click', '.js-rol-editar', function () {
+                    var $b = $(this);
+                    var sistema = $b.attr('data-sistema') === 'true';
+                    $('#rolEditarId').val($b.attr('data-id'));
+                    $('#rolEditarCodigo').val($b.attr('data-codigo'));
+                    $('#rolEditarEtiqueta').val($b.attr('data-etiqueta') || '');
+                    $('#rolEditarDescripcion').val($b.attr('data-descripcion') || '');
+                    $('#rolEditarEstado').prop('checked', $b.attr('data-estado') === 'true');
+                    // En los roles del sistema no se envía el estado (queda como está).
+                    $('#rolEditarEstadoGrupo').toggleClass('d-none', sistema);
+                    $('#rolEditarEstado, #rolEditarEstadoMarcador').prop('disabled', sistema);
+                    $('#rolEditarSistemaAviso').toggleClass('d-none', !sistema);
+                    $('#rolesModalEditar').modal('show');
+                });
+
+                $(document).on('click', '.js-rol-toggle', function () {
+                    var $b = $(this);
+                    var activo = $b.attr('data-activo') === 'true';
+                    var nombre = escapar($b.attr('data-nombre'));
+                    var usuarios = parseInt($b.attr('data-usuarios'), 10) || 0;
+                    var cuerpo;
+                    if (activo) {
+                        cuerpo = '¿Desactivar el rol <strong>' + nombre + '</strong>?';
+                        if (usuarios > 0) {
+                            cuerpo += '<br><small>' + (usuarios === 1 ? 'Su usuario perderá' : 'Sus ' + usuarios + ' usuarios perderán')
+                                + ' los permisos de este rol en su siguiente inicio de sesión.</small>';
+                        }
+                    } else {
+                        cuerpo = '¿Activar el rol <strong>' + nombre + '</strong>?';
+                    }
+                    var id = $b.attr('data-id');
+                    confirmar(activo ? 'Desactivar rol' : 'Activar rol', cuerpo).then(function (ok) {
+                        if (ok) enviar('rolesFormToggle', id);
+                    });
+                });
+
+                $(document).on('click', '.js-rol-eliminar', function () {
+                    var $b = $(this);
+                    var id = $b.attr('data-id');
+                    confirmar('Eliminar rol', '¿Eliminar el rol <strong>' + escapar($b.attr('data-nombre'))
+                        + '</strong>? Esta acción no se puede deshacer.').then(function (ok) {
+                        if (ok) enviar('rolesFormEliminar', id);
+                    });
+                });
+
+                $(document).on('ajaxComplete', init);
+            }
+
+            $(init);
+        })();
     </script>
 </div>
-
 </html>

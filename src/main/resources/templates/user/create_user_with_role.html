@@ -73,20 +73,8 @@
                             <div class="form-group col-md-12 mb-3">
                                 <label class="font-weight-bold"><i class="fas fa-user-shield mr-1 text-primary"></i> Asigna role(s)</label>
                                 <select multiple="true" th:field="*{roles}" class="form-control">
-                                    <!-- SUPER_ADMIN solo visible para SUPER_ADMIN -->
-                                    <th:block th:each="role : ${rolesList}">
-                                        <option
-                                            th:if="${role.nombre != 'ROLE_SUPER_ADMIN'}"
-                                            th:text="${role.nombre}"
-                                            th:value="${role.id}">
-                                        </option>
-                                        <option
-                                            th:if="${role.nombre == 'ROLE_SUPER_ADMIN'}"
-                                            sec:authorize="hasRole('SUPER_ADMIN')"
-                                            th:text="${role.nombre}"
-                                            th:value="${role.id}">
-                                        </option>
-                                    </th:block>
+                                    <!-- P-134: rolesList son los roles asignables (activos y sin superadministrador) -->
+                                    <option th:each="role : ${rolesList}" th:value="${role.id}" th:text="${role.nombreVisible}"></option>
                                 </select>
                             </div>
                         </div>
