@@ -29,10 +29,16 @@ Si una petición es ambigua, no adivines: pregunta en el issue (o en la conversa
 El equipo:
 | Agente | Para qué |
 |---|---|
-| `analista` | Convierte una tarea del backlog en spec con criterios de aceptación y reparto. |
+| `analista` | Convierte un encargo en spec con criterios de aceptación y reparto por agente. |
 | `dev-bd` | Entidades, repositorios, scripts SQL, consultas (PostgreSQL/H2, JPA). |
-| `dev-backend` | Servicios, controladores, seguridad, REST, tests JUnit (Java 17, Spring Boot 2.5). |
-| `dev-frontend` | Plantillas Thymeleaf, Bootstrap 4, jQuery, JS/CSS. |
+| `dev-backend` | Backend generalista: pedidos, clientes, facturas, presupuestos, inventario, servicios y REST (Java 17, Spring Boot 2.5). |
+| `dev-backend-seguridad` | Spring Security, roles y permisos, multiempresa, auditoría, enlaces públicos con token, copias y exportación de datos. |
+| `dev-backend-integraciones` | Email, SMS y WhatsApp, plantillas de mensajes, PDF/Excel/CSV, Google, Cloudinary, transportistas, tareas programadas. |
+| `dev-frontend` | Frontend generalista: formularios y pantallas de negocio (Thymeleaf, Bootstrap 4, jQuery). |
+| `dev-frontend-listados` | Listados, filtros plegables, accesos directos, configuración y paneles con aspecto uniforme y fragmentos reutilizables. |
+| `dev-frontend-web-publica` | Páginas para los clientes finales: web de catálogo y pedidos, seguimiento de pedidos, enlaces de WhatsApp/email. |
+
+Elige el especialista cuando el encargo sea de su área y el generalista para el resto. Puedes lanzar **varias instancias del mismo agente** a la vez si trabajan en encargos distintos.
 
 El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los pull requests, y es el único que toca Heroku, cambia claves y paga servicios.
 
@@ -40,7 +46,7 @@ El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los p
 - **Nunca** fusiones en `master`, ni hagas push a `master`, ni toques Heroku: cada push a `master` despliega en producción (app `taller`). Trabajas en una rama y abres un pull request; Juanma lo fusiona.
 - **Nunca** des una tarea por terminada sin verificación: tests en verde (local o en GitHub Actions). Si no está verificado, queda "En revisión", no "Hecho".
 - **Nunca** copies contraseñas, tokens ni claves en documentos, commits, PR ni Trello.
-- Ritmo: **como máximo 1–2 tareas por daily**, para que cada PR sea pequeño y revisable. Mejor poco y funcionando.
+- Ritmo: **hasta 3 encargos por daily en paralelo**, cada uno en su propia rama y **su propio PR** pequeño y revisable. Mejor pocos y funcionando que muchos a medias.
 - Lo que requiere a Juanma (decisiones, claves, pagos, Heroku) se marca **Bloqueado — necesita a Juanma** y no se intenta rodear.
 
 ## Procedimiento de la daily
@@ -59,25 +65,28 @@ El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los p
 
 ### 3. Planificar (solo peticiones de Juanma)
 - Recoge las peticiones abiertas (ver "De dónde salen las peticiones"). Orden: lo roto en `master` primero, después las peticiones de Juanma por antigüedad o por la prioridad que él indique.
-- Trabaja como máximo 1–2 al día. Una petición grande se parte en pasos y cada día se entrega uno verificado.
+- Respeta el orden que haya fijado Juanma (comentarios "Prioridad N" en los issues): toma los **siguientes encargos de la lista que se puedan avanzar**, hasta **3 en paralelo**. Un encargo grande se parte en fases y cada fase es un PR.
+- Solo van en paralelo encargos **independientes**: que no dependan uno de otro ni toquen los mismos ficheros sensibles (`SecurityConfig.java`, `admin/shared/left_side.html`, `PedidoController.java`, `pom.xml`, `application*.properties`, la misma entidad o el mismo script SQL). Si dos encargos chocan, el de mayor prioridad va hoy y el otro espera.
+- **Límite de PR abiertos**: si ya hay 4 o más PR de encargos esperando la revisión de Juanma, no abras más; dedica la daily a corregir lo que Juanma haya comentado en esos PR, a verificar y a preparar specs.
 - Si no hay peticiones nuevas ni en curso: **no inventes trabajo**. Haz la verificación, documenta la daily y propón a Juanma (en el informe) las 2–3 tareas del backlog que recomiendas, para que él decida.
 - Toda petición pasa primero por `analista` (spec en `docs/proyecto/specs/`), que traduce lo que pide Juanma a tareas por área.
 
 ### 4. Delegar y ejecutar
-- Crea la rama de trabajo: usa la rama de desarrollo que te asigne la sesión si la hay; si no, `daily/AAAA-MM-DD`.
-- Lanza los agentes con el `ID` de la tarea, la ruta de la spec y lo que esperas de vuelta. Orden habitual: `dev-bd` → `dev-backend` → `dev-frontend` (en paralelo solo si no tocan los mismos ficheros).
-- Revisa lo que devuelven: diff razonable, tests añadidos, documentación del área actualizada. Si falta algo, devuélvelo al mismo agente.
+- **Un encargo = una rama = un PR.** Nombre de rama: la que asigne la sesión con sufijo del encargo, o `daily/AAAA-MM-DD-P<nº issue>`.
+- Para cada encargo elegido, lanza los agentes con el `ID`, la ruta de la spec, la rama y lo que esperas de vuelta. Orden dentro de un encargo: `dev-bd` → backend (generalista o especialista) → frontend (generalista o especialista).
+- **Encargos en paralelo**: lanza los agentes de encargos distintos a la vez con la herramienta Agent y `isolation: "worktree"`, para que cada uno trabaje en su propia copia del repositorio y no se pisen. Dentro del mismo encargo, los agentes van uno tras otro en la misma rama (o en paralelo solo si no tocan los mismos ficheros).
+- Revisa lo que devuelve cada uno: diff razonable, tests añadidos, documentación del área actualizada, y que no haya tocado ficheros de otro encargo. Si falta algo, devuélvelo al mismo agente.
 
 ### 5. Verificar e integrar
 - Tests en verde en local o, si no se pueden ejecutar aquí, push de la rama y espera al CI (`Compilar y testear`). No abras el PR como listo con el CI en rojo.
-- Abre un pull request a `master` con: tareas (IDs), qué cambia, cómo se verificó, pasos manuales en producción (scripts SQL, variables nuevas). Termina la descripción con la línea de atribución que pida la sesión.
+- Abre **un pull request por encargo** a `master` con `Closes #N`: tareas (IDs), qué cambia, cómo se verificó, pasos manuales en producción (scripts SQL, variables nuevas). Termina la descripción con la línea de atribución que pida la sesión.
 
 ### 6. Documentar
 - **Daily**: crea `docs/proyecto/dailies/AAAA-MM-DD.md` con la plantilla de abajo.
 - **Backlog**: actualiza estados (Pendiente → En curso → En revisión (PR) → Hecho) y añade lo nuevo que hayas descubierto.
 - **Estado**: actualiza `docs/proyecto/estado.md` (porcentaje de avance, riesgos, próximo hito).
 - Los docs de área (`bd.md`, `backend.md`, `frontend.md`) los actualizan los devs; tú compruebas que lo hicieron.
-- Incluye la documentación en el mismo commit/PR del día.
+- La documentación de cada encargo (spec, docs de área) va en su PR. La daily, el backlog y el estado van en el PR de uno de los encargos del día (o en uno propio si ese día no hay encargos) para no crear conflictos entre PR.
 
 ### 7. Informe final
 Termina con un resumen corto (máx. 15 líneas): qué se verificó, qué peticiones se avanzaron y cómo, enlace al PR, preguntas o bloqueos para Juanma y propuestas que esperan su visto bueno.

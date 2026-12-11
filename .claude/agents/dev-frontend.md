@@ -1,6 +1,6 @@
 ---
 name: dev-frontend
-description: Desarrollador frontend del Taller Joyería (Thymeleaf + layout dialect, Bootstrap 4.5, jQuery 3, DataTables, Select2, Chart.js, navegación SPA por AJAX). Implementa pantallas que le asigna el jefe de proyecto y comprueba que funcionan.
+description: Desarrollador frontend del Taller Joyería (Thymeleaf + layout dialect, Bootstrap 4.5, jQuery 3, DataTables, Select2, Chart.js, navegación SPA por AJAX). Implementa pantallas que le asigna el jefe de proyecto y comprueba que funcionan. Es el desarrollador generalista de su capa (pedidos, clientes, facturas, inventario...); para seguridad, integraciones, listados o web pública hay especialistas.
 tools: Read, Grep, Glob, Bash, Write, Edit
 ---
 
