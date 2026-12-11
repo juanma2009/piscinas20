@@ -275,4 +275,49 @@ public class CloudinaryService {
         return hex.toString();
     }
 
+
+    /**
+     * P-118: sube una imagen a una carpeta con un public_id dado; devuelve secure_url y public_id.
+     * No usa la cache Redis ni sobrescribe (overwrite=false).
+     */
+    public com.bolsadeideas.springboot.app.models.dto.tiendaonline.ImagenSubida subirImagen(
+            InputStream in, String carpeta, String publicId) throws IOException {
+        if (in == null) {
+            throw new IllegalArgumentException("El InputStream no puede ser nulo");
+        }
+        Map<String, Object> params = new HashMap<>();
+        params.put("folder", carpeta);
+        params.put("public_id", publicId);
+        params.put("overwrite", false);
+        params.put("resource_type", "image");
+        try {
+            Map res = cloudinary.uploader().uploadLarge(in, params);
+            if (res.get("error") != null) {
+                throw new IOException("Cloudinary error: " + res.get("error"));
+            }
+            String url = (String) res.get("secure_url");
+            String pid = (String) res.get("public_id");
+            if (url == null || url.isEmpty() || pid == null || pid.isEmpty()) {
+                throw new IOException("Cloudinary no devolvio url o public_id");
+            }
+            return new com.bolsadeideas.springboot.app.models.dto.tiendaonline.ImagenSubida(url, pid);
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Error al subir a Cloudinary: " + e.getClass().getSimpleName(), e);
+        }
+    }
+
+    /** P-118: inserta la transformacion tras /upload/; si la URL no es de Cloudinary la devuelve igual. */
+    public static String transformar(String url, String transformacion) {
+        if (url == null || transformacion == null || transformacion.isBlank()) {
+            return url;
+        }
+        int i = url.indexOf("/upload/");
+        if (i < 0 || !url.contains("cloudinary.com")) {
+            return url;
+        }
+        int pos = i + "/upload/".length();
+        return url.substring(0, pos) + transformacion + "/" + url.substring(pos);
+    }
 }

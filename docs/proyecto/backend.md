@@ -229,3 +229,9 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - `AppSms` (ya `@Service`, ahora inyectado en `AvisoPedidoTerminadoService`): la credencial de Infobip y el remitente siguen escritos en el código (T-001, bloqueado: necesita a Juanma). Además usa `System.out`/`printStackTrace` en sus `catch` y tiene un campo `PedidoService` sin uso; no se ha tocado en P-126.
 - `Pedido.fechaEnvioSms` es `@Temporal(DATE)`: en BD se pierde la hora del envío (la ficha mostraría 00:00). Pasarlo a `TIMESTAMP` corresponde a dev-bd.
 - `POST /pedidos/form` responde `success: true` aunque falle `pedidoService.save` en una actualización (anterior a P-126).
+
+## P-118 F1: fotos de la Tienda online (integraciones)
+- `CloudinaryService.subirImagen(InputStream, carpeta, publicId)` devuelve `ImagenSubida(url, publicId)` (image, overwrite=false, sin Redis) y `transformar(url, transformacion)` inserta la transformacion tras `/upload/`.
+- `TiendaJoyaFotoService`: maximo 6 fotos por joya; valida tipo, extension, 10 MB y firma real (JPEG/PNG/WebP) antes de llamar a Cloudinary; carpeta `tienda/{empresaId}/{joyaId}`, `public_id` UUID; borrado por `public_id` (si falla, solo WARN).
+- `TiendaOnlineFotoController` en `/tienda-online/joyas/{id}/fotos` (fuera de `/api/**`, con CSRF). Respuestas `{ "fotos": [{id,url,miniatura,principal,orden}], "pasadaABorrador": bool }`; errores `{ "message": ... }` (400, 404, 502).
+- Tests: `TiendaJoyaFotoServiceTest`, `CloudinaryServiceTransformarTest` (sin Cloudinary real).
