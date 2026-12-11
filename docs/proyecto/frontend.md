@@ -132,3 +132,22 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes de `Factura` (dev-bd, `b
 ### Pruebas
 - `src/test/java/.../controllers/FacturaListadoTemplatesTest.java`: procesa `factura/listarFactura` y `factura/listarFacturaCon` con el layout y dos facturas (una con `total` null, base 100, IVA 21 €, IRPF 15 % → "106,00 €"; otra sin líneas con `total` 121,0 → "121,00 €") y comprueba el Total y las acciones (Ver, Enviar al gestor / Reenviar) en ambas filas; y las líneas de totales de `factura/form.html` en modo vista (base 100,00, retención 15,00, total 106,00; redondeo HALF_UP 10,30 × 15 % → 1,55; total guardado 121,00). P-20261209-1: casillas `facturaIds` en cada fila dentro de `#formEnviarGestor` y `#seleccionarTodas`; columnas de casillas y Acciones con `class="all"`; sin `data-dt-control` en `#tablaFacturas`; `data-dt-paging="false"` en las dos tablas; con 25 facturas (3 páginas) un único `ul.pagination` dentro de `.factura-paginador.d-flex.justify-content-end` y, con una sola página, ninguno; acciones `btn-outline-*` con `factura-accion` en los dos listados y sin `btn-link`.
 - P-133 (DataTables en castellano): `fileScriptDefineLosTextosDeDataTablesEnCastellanoSinCdn` (sin `cdn.datatables.net/plug-ins`, define "Buscar:", "Siguiente", "Anterior", "Mostrar _MENU_ registros"… antes de los defaults), `ningunaPlantillaNiScriptPropioCargaTraduccionesDeDataTablesDelCdn` (recorre `templates/**/*.html` y `static/js/**/*.js`: sin `plug-ins` del CDN ni `language: { url: ... }`) y `paginadorDelServidorEnCastellano`.
+
+
+## Tienda online, gestión (P-118 F1)
+
+Spec: `docs/proyecto/specs/P-118-web-clientes.md`. Solo Administrador de empresa (lo exige `TiendaOnlineAcceso` en el controlador). **Sin enlace en el menú** (`left_side.html` no se toca; la sección se abre por `/tienda-online/joyas`).
+
+### Pantallas (`templates/tiendaonline/`)
+- **`listado.html`** (`joyas` Page, `preciosDesde`, `filtro`, `categorias`, `sinMetales`): aspecto del listado de pedidos con filtros plegables y FAB de `fragmentos/listado-plegable.html` (`botonFiltros`/`fab` con id `tiendaFiltros`; filtros: categoría, estado Publicada/Borrador, referencia o nombre). Tabla `datatable` (`data-dt-paging="false"`) con referencia, nombre, categoría, "Precio desde", estado y acciones Editar/Eliminar. Paginación propia del servidor (conserva los filtros). Aviso si no hay metales configurados.
+- **`form.html`** (`joya` TiendaJoyaForm, `categorias`, `sinMetales`, `joyaId`, `fotos`, `ejemplosPrecio`): datos, precio base, orden, publicada, una fila por metal (casilla + suplemento, que se deshabilita si no se admite), bicolor con su suplemento, nombre de la medida, obligatoriedad y medidas como etiquetas (`name="medidas"` repetido), errores por campo con `#fields`. Precios de ejemplo al editar. El bloque de fotos solo existe al editar.
+- **`eliminar.html`**: confirmación con `POST` (el nombre se pinta con `th:text`).
+- **`fragmentos.html`**: `accesoNueva` (acceso "Nueva joya" del FAB).
+
+### JavaScript
+- `static/js/tienda-joya-form.js` (`window.TiendaJoyaForm.init`, idempotente, se relanza en `ajaxComplete`): suplemento solo si el metal se admite, bloque bicolor visible según la casilla, medidas (Enter añade, sin duplicados, nunca envía el formulario) y validación previa con `mostrarMensaje`.
+- `static/js/tienda-fotos.js` (`window.TiendaFotos.init`): contenedor `#tiendaFotos` con `data-url`, `data-csrf-header`, `data-csrf-token`. Subida múltiple (`fotos[]`), borrar (con `mostrarConfirmacion`), hacer principal y reordenar con botones anterior/siguiente (sirven en móvil; sin arrastrar). Valida en cliente hasta 6 fotos, JPEG/PNG/WebP y 10 MB. Los errores del servidor (`{"message"}`) y la sesión caducada (respuesta que no es JSON) salen por `mostrarMensaje`; si `pasadaABorrador`, desmarca "Publicada" y avisa. Todo el DOM se construye con `textContent`.
+
+### Pruebas
+- `TiendaOnlineTemplatesTest` (`@WebMvcTest` con la `SecurityConfig` real y usuario ADMIN con `CustomUserDetails`): listado (filas, precio, escape de HTML, filtros, FAB, aviso sin metales), listado vacío, formulario nuevo (sin fotos) y de edición (gestor de fotos con CSRF) y confirmación de borrado.
+- Revisado con Playwright a 390 y 1600 px (sin desborde horizontal; subida, tipo no válido, borrado con confirmación y medidas con la API simulada).

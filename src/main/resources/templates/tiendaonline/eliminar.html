@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo}">Eliminar joya</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="container-fluid pt-3 px-2 px-md-3">
+        <div class="card" style="max-width:640px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.08)">
+            <div class="card-header bg-danger text-white font-weight-bold text-uppercase">
+                <i class="fas fa-trash mr-2" aria-hidden="true"></i> <span th:text="${titulo}">Eliminar joya</span>
+            </div>
+            <div class="card-body">
+                <p>¿Seguro que quieres eliminar la joya <strong th:text="${joyaNombre}">Anillo</strong>?
+                    Se borrarán también sus fotos, metales y medidas. Esta acción no se puede deshacer.</p>
+                <form id="formEliminarJoya" th:action="@{'/tienda-online/joyas/' + ${joyaId} + '/eliminar'}" method="post" class="d-flex flex-wrap">
+                    <button type="submit" class="btn btn-danger mr-2 mb-2"><i class="fas fa-trash mr-1" aria-hidden="true"></i> Eliminar</button>
+                    <a th:href="@{/tienda-online/joyas}" class="btn btn-outline-secondary mb-2">Cancelar</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
