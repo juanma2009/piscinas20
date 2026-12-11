@@ -21,18 +21,29 @@ class FacturaNavigationTest {
     @AfterEach
     void limpiarEmpresa() { TenantContext.clear(); }
 
-    @Test
-    void facturaEmitidaAbreFormularioOriginalEnSoloLectura() {
-        TenantContext.setCurrentTenant(1L);
-        IClienteService clientes = mock(IClienteService.class);
-        FacturaFiscalService fiscal = mock(FacturaFiscalService.class);
-        GestorService gestor = mock(GestorService.class);
-        HttpServletRequest request = mock(HttpServletRequest.class);
+    private FacturaController controllerCon(IClienteService clientes) {
+        FacturaController controller = new FacturaController();
+        ReflectionTestUtils.setField(controller, "clienteService", clientes);
+        ReflectionTestUtils.setField(controller, "facturaFiscalService", mock(FacturaFiscalService.class));
+        ReflectionTestUtils.setField(controller, "gestorService", mock(GestorService.class));
+        ReflectionTestUtils.setField(controller, "request", mock(HttpServletRequest.class));
+        return controller;
+    }
+
+    private Factura facturaDeEmpresa(long empresaId) {
         Empresa empresa = new Empresa();
-        empresa.setId(1L);
+        empresa.setId(empresaId);
         Factura factura = new Factura();
         factura.setId(42L);
         factura.setEmpresa(empresa);
+        return factura;
+    }
+
+    @Test
+    void facturaEmitidaAbreDetalle() {
+        TenantContext.setCurrentTenant(1L);
+        IClienteService clientes = mock(IClienteService.class);
+        Factura factura = facturaDeEmpresa(1L);
         // Como la factura 68 de producción: base 56, cuota 11,76 y total guardado sin IVA (56).
         ItemFactura linea = new ItemFactura();
         linea.setCantidad(1);
@@ -41,19 +52,49 @@ class FacturaNavigationTest {
         factura.setIva(21.0);
         factura.setIvaTotal(11.76);
         factura.setTotal(56.0);
+        factura.setEnviadoagestor("NO");
         when(clientes.findFacturaById(42L)).thenReturn(factura);
-        when(request.getRequestURI()).thenReturn("/facturas/ver/42");
-        FacturaController controller = new FacturaController();
-        ReflectionTestUtils.setField(controller, "clienteService", clientes);
-        ReflectionTestUtils.setField(controller, "facturaFiscalService", fiscal);
-        ReflectionTestUtils.setField(controller, "gestorService", gestor);
-        ReflectionTestUtils.setField(controller, "request", request);
+        FacturaController controller = controllerCon(clientes);
         ExtendedModelMap model = new ExtendedModelMap();
-        assertEquals("factura/form", controller.ver(42L, model, new RedirectAttributesModelMap()));
-        assertEquals(true, model.get("modoVista"));
+        assertEquals("factura/detalle", controller.ver(42L, model, new RedirectAttributesModelMap()));
         // P-133: la pantalla calcula el total a pagar (base + IVA − retención), no usa el total guardado.
         assertEquals(67.76, model.get("totalConImpuestos"));
-        assertEquals(56.0, model.get("total"));
+        assertEquals(false, model.get("contabilizada"));
+        assertSame(factura, model.get("factura"));
+        assertEquals("FACTURA Nº 42", model.get("titulo"));
+        assertFalse(model.containsAttribute("modoVista"));
+        assertFalse(model.containsAttribute("total"));
+    }
+
+    @Test
+    void contabilizadaSegunEnviadoAGestor() {
+        TenantContext.setCurrentTenant(1L);
+        IClienteService clientes = mock(IClienteService.class);
+        Factura factura = facturaDeEmpresa(1L);
+        when(clientes.findFacturaById(42L)).thenReturn(factura);
+        FacturaController controller = controllerCon(clientes);
+
+        factura.setEnviadoagestor(null);
+        ExtendedModelMap model = new ExtendedModelMap();
+        controller.ver(42L, model, new RedirectAttributesModelMap());
+        assertEquals(false, model.get("contabilizada"));
+
+        factura.setEnviadoagestor("SI");
+        model = new ExtendedModelMap();
+        controller.ver(42L, model, new RedirectAttributesModelMap());
+        assertEquals(true, model.get("contabilizada"));
+    }
+
+    @Test
+    void facturaDeOtraEmpresaRedirigeSinDatos() {
+        TenantContext.setCurrentTenant(1L);
+        IClienteService clientes = mock(IClienteService.class);
+        when(clientes.findFacturaById(42L)).thenReturn(facturaDeEmpresa(2L));
+        FacturaController controller = controllerCon(clientes);
+        ExtendedModelMap model = new ExtendedModelMap();
+        assertEquals("redirect:/facturas/listarFacturasSinContabilizar",
+                controller.ver(42L, model, new RedirectAttributesModelMap()));
+        assertFalse(model.containsAttribute("factura"));
     }
 
     @Test

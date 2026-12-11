@@ -161,7 +161,8 @@ public class FacturaController {
 
 
     @GetMapping("/pdf/{id}")
-    public ResponseEntity<byte[]> imprimirPdf(@PathVariable Long id) {
+    public ResponseEntity<byte[]> imprimirPdf(@PathVariable Long id,
+                                              @RequestParam(name = "descargar", defaultValue = "false") boolean descargar) {
         Factura factura = clienteService.findFacturaById(id);
         Long empresaId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
         if (empresaId == null || factura == null || factura.getEmpresa() == null
@@ -170,7 +171,8 @@ public class FacturaController {
         }
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"factura-" + id + ".pdf\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        (descargar ? "attachment" : "inline") + "; filename=\"factura-" + id + ".pdf\"")
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .body(factura.getPdfEmitido() == null ? facturaPdfService.generar(factura) : factura.getPdfEmitido());
     }
@@ -187,27 +189,15 @@ public class FacturaController {
         if (tenantId == null || factura.getEmpresa() == null || !tenantId.equals(factura.getEmpresa().getId())) {
             return "redirect:/facturas/listarFacturasSinContabilizar";
         }
-        String urlActual = request.getRequestURI();
-        String uriAnterior = "/ver/"+id;
-        log.info("urlActual: " + urlActual);
-        //fechadefactura = factura.getDfechaFactura().substring(2,4);
-        //anticipo =factura.getNanticipo();
-        total = factura.getBaseImponible();
-
-        model.addAttribute("uriAnterior", urlActual); // Pasamos la URI del controlador anterior al modelo
-
         model.addAttribute("factura", factura);
         model.addAttribute("clienteEmpresa", facturaFiscalService.esEmpresa(factura.getCliente()));
-        model.addAttribute("modoVista", true);
         model.addAttribute("empresaEmisora", factura.getEmpresa());
         model.addAttribute("totalConImpuestos", factura.getTotalAPagar());
-        Long empresaGestorId = com.bolsadeideas.springboot.app.util.TenantContext.getCurrentTenant();
-        model.addAttribute("gestorConfirmacion", empresaGestorId == null ? null : gestorService.gestorDe(empresaGestorId));
-        model.addAttribute("titulo", "FACTURA : ".concat(factura.getId().toString()));
-        model.addAttribute("fechadefactura", fechadefactura);
-        model.addAttribute("anticipo", anticipo);
-        model.addAttribute("total", total);
-        return "factura/form";
+        model.addAttribute("gestorConfirmacion", gestorService.gestorDe(tenantId));
+        model.addAttribute("contabilizada", "SI".equalsIgnoreCase(factura.getEnviadoagestor()));
+        Object numero = factura.getNfactura() != null ? factura.getNfactura() : factura.getId();
+        model.addAttribute("titulo", "FACTURA Nº " + numero);
+        return "factura/detalle";
     }
 
     @GetMapping("/form/{clienteId}")
