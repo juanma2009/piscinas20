@@ -284,6 +284,13 @@
                 let extraAttributes = '';
                 if($el.attr('data-toggle')) extraAttributes += `data-toggle="${$el.attr('data-toggle')}" `;
                 if($el.attr('data-target')) extraAttributes += `data-target="${$el.attr('data-target')}" `;
+                // Conservar target/rel/download del enlace original (p. ej. PDF en pestaña nueva); solo si los tiene
+                ['target', 'rel', 'download'].forEach(function (nombre) {
+                    if ($el.is('[' + nombre + ']')) {
+                        const valor = String($el.attr(nombre) || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+                        extraAttributes += `${nombre}="${valor}" `;
+                    }
+                });
 
                 fabHtml += `
                 <div class="fab-item-container">
