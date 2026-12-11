@@ -124,6 +124,11 @@
                     <a th:href="@{/inventario/compras/nueva}" class="btn btn-dark rounded-pill px-4 shadow-sm" style="flex-shrink: 0;">
                         <i class="fas fa-shopping-cart mr-1"></i> Registrar Compra
                     </a>
+                    <button type="button" id="btnGenerarInformeInventario" class="btn btn-secondary rounded-pill px-4 shadow-sm" style="flex-shrink: 0;"
+                            data-toggle="modal" data-target="#modalInformeInventario"
+                            title="Generar informe del inventario en PDF" aria-label="Generar informe del inventario en PDF">
+                        <i class="fas fa-file-pdf mr-1"></i> Generar informe
+                    </button>
                 </div>
             </div>
         </div>
@@ -132,6 +137,15 @@
             
             <!-- KPIs Row -->
             <div class="row mb-2">
+                <!-- P-130: mismo cálculo que el total general del informe PDF -->
+                <div class="col-12 mb-3">
+                    <div class="kpi-card text-dark" id="kpiValorInventario">
+                        <div class="kpi-label"><i class="fas fa-coins mr-1"></i> Valor del inventario (precio de compra)</div>
+                        <div class="kpi-val" id="kpiValorInventarioValor"
+                             th:text="${#numbers.formatDecimal(valorInventario != null ? valorInventario : 0, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</div>
+                        <div class="kpi-sub">Stock actual &times; precio de compra de la ficha. Cuadra con el total del informe.</div>
+                    </div>
+                </div>
                 <div class="col-lg-3 col-md-6 col-6 mb-3">
                     <div class="kpi-card text-success">
                         <div class="kpi-label"><i class="fas fa-shopping-cart mr-1"></i> Compras (Mes)</div>
@@ -429,6 +443,56 @@
         </div><!-- /card-body -->
     </div><!-- /card -->
 
+    <!-- P-130: diálogo del informe de inventario en PDF -->
+    <div class="modal fade" id="modalInformeInventario" tabindex="-1" role="dialog"
+         aria-labelledby="modalInformeInventarioTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content shadow-lg">
+                <div class="modal-header text-white" style="background:linear-gradient(135deg,#0062cc,#004085);">
+                    <h5 class="modal-title text-uppercase" id="modalInformeInventarioTitulo">
+                        <i class="fas fa-file-pdf mr-2"></i>Informe de inventario
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <p class="font-weight-bold mb-2">Secciones</p>
+                    <div class="custom-control custom-checkbox mb-2">
+                        <input type="checkbox" class="custom-control-input informe-inv-opcion" id="informeInvValorado" name="valorado" checked>
+                        <label class="custom-control-label" for="informeInvValorado">Inventario valorado</label>
+                    </div>
+                    <div class="custom-control custom-checkbox mb-3">
+                        <input type="checkbox" class="custom-control-input informe-inv-opcion" id="informeInvStockBajo" name="stockBajo" checked>
+                        <label class="custom-control-label" for="informeInvStockBajo">Stock bajo</label>
+                    </div>
+                    <p class="font-weight-bold mb-2">Opciones</p>
+                    <div class="custom-control custom-checkbox mb-3">
+                        <input type="checkbox" class="custom-control-input informe-inv-opcion" id="informeInvPorGramo" name="porGramo">
+                        <label class="custom-control-label" for="informeInvPorGramo">Añadir valor a precio por gramo</label>
+                    </div>
+                    <div id="informeInvAvisoSecciones" class="alert alert-warning py-2 d-none" role="alert">
+                        <i class="fas fa-exclamation-triangle mr-1"></i> Marca al menos una sección: inventario valorado o stock bajo.
+                    </div>
+                    <p class="mb-1">
+                        <i class="far fa-calendar-alt mr-1"></i>
+                        Fecha de valoración: hoy (<span id="informeInvFecha" th:text="${#temporals.format(#temporals.createToday(), 'dd/MM/yyyy')}">dd/mm/aaaa</span>)
+                    </p>
+                    <small class="text-muted">De momento el informe se valora a la fecha de hoy.</small>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancelar</button>
+                    <a id="btnDescargarInformeInventario" class="btn btn-success" target="_blank" rel="noopener"
+                       th:href="@{/inventario/informe/pdf(valorado=true,stockBajo=true,porGramo=false)}"
+                       href="/inventario/informe/pdf?valorado=true&amp;stockBajo=true&amp;porGramo=false"
+                       title="Descargar el informe en PDF" aria-label="Descargar el informe en PDF">
+                        <i class="fas fa-download mr-1"></i> Descargar PDF
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </section>
 </div>
 </div>
@@ -651,6 +715,106 @@
 
         fetchMetals();
         setInterval(fetchMetals, 300000);
+
+        // ── P-130: diálogo "Generar informe" ──
+        // Handlers delegados con espacio de nombres: si la página vuelve a cargarse (AJAX) no se duplican.
+        (function () {
+            var URL_INFORME = /*[[@{/inventario/informe/pdf}]]*/ '/inventario/informe/pdf';
+            var NS = '.informeInventario';
+
+            function opciones() {
+                return {
+                    valorado: $('#informeInvValorado').is(':checked'),
+                    stockBajo: $('#informeInvStockBajo').is(':checked'),
+                    porGramo: $('#informeInvPorGramo').is(':checked')
+                };
+            }
+
+            function urlInforme(o) {
+                return URL_INFORME + '?valorado=' + o.valorado + '&stockBajo=' + o.stockBajo + '&porGramo=' + o.porGramo;
+            }
+
+            function actualizar() {
+                var o = opciones();
+                var valido = o.valorado || o.stockBajo;
+                $('#btnDescargarInformeInventario')
+                    .attr('href', urlInforme(o))
+                    .toggleClass('disabled', !valido)
+                    .attr('aria-disabled', valido ? null : 'true')
+                    .attr('tabindex', valido ? null : '-1');
+                $('#informeInvAvisoSecciones').toggleClass('d-none', valido);
+            }
+
+            function avisar(titulo, cuerpo, tipo) {
+                $('#modalInformeInventario').one('hidden.bs.modal', function () {
+                    if (window.mostrarMensaje) window.mostrarMensaje(titulo, cuerpo, tipo);
+                }).modal('hide');
+            }
+
+            function nombreFichero(cd) {
+                var m = /filename="?([^";]+)"?/i.exec(cd || '');
+                if (m) return m[1];
+                var d = new Date();
+                var mm = ('0' + (d.getMonth() + 1)).slice(-2), dd = ('0' + d.getDate()).slice(-2);
+                return 'inventario-' + d.getFullYear() + '-' + mm + '-' + dd + '.pdf';
+            }
+
+            $(document).off(NS)
+                .on('change' + NS, '.informe-inv-opcion', actualizar)
+                .on('show.bs.modal' + NS, '#modalInformeInventario', actualizar)
+                .on('click' + NS, '#btnDescargarInformeInventario', function (e) {
+                    e.preventDefault();
+                    var o = opciones();
+                    if (!o.valorado && !o.stockBajo) {
+                        actualizar();
+                        return;
+                    }
+                    var $btn = $(this);
+                    if ($btn.data('descargando')) return;
+                    $btn.data('descargando', true).addClass('disabled')
+                        .find('i').attr('class', 'fas fa-circle-notch fa-spin mr-1');
+                    var fin = function () {
+                        $btn.data('descargando', false).find('i').attr('class', 'fas fa-download mr-1');
+                        actualizar();
+                    };
+                    fetch(urlInforme(o), { credentials: 'same-origin', headers: { 'Accept': 'application/pdf' } })
+                        .then(function (res) {
+                            var tipo = (res.headers.get('Content-Type') || '').toLowerCase();
+                            // Sesión caducada: el servidor redirige al login y devuelve HTML.
+                            if (res.status === 401 || (res.ok && tipo.indexOf('application/pdf') === -1)) {
+                                throw { sesion: true };
+                            }
+                            if (!res.ok) throw { status: res.status };
+                            var nombre = nombreFichero(res.headers.get('Content-Disposition'));
+                            return res.blob().then(function (blob) {
+                                var url = URL.createObjectURL(blob);
+                                var a = document.createElement('a');
+                                a.href = url;
+                                a.download = nombre;
+                                document.body.appendChild(a);
+                                a.click();
+                                document.body.removeChild(a);
+                                setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+                                fin();
+                                $('#modalInformeInventario').modal('hide');
+                            });
+                        })
+                        .catch(function (err) {
+                            fin();
+                            if (err && err.sesion) {
+                                avisar('Sesión caducada', 'Tu sesión ha caducado. Vuelve a iniciar sesión para generar el informe.', 'warning');
+                            } else if (err && err.status === 400) {
+                                avisar('Informe no generado', 'Marca al menos una sección: inventario valorado o stock bajo.', 'warning');
+                            } else if (err && err.status === 403) {
+                                avisar('Sin permiso', 'No tienes permiso para generar el informe de inventario.', 'danger');
+                            } else {
+                                avisar('No se pudo generar el informe', 'Se ha producido un error al generar el PDF del inventario. Inténtalo de nuevo más tarde.', 'danger');
+                            }
+                        });
+                });
+
+            actualizar();
+        })();
     </script>
 </div>
 </body>
