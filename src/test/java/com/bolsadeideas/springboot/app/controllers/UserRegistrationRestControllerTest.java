@@ -316,4 +316,45 @@ class UserRegistrationRestControllerTest {
                 .andExpect(status().isForbidden());
         verifyNoInteractions(mailSender);
     }
+
+    // ---------- P-134 criterio 11: roles asignables en el alta ----------
+
+    private org.springframework.test.web.servlet.ResultActions altaConRol(Role rol) throws Exception {
+        String username = "rol" + SECUENCIA.incrementAndGet();
+        String cuerpo = "{\"username\":\"" + username + "\",\"email\":\"" + username + "@example.test\","
+                + "\"nombre\":\"Ana\",\"roles\":[" + rol.getId() + "]}";
+        return mvc.perform(post("/api/users/crear-pendiente").with(admin(adminA))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    @Test
+    void altaConTallerOConRolPersonalizadoActivoCreaElUsuario() throws Exception {
+        Role taller = rol(Role.TALLER);
+        Role contable = rol("ROLE_CONTABLE_" + SECUENCIA.incrementAndGet());
+
+        for (Role r : List.of(taller, contable)) {
+            String respuesta = altaConRol(r).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            User creado = usuarios.findByIdAndEmpresaId(json.readTree(respuesta).get("userId").asLong(),
+                    empresaA.getId()).orElseThrow();
+            assertEquals(List.of(r.getNombre()), creado.getRoles().stream().map(Role::getNombre)
+                    .collect(Collectors.toList()));
+        }
+    }
+
+    @Test
+    void altaConSuperAdminOConRolInactivoResponde400() throws Exception {
+        long antes = usuarios.count();
+        altaConRol(rol(Role.SUPER_ADMIN)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Rol no permitido para un usuario de empresa."));
+
+        Role inactivo = rol("ROLE_INACTIVO_" + SECUENCIA.incrementAndGet());
+        inactivo.setEstado(false);
+        inactivo = roles.save(inactivo);
+        altaConRol(inactivo).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("desactivado")));
+
+        assertEquals(antes, usuarios.count());
+        verifyNoInteractions(mailSender);
+    }
 }
