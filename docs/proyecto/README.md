@@ -13,7 +13,7 @@ Aplicación SaaS multiempresa para la gestión de talleres de joyería (pedidos,
 
 El jefe de proyecto se ejecuta como sesión principal (no como subagente) porque es quien lanza a los demás.
 
-**Dueño del producto: Juanma.** Revisa y fusiona los pull requests, decide prioridades y es el único que toca Heroku, claves y pagos.
+**Dueño del producto: Juanma.** Revisa y fusiona los pull requests, decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
 
 ## Cómo pedirle cosas al jefe de proyecto
 El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslada al analista y a los desarrolladores.
