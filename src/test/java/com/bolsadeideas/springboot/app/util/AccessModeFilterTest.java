@@ -32,4 +32,13 @@ class AccessModeFilterTest {
         filter.doFilter(new MockHttpServletRequest("GET", "/login"), new MockHttpServletResponse(), chain);
         verify(chain).doFilter(any(), any());
     }
+
+    @Test
+    void superadminPortAllowsVerificationRoutes() throws Exception {
+        AccessModeFilter filter = new AccessModeFilter("superadmin");
+        FilterChain chain = mock(FilterChain.class);
+        filter.doFilter(new MockHttpServletRequest("POST", "/verify_2fa"), new MockHttpServletResponse(), chain);
+        filter.doFilter(new MockHttpServletRequest("POST", "/verify_2fa/reenviar"), new MockHttpServletResponse(), chain);
+        verify(chain, times(2)).doFilter(any(), any());
+    }
 }

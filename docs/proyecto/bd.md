@@ -65,6 +65,7 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 - add_sort_order_to_checklist_item_instance.sql
 - cleanup_checklist_duplicates.sql
 - translate_checklist_items_to_spanish.sql
+- V1020__invalidar_codigos_2fa.sql (S-2FA: reforzar la verificación en dos pasos; deja a NULL `users.secret`, no toca `clientes`; idempotente, se aplica a mano en producción). `V1020` usado.
 
 Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118). `V1016` ya está usado (P-115). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
 

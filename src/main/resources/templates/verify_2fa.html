@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
-    <title>Verificación 2FA</title>
+    <title>Verificación en dos pasos</title>
     <!-- Enlaces a los archivos CSS de Bootstrap -->
     <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css" rel="stylesheet">
     <!-- Google Font: Source Sans Pro -->
@@ -13,49 +13,57 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet">
 
     <style>
-        /* Estilos personalizados */
+        /* Mismo aspecto que la pantalla de acceso */
         body, html {
             height: 100%;
             margin: 0;
         }
 
         body {
-            background-color: rgba(0, 0, 0, 0.7); /* Fondo negro opaco */
+            background-color: rgba(0, 0, 0, 0.7);
         }
 
         .container {
             display: flex;
             justify-content: center;
             align-items: center;
-            height: 100%;
+            min-height: 100%;
         }
 
         .verification-container {
             text-align: center;
-            width: 400px; /* Reducir el ancho del contenedor */
-            padding: 20px; /* Espacio interno */
-            border-radius: 10px; /* Bordes redondeados */
-            background-color: #ffffff; /* Color de fondo blanco */
-            box-shadow: 0px 0px 10px rgba(208, 186, 38, 0.5); /* Sombra */
+            width: 400px;
+            max-width: 100%;
+            margin: 10px 0;
+            padding: 20px;
+            border-radius: 10px;
+            background-color: #ffffff;
+            box-shadow: 0 0 10px rgba(208, 186, 38, 0.5);
         }
 
-        .logo-container {
-            margin-bottom: 20px;
+        .verification-container h2 {
+            font-size: 1.5rem;
+            margin-bottom: 12px;
+        }
+
+        .verification-help {
+            color: #6c757d;
+            font-size: 0.95rem;
+            margin-bottom: 16px;
         }
 
         .form-group {
             position: relative;
-            margin-bottom: 20px; /* Espacio entre elementos */
-        }
-
-        label {
-            color: #111110; /* Color de texto */
+            margin-bottom: 16px;
         }
 
         input.form-control {
-            background-color: #c5c5b6; /* Fondo gris */
-            color: #fff; /* Texto blanco */
-            padding-left: 40px; /* Espacio para el icono */
+            background-color: #c5c5b6;
+            color: #fff;
+            padding-left: 40px;
+            letter-spacing: 0.3em;
+            font-size: 1.2rem;
+            height: 45px;
         }
 
         .form-control-icon {
@@ -63,18 +71,25 @@
             left: 10px;
             top: 50%;
             transform: translateY(-50%);
-            color: #ccc; /* Color del icono */
+            color: #ccc;
+            margin: 0;
         }
 
-        button.btn-primary {
-            background-color: #007bff; /* Azul Bootstrap */
-            border-color: #007bff;
+        .verification-container .btn {
             width: 100%;
+            min-height: 45px;
         }
 
-        button.btn-primary:hover {
-            background-color: #0056b3; /* Azul oscuro */
-            border-color: #0056b3;
+        .verification-meta {
+            font-size: 0.9rem;
+            color: #495057;
+            margin-bottom: 16px;
+        }
+
+        .verification-resend {
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid #e9ecef;
         }
 
         .alert {
@@ -85,36 +100,55 @@
 <body>
 <div class="container">
     <div class="verification-container">
+        <div class="mb-2"><i class="fas fa-shield-alt fa-2x text-primary" aria-hidden="true"></i></div>
+        <h2>Verificación en dos pasos</h2>
+        <p class="verification-help">Introduce el código de 6 cifras que te hemos enviado por email.</p>
 
-        <h2>Verificación 2FA </h2>
-
-        <!-- Mensaje de error -->
-        <div class="alert alert-danger" id="error-message" role="alert" th:if="${error}">
+        <div class="alert alert-danger" id="verificacion-error" role="alert" th:if="${error}">
             <span th:text="${error}"></span>
         </div>
+        <div class="alert alert-success" id="verificacion-info" role="status" th:if="${info}">
+            <span th:text="${info}"></span>
+        </div>
 
-        <form method="post" th:action="@{/verify_2fa}">
+        <form id="form-verificar-codigo" method="post" th:action="@{/verify_2fa}">
             <div class="form-group">
-                <label class="form-control-icon" for="code"><i class="fas fa-key"></i></label>
-                <input class="form-control" id="code" name="code" placeholder="Código de Verificación" required
-                       type="text">
+                <label class="form-control-icon" for="code"><i class="fas fa-key" aria-hidden="true"></i>
+                    <span class="sr-only">Código de verificación</span></label>
+                <input class="form-control" id="code" name="code" placeholder="Código" required
+                       type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6"
+                       pattern="\d{6}" title="El código tiene 6 cifras" autofocus>
             </div>
-            <input name="username" th:value="${#authentication.name}" type="hidden">
-            <button class="btn btn-primary" type="submit">Verificar</button>
+            <div class="verification-meta" id="verificacion-datos">
+                <div th:if="${caducidadMinutos != null}">
+                    <i class="far fa-clock mr-1" aria-hidden="true"></i>
+                    El código caduca a los <strong id="caducidad-minutos" th:text="${caducidadMinutos}">5</strong>
+                    minutos de enviarse.
+                </div>
+                <div th:if="${intentosRestantes != null}">
+                    <i class="fas fa-redo mr-1" aria-hidden="true"></i>
+                    Intentos restantes: <strong id="intentos-restantes" th:text="${intentosRestantes}">5</strong>
+                </div>
+            </div>
+            <button class="btn btn-primary" type="submit">
+                <i class="fas fa-check mr-1" aria-hidden="true"></i> Verificar
+            </button>
+        </form>
+
+        <form class="verification-resend" id="form-reenviar-codigo" method="post"
+              th:action="@{/verify_2fa/reenviar}">
+            <p class="small text-muted mb-2">
+                ¿No te ha llegado? Reenvíos disponibles:
+                <strong id="reenvios-restantes"
+                        th:text="${reenviosRestantes != null ? reenviosRestantes : 0}">3</strong>
+            </p>
+            <button class="btn btn-outline-secondary" id="btn-reenviar-codigo" type="submit"
+                    aria-label="Reenviar código" title="Reenviar código"
+                    th:disabled="${reenviosRestantes == null or reenviosRestantes <= 0}">
+                <i class="fas fa-paper-plane mr-1" aria-hidden="true"></i> Reenviar código
+            </button>
         </form>
     </div>
 </div>
-
-<script>
-    // Ocultar el mensaje de error después de 5 segundos
-    setTimeout(function () {
-        const errorMessage = document.getElementById("error-message");
-        if (errorMessage) {
-            errorMessage.style.transition = "opacity 1s";
-            errorMessage.style.opacity = "0";
-            setTimeout(() => errorMessage.style.display = "none", 1000);
-        }
-    }, 3000);
-</script>
 </body>
 </html>

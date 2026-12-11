@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.SecurityConfig;
 import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorMessageService;
+import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorVerificationService;
 import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.entity.PlantillaMensaje;
@@ -31,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Criterio 2 de P-126: /api/configuracion/mensajes/** solo para ADMIN, con la SecurityConfig real. */
 @WebMvcTest(controllers = MensajesConfiguracionRestController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, TwoFactorVerificationService.class})
 class MensajesConfiguracionSecurityTest {
 
     private static final String URL = "/api/configuracion/mensajes/SMS_PEDIDO_TERMINADO";
