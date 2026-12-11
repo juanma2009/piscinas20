@@ -185,3 +185,6 @@ Solo cuando una empresa lo pida. Requiere registrar la app en Google Cloud / Azu
 - **P3**: "Copiar enlace" anula el enlace que se envió por email. Propuesta: **sí** (los tokens se guardan cifrados con hash y no se pueden recuperar; mantener dos enlaces válidos a la vez es menos seguro).
 - **P4** (para 1b): el alta de empresa desde superadmin, si el email falla, ¿debe crear igualmente la empresa y el admin PENDIENTE con "Copiar enlace", como los usuarios? Propuesta: sí, en 1b.
 - **P5** (para 1b): ¿se muestra al admin la lista de envíos de su empresa o solo se guarda para soporte? Propuesta: lista de solo lectura en Configuración.
+
+## Pendiente tras 1b (frontend)
+- **Enlace a "Envíos de correo" (`/correo/envios`)**: la pantalla existe (solo ADMIN de empresa) pero no tiene enlace para no chocar con PR abiertos. Cuando se fusionen, añadir el acceso en `configuracion/configuracion.html` (PR #153) y/o en `admin/shared/left_side.html` (PR #157, con `sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')"`); no en `templates/user/*` mientras siga la rama P-134.
