@@ -7,12 +7,12 @@ import org.springframework.stereotype.Service;
 
 import javax.mail.MessagingException;
 import javax.mail.internet.MimeMessage;
-import java.util.Random;
+import java.security.SecureRandom;
 
 @Service
 public class TwoFactorMessageService {
 
-    private final Random random = new Random();
+    private final SecureRandom random = new SecureRandom();
     @Autowired
     private JavaMailSender mailSender;
 
@@ -20,8 +20,7 @@ public class TwoFactorMessageService {
      * Genera un código de verificación de 6 dígitos.
      */
     public String generateVerificationCode() {
-        int code = 100000 + random.nextInt(900000);  // Código de 6 dígitos
-        return String.valueOf(code);
+        return String.format("%06d", random.nextInt(1_000_000));
     }
 
     /**
