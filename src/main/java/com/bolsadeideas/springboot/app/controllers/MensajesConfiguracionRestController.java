@@ -1,5 +1,7 @@
 package com.bolsadeideas.springboot.app.controllers;
 
+import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
+import com.bolsadeideas.springboot.app.models.entity.Empresa;
 import com.bolsadeideas.springboot.app.models.entity.PlantillaMensaje;
 import com.bolsadeideas.springboot.app.models.entity.TipoMensaje;
 import com.bolsadeideas.springboot.app.models.service.PlantillaMensajeService;
@@ -23,9 +25,12 @@ import java.util.Map;
 public class MensajesConfiguracionRestController {
 
     private final PlantillaMensajeService plantillaMensajeService;
+    private final EmpresaRepository empresaRepository;
 
-    public MensajesConfiguracionRestController(PlantillaMensajeService plantillaMensajeService) {
+    public MensajesConfiguracionRestController(PlantillaMensajeService plantillaMensajeService,
+                                               EmpresaRepository empresaRepository) {
         this.plantillaMensajeService = plantillaMensajeService;
+        this.empresaRepository = empresaRepository;
     }
 
     @GetMapping("/{tipo}")
@@ -35,9 +40,14 @@ public class MensajesConfiguracionRestController {
             return tipoDesconocido(tipo);
         }
         Long empresaId = TenantContext.requireTenant();
-        return ResponseEntity.ok(aJson(plantillaMensajeService.obtener(empresaId, tipoMensaje)));
+        return ResponseEntity.ok(aJson(plantillaMensajeService.obtener(empresaId, tipoMensaje), empresaId));
     }
 
+    /**
+     * Cambia {@code activa} y/o {@code texto} (P-126 fases 1 y 2). Lo que no llega no se toca.
+     * 400 si no llega ninguno, si {@code activa} no es booleano o si el texto está vacío o supera 1000 caracteres.
+     * Un {@code empresaId} en el cuerpo se ignora.
+     */
     @PutMapping("/{tipo}")
     public ResponseEntity<Map<String, Object>> guardar(@PathVariable("tipo") String tipo,
                                                        @RequestBody(required = false) Map<String, Object> cuerpo) {
@@ -45,24 +55,65 @@ public class MensajesConfiguracionRestController {
         if (tipoMensaje == null) {
             return tipoDesconocido(tipo);
         }
-        Object activa = cuerpo != null ? cuerpo.get("activa") : null;
-        if (!(activa instanceof Boolean)) {
-            return ResponseEntity.badRequest()
-                    .body(Collections.singletonMap("error", "El campo 'activa' es obligatorio y debe ser true o false"));
+        boolean llegaActiva = cuerpo != null && cuerpo.containsKey("activa");
+        boolean llegaTexto = cuerpo != null && cuerpo.containsKey("texto");
+        if (!llegaActiva && !llegaTexto) {
+            return error("Hay que indicar 'activa' y/o 'texto'");
+        }
+        Object activa = llegaActiva ? cuerpo.get("activa") : null;
+        if (llegaActiva && !(activa instanceof Boolean)) {
+            return error("El campo 'activa' debe ser true o false");
+        }
+        Object texto = llegaTexto ? cuerpo.get("texto") : null;
+        if (llegaTexto && !(texto instanceof String)) {
+            return error(PlantillaMensajeService.ERROR_TEXTO_VACIO);
         }
         Long empresaId = TenantContext.requireTenant();
-        PlantillaMensaje guardada = plantillaMensajeService.cambiarActiva(empresaId, tipoMensaje, (Boolean) activa);
-        return ResponseEntity.ok(aJson(guardada));
+        try {
+            PlantillaMensaje guardada = llegaTexto
+                    ? plantillaMensajeService.guardar(empresaId, tipoMensaje, (Boolean) activa, (String) texto)
+                    : plantillaMensajeService.cambiarActiva(empresaId, tipoMensaje, (Boolean) activa);
+            return ResponseEntity.ok(aJson(guardada, empresaId));
+        } catch (IllegalArgumentException e) {
+            log.warn("Plantilla {} de la empresa {} no guardada: {}", tipoMensaje, empresaId, e.getMessage());
+            return error(e.getMessage());
+        }
     }
 
-    private Map<String, Object> aJson(PlantillaMensaje p) {
+    /** Vuelve al texto por defecto sin tocar {@code activa} (P-126 fase 2). */
+    @PostMapping("/{tipo}/restaurar")
+    public ResponseEntity<Map<String, Object>> restaurar(@PathVariable("tipo") String tipo) {
+        TipoMensaje tipoMensaje = parseTipo(tipo);
+        if (tipoMensaje == null) {
+            return tipoDesconocido(tipo);
+        }
+        Long empresaId = TenantContext.requireTenant();
+        return ResponseEntity.ok(aJson(plantillaMensajeService.restaurarTexto(empresaId, tipoMensaje), empresaId));
+    }
+
+    private Map<String, Object> aJson(PlantillaMensaje p, Long empresaId) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("tipo", p.getTipo().name());
         json.put("activa", p.isActiva());
         json.put("texto", plantillaMensajeService.textoEfectivo(p));
         json.put("textoPorDefecto", p.getTipo().getTextoPorDefecto());
         json.put("personalizado", plantillaMensajeService.esPersonalizada(p));
+        json.put("marcadores", PlantillaMensajeService.MARCADORES);
+        // El taller del ejemplo es siempre el de la empresa autenticada, nunca uno de la petición.
+        Empresa empresa = empresaRepository.findById(empresaId).orElse(null);
+        Map<String, String> taller = PlantillaMensajeService.valoresTaller(empresa);
+        Map<String, Object> ejemplo = new LinkedHashMap<>();
+        ejemplo.put(PlantillaMensajeService.MARCADOR_CLIENTE, PlantillaMensajeService.MARCADOR_EJEMPLO_CLIENTE);
+        ejemplo.put(PlantillaMensajeService.MARCADOR_PEDIDO, PlantillaMensajeService.MARCADOR_EJEMPLO_PEDIDO);
+        ejemplo.put(PlantillaMensajeService.MARCADOR_TALLER, taller.get(PlantillaMensajeService.MARCADOR_TALLER));
+        ejemplo.put(PlantillaMensajeService.MARCADOR_TELEFONO_TALLER,
+                taller.get(PlantillaMensajeService.MARCADOR_TELEFONO_TALLER));
+        json.put("ejemplo", ejemplo);
         return json;
+    }
+
+    private static ResponseEntity<Map<String, Object>> error(String mensaje) {
+        return ResponseEntity.badRequest().body(Collections.singletonMap("error", mensaje));
     }
 
     private static TipoMensaje parseTipo(String tipo) {

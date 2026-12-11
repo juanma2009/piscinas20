@@ -34,6 +34,7 @@ public class AvisoPedidoTerminadoService {
     public static final String ESTADO_ERROR_PREFIJO = "ERROR: ";
     public static final String ESTADO_SIN_TELEFONO = "SIN_TELEFONO";
     public static final String ESTADO_DESACTIVADO = "DESACTIVADO";
+    public static final String ESTADO_DESACTIVADO_CLIENTE = "DESACTIVADO_CLIENTE";
 
     public static final String AVISO_SIN_TELEFONO =
             "El pedido se ha guardado, pero no se ha enviado el SMS: el cliente no tiene teléfono.";
@@ -42,12 +43,14 @@ public class AvisoPedidoTerminadoService {
 
     /** Resultado del intento de aviso. {@link #getAviso()} es el texto a mostrar al usuario o nulo. */
     public enum ResultadoSms {
-        /** No procede: el pedido no está en "Fin", ya se envió o no se puede determinar la empresa. */
+        /** No procede: no hay transición a "Fin", ya se envió o no se puede determinar la empresa. */
         NO_APLICA(null),
         ENVIADO(null),
         ERROR(AVISO_ERROR),
         SIN_TELEFONO(AVISO_SIN_TELEFONO),
-        DESACTIVADO(null);
+        DESACTIVADO(null),
+        /** El cliente tiene marcada la casilla "No enviar SMS": decisión suya, sin aviso. */
+        DESACTIVADO_CLIENTE(null);
 
         private final String aviso;
 
@@ -74,10 +77,17 @@ public class AvisoPedidoTerminadoService {
 
     /**
      * Envía el SMS de pedido terminado si procede y deja el estado en el pedido (sin guardarlo).
-     * Procede si el pedido está en "Fin" y no tiene ya {@code enviadoSms=true}.
+     * Procede solo en la transición a "Fin" (el estado anterior no era "Fin", sin distinguir mayúsculas;
+     * nulo cuenta como "no Fin") y si el pedido no tiene ya {@code enviadoSms=true}. Si no procede, no
+     * toca el pedido.
+     * <p>
+     * Orden: transición → ya enviado → empresa → opción del taller → casilla del cliente → teléfono → envío.
      */
-    public ResultadoSms notificarSiProcede(Pedido pedido) {
+    public ResultadoSms notificarSiProcede(Pedido pedido, String estadoAnterior) {
         if (pedido == null || !ESTADO_FIN.equalsIgnoreCase(pedido.getEstado())) {
+            return ResultadoSms.NO_APLICA;
+        }
+        if (estadoAnterior != null && ESTADO_FIN.equalsIgnoreCase(estadoAnterior.trim())) {
             return ResultadoSms.NO_APLICA;
         }
         if (Boolean.TRUE.equals(pedido.getEnviadoSms())) {
@@ -105,6 +115,12 @@ public class AvisoPedidoTerminadoService {
         }
 
         Cliente cliente = pedido.getCliente();
+        if (cliente != null && cliente.isNoRecibirSms()) {
+            pedido.setEnviadoSms(false);
+            pedido.setEstadoEnvioSms(ESTADO_DESACTIVADO_CLIENTE);
+            log.info("Pedido {} (empresa {}): el cliente no quiere SMS, no se envía", pedido.getNpedido(), empresaId);
+            return ResultadoSms.DESACTIVADO_CLIENTE;
+        }
         String telefono = cliente != null ? cliente.getTelefono() : null;
         if (telefono == null || telefono.trim().isEmpty()) {
             pedido.setEnviadoSms(false);
@@ -143,23 +159,17 @@ public class AvisoPedidoTerminadoService {
         return ResultadoSms.ERROR;
     }
 
-    /** Valores de los marcadores {cliente}, {pedido}, {taller} y {telefonoTaller}. */
+    /**
+     * Valores de los marcadores {cliente}, {pedido}, {taller} y {telefonoTaller}.
+     * {pedido} es el número por empresa ({@code numeroEmpresa}) o, si es nulo, {@code npedido}.
+     */
     Map<String, String> valores(Pedido pedido, Cliente cliente, Empresa empresa) {
-        Map<String, String> v = new HashMap<>();
+        Map<String, String> v = new HashMap<>(PlantillaMensajeService.valoresTaller(empresa));
         String nombre = cliente != null && cliente.getNombre() != null ? cliente.getNombre().trim() : "";
         String apellido = cliente != null && cliente.getApellido() != null ? cliente.getApellido().trim() : "";
         v.put(PlantillaMensajeService.MARCADOR_CLIENTE, (nombre + " " + apellido).trim());
-        v.put(PlantillaMensajeService.MARCADOR_PEDIDO,
-                pedido.getNpedido() != null ? String.valueOf(pedido.getNpedido()) : "");
-        String taller = "";
-        String telefonoTaller = "";
-        if (empresa != null) {
-            taller = empresa.getNombreFiscal() != null && !empresa.getNombreFiscal().trim().isEmpty()
-                    ? empresa.getNombreFiscal() : (empresa.getNombre() != null ? empresa.getNombre() : "");
-            telefonoTaller = empresa.getTelefono() != null ? empresa.getTelefono() : "";
-        }
-        v.put(PlantillaMensajeService.MARCADOR_TALLER, taller);
-        v.put(PlantillaMensajeService.MARCADOR_TELEFONO_TALLER, telefonoTaller);
+        Long numero = pedido.getNumeroEmpresa() != null ? pedido.getNumeroEmpresa() : pedido.getNpedido();
+        v.put(PlantillaMensajeService.MARCADOR_PEDIDO, numero != null ? String.valueOf(numero) : "");
         return v;
     }
 }

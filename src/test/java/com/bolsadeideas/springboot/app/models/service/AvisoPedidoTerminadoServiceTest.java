@@ -13,6 +13,7 @@ import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.*;
 class AvisoPedidoTerminadoServiceTest {
 
     private static final Long EMPRESA = 7L;
+    private static final String PENDIENTE = "Pendiente";
     private static final String TEXTO_HOY =
             "Su pedido: 42 ha sido finalizado. Gracias por su confianza, puede pasar a recoger cuando pueda!";
 
@@ -67,7 +69,7 @@ class AvisoPedidoTerminadoServiceTest {
         c.setApellido("López");
         c.setTelefono(telefono);
         Pedido p = new Pedido();
-        p.setNpedido(42L);
+        p.setNpedido(42L); // sin numeroEmpresa: {pedido} usa npedido (pedidos antiguos)
         p.setEstado("Fin");
         p.setCliente(c);
         p.setEmpresa(empresa(EMPRESA));
@@ -84,7 +86,7 @@ class AvisoPedidoTerminadoServiceTest {
     void desactivadaNoLlamaAInfobipNiMarcaEnviado() {
         configurar(false, null);
         Pedido p = pedidoFin("600111222");
-        assertEquals(ResultadoSms.DESACTIVADO, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.DESACTIVADO, servicio.notificarSiProcede(p, PENDIENTE));
         verify(appSms, never()).sendMessage(anyString(), anyString());
         assertFalse(p.getEnviadoSms());
         assertEquals("DESACTIVADO", p.getEstadoEnvioSms());
@@ -97,7 +99,7 @@ class AvisoPedidoTerminadoServiceTest {
     void sinFilaSeEnviaConElTextoDeHoy() {
         when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
         Pedido p = pedidoFin("600111222");
-        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, PENDIENTE));
         verify(appSms).sendMessage("600111222", TEXTO_HOY);
     }
 
@@ -107,7 +109,7 @@ class AvisoPedidoTerminadoServiceTest {
         when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
         Pedido p = pedidoFin("600111222");
 
-        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, PENDIENTE));
         assertTrue(p.getEnviadoSms());
         assertEquals("ENVIADO", p.getEstadoEnvioSms());
         assertNotNull(p.getFechaEnvioSms());
@@ -115,7 +117,9 @@ class AvisoPedidoTerminadoServiceTest {
         assertEquals("Enviado", p.getEstadoSmsTexto());
 
         // Segundo guardado en "Fin": no se vuelve a enviar
-        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p, "Fin"));
+        // Fin -> Pendiente -> Fin con enviadoSms=true: tampoco (criterio 26)
+        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p, PENDIENTE));
         verify(appSms, times(1)).sendMessage(anyString(), anyString());
         assertEquals("ENVIADO", p.getEstadoEnvioSms());
     }
@@ -126,7 +130,7 @@ class AvisoPedidoTerminadoServiceTest {
         when(appSms.sendMessage(anyString(), anyString()))
                 .thenReturn(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error en el envío"));
         Pedido p = pedidoFin("600111222");
-        ResultadoSms r = servicio.notificarSiProcede(p);
+        ResultadoSms r = servicio.notificarSiProcede(p, PENDIENTE);
         assertEquals(ResultadoSms.ERROR, r);
         assertEquals("ERROR: 500", p.getEstadoEnvioSms());
         assertFalse(p.getEnviadoSms());
@@ -139,7 +143,7 @@ class AvisoPedidoTerminadoServiceTest {
     void excepcionAlEnviarQuedaComoError() {
         when(appSms.sendMessage(anyString(), anyString())).thenThrow(new IllegalStateException("caída"));
         Pedido p = pedidoFin("600111222");
-        assertEquals(ResultadoSms.ERROR, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.ERROR, servicio.notificarSiProcede(p, PENDIENTE));
         assertTrue(p.getEstadoEnvioSms().startsWith("ERROR"));
         assertFalse(p.getEnviadoSms());
     }
@@ -147,7 +151,7 @@ class AvisoPedidoTerminadoServiceTest {
     @Test
     void telefonoNuloNoLlamaYDejaSinTelefono() {
         Pedido p = pedidoFin(null);
-        ResultadoSms r = servicio.notificarSiProcede(p);
+        ResultadoSms r = servicio.notificarSiProcede(p, PENDIENTE);
         assertEquals(ResultadoSms.SIN_TELEFONO, r);
         assertEquals("SIN_TELEFONO", p.getEstadoEnvioSms());
         assertFalse(p.getEnviadoSms());
@@ -159,7 +163,7 @@ class AvisoPedidoTerminadoServiceTest {
     @Test
     void telefonoEnBlancoNoLlamaYDejaSinTelefono() {
         Pedido p = pedidoFin("  ");
-        assertEquals(ResultadoSms.SIN_TELEFONO, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.SIN_TELEFONO, servicio.notificarSiProcede(p, PENDIENTE));
         assertEquals("SIN_TELEFONO", p.getEstadoEnvioSms());
         verify(appSms, never()).sendMessage(anyString(), anyString());
     }
@@ -168,7 +172,7 @@ class AvisoPedidoTerminadoServiceTest {
     void pedidoQueNoEstaEnFinNoHaceNada() {
         Pedido p = pedidoFin("600111222");
         p.setEstado("Pendiente");
-        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p, PENDIENTE));
         verifyNoInteractions(appSms);
         assertNull(p.getEstadoEnvioSms());
     }
@@ -178,7 +182,7 @@ class AvisoPedidoTerminadoServiceTest {
         when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
         Pedido p = pedidoFin("600111222");
         p.setEnviadoSms(null);
-        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, PENDIENTE));
     }
 
     @Test
@@ -189,7 +193,7 @@ class AvisoPedidoTerminadoServiceTest {
         when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
         TenantContext.setCurrentTenant(EMPRESA);
         Pedido p = pedidoFin("600111222");
-        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, PENDIENTE));
         verify(plantillas).findByEmpresaIdAndTipo(EMPRESA, TipoMensaje.SMS_PEDIDO_TERMINADO);
         verify(plantillas, never()).findByEmpresaIdAndTipo(eq(8L), any());
     }
@@ -198,7 +202,7 @@ class AvisoPedidoTerminadoServiceTest {
     void tenantDistintoDelDelPedidoNoEnvia() {
         TenantContext.setCurrentTenant(99L);
         Pedido p = pedidoFin("600111222");
-        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p));
+        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p, PENDIENTE));
         verifyNoInteractions(appSms);
         verify(plantillas, never()).findByEmpresaIdAndTipo(anyLong(), any());
         assertNull(p.getEstadoEnvioSms());
@@ -208,7 +212,7 @@ class AvisoPedidoTerminadoServiceTest {
     void textoPersonalizadoSustituyeMarcadores() {
         configurar(true, "Hola {cliente}, su pedido {pedido} está listo en {taller} ({telefonoTaller})");
         when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
-        servicio.notificarSiProcede(pedidoFin("600111222"));
+        servicio.notificarSiProcede(pedidoFin("600111222"), PENDIENTE);
         verify(appSms).sendMessage("600111222", "Hola Ana López, su pedido 42 está listo en Taller Sol (957000000)");
     }
 
@@ -221,5 +225,147 @@ class AvisoPedidoTerminadoServiceTest {
         p.setEstadoEnvioSms("Mensaje: 200 OK");
         p.setEnviadoSms(true);
         assertEquals("Enviado", p.getEstadoSmsTexto());
+        p.setEnviadoSms(false);
+        p.setEstadoEnvioSms("DESACTIVADO_CLIENTE");
+        assertEquals("DESACTIVADO_CLIENTE", p.getEstadoSmsClave());
+        assertEquals("Desactivado por el cliente", p.getEstadoSmsTexto());
+        p.setEstadoEnvioSms("DESACTIVADO");
+        assertEquals("DESACTIVADO", p.getEstadoSmsClave());
+    }
+
+    // ---- Fase 2 ----
+
+    @Test
+    void pendienteAFinEnvia() {
+        when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
+        Pedido p = pedidoFin("600111222");
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, "Pendiente"));
+        verify(appSms).sendMessage(anyString(), anyString());
+    }
+
+    @Test
+    void estadoAnteriorNuloAFinEnvia() {
+        when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
+        Pedido p = pedidoFin("600111222");
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, null));
+        verify(appSms).sendMessage(anyString(), anyString());
+    }
+
+    @Test
+    void finAFinNoEnviaNiTocaLosCamposDelSms() {
+        java.util.Date fecha = new java.util.Date(1000L);
+        for (String estadoSms : new String[]{"ERROR: 500", "DESACTIVADO", "SIN_TELEFONO", "DESACTIVADO_CLIENTE", null}) {
+            Pedido p = pedidoFin("600111222");
+            p.setEnviadoSms(false);
+            p.setEstadoEnvioSms(estadoSms);
+            p.setFechaEnvioSms(fecha);
+            ResultadoSms r = servicio.notificarSiProcede(p, "Fin");
+            assertEquals(ResultadoSms.NO_APLICA, r, estadoSms);
+            assertNull(r.getAviso());
+            assertFalse(p.getEnviadoSms());
+            assertEquals(estadoSms, p.getEstadoEnvioSms());
+            assertSame(fecha, p.getFechaEnvioSms());
+        }
+        verifyNoInteractions(appSms);
+    }
+
+    @Test
+    void finEnMinusculasCuentaComoFin() {
+        Pedido p = pedidoFin("600111222");
+        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p, "fin"));
+        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p, " FIN "));
+        p.setEstado("fin");
+        when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, "Pendiente"));
+    }
+
+    @Test
+    void yaEnviadoYVuelveAEntrarEnFinNoEnvia() {
+        Pedido p = pedidoFin("600111222");
+        p.setEnviadoSms(true);
+        p.setEstadoEnvioSms("ENVIADO");
+        assertEquals(ResultadoSms.NO_APLICA, servicio.notificarSiProcede(p, "Pendiente"));
+        verifyNoInteractions(appSms);
+    }
+
+    @Test
+    void noEnviadoYVuelveAEntrarEnFinReintenta() {
+        when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
+        Pedido p = pedidoFin("600111222");
+        p.setEstadoEnvioSms("ERROR: 500");
+        assertEquals(ResultadoSms.ENVIADO, servicio.notificarSiProcede(p, "Pendiente"));
+        assertEquals("ENVIADO", p.getEstadoEnvioSms());
+    }
+
+    @Test
+    void clienteQueNoQuiereSmsNoRecibeNiGeneraAviso() {
+        configurar(true, null);
+        Pedido p = pedidoFin("600111222");
+        p.getCliente().setNoRecibirSms(true);
+        ResultadoSms r = servicio.notificarSiProcede(p, PENDIENTE);
+        assertEquals(ResultadoSms.DESACTIVADO_CLIENTE, r);
+        assertNull(r.getAviso());
+        verify(appSms, never()).sendMessage(anyString(), anyString());
+        assertFalse(p.getEnviadoSms());
+        assertEquals("DESACTIVADO_CLIENTE", p.getEstadoEnvioSms());
+        assertNull(p.getFechaEnvioSms());
+        assertEquals("Desactivado por el cliente", p.getEstadoSmsTexto());
+    }
+
+    @Test
+    void opcionDelTallerDesactivadaPrevaleceSobreLaCasilla() {
+        configurar(false, null);
+        Pedido p = pedidoFin("600111222");
+        p.getCliente().setNoRecibirSms(true);
+        assertEquals(ResultadoSms.DESACTIVADO, servicio.notificarSiProcede(p, PENDIENTE));
+        assertEquals("DESACTIVADO", p.getEstadoEnvioSms());
+        verifyNoInteractions(appSms);
+    }
+
+    @Test
+    void casillaPrevaleceSobreSinTelefono() {
+        Pedido p = pedidoFin(null);
+        p.getCliente().setNoRecibirSms(true);
+        assertEquals(ResultadoSms.DESACTIVADO_CLIENTE, servicio.notificarSiProcede(p, PENDIENTE));
+        assertEquals("DESACTIVADO_CLIENTE", p.getEstadoEnvioSms());
+        verifyNoInteractions(appSms);
+    }
+
+    @Test
+    void marcadorPedidoUsaElNumeroPorEmpresa() {
+        configurar(true, "Pedido {pedido} listo");
+        when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
+        Pedido p = pedidoFin("600111222");
+        p.setNpedido(9001L);
+        p.setNumeroEmpresa(42L);
+        servicio.notificarSiProcede(p, PENDIENTE);
+        ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+        verify(appSms).sendMessage(eq("600111222"), texto.capture());
+        assertTrue(texto.getValue().contains("42"));
+        assertFalse(texto.getValue().contains("9001"));
+        assertEquals("Pedido 42 listo", texto.getValue());
+    }
+
+    @Test
+    void marcadorPedidoSinNumeroPorEmpresaUsaNpedido() {
+        configurar(true, "Pedido {pedido} listo");
+        when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
+        Pedido p = pedidoFin("600111222");
+        p.setNpedido(9001L);
+        p.setNumeroEmpresa(null);
+        servicio.notificarSiProcede(p, PENDIENTE);
+        verify(appSms).sendMessage("600111222", "Pedido 9001 listo");
+    }
+
+    @Test
+    void tallerUsaNombreFiscalSiLoTiene() {
+        Empresa conFiscal = empresa(EMPRESA);
+        conFiscal.setNombre("Taller Sol");
+        conFiscal.setNombreFiscal("Joyería Sol SL");
+        when(empresas.findById(EMPRESA)).thenReturn(Optional.of(conFiscal));
+        configurar(true, "{taller}");
+        when(appSms.sendMessage(anyString(), anyString())).thenReturn(ResponseEntity.ok("{}"));
+        servicio.notificarSiProcede(pedidoFin("600111222"), PENDIENTE);
+        verify(appSms).sendMessage("600111222", "Joyería Sol SL");
     }
 }

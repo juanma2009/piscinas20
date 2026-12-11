@@ -476,6 +476,8 @@ public class PedidoController {
     private String actualizarPedidoExistente(Pedido pedidoExistente, String observacion, String estado, String tipoPedido, String grupo, String pieza,String tipo, Double peso, String horas, Double cobrado, Date fechaEntrega, Date fechaFinalizado, String ref, RedirectAttributes flash) {
         log.info("📝 Iniciando actualización de pedido: {}", pedidoExistente.getNpedido());
         
+        // P-126 fase 2: el SMS solo se envía en la transición a "Fin", así que guardamos el estado anterior
+        String estadoAnterior = pedidoExistente.getEstado();
         pedidoExistente.setObservacion(observacion);
         pedidoExistente.setEstado(estado);
         pedidoExistente.setTipoPedido(tipoPedido);
@@ -493,8 +495,10 @@ public class PedidoController {
         log.info("📋 Datos actualizados - Estado: {}, Peso: {}, Cobrado: {},tipo:{}", estado, peso, cobrado,tipo);
 
         try {
-            // P-126: el servicio decide (Fin, no enviado, opción activa, teléfono) y no guarda el pedido.
-            AvisoPedidoTerminadoService.ResultadoSms resultadoSms = avisoPedidoTerminadoService.notificarSiProcede(pedidoExistente);
+            // P-126: el servicio decide (transición a Fin, no enviado, opción activa, casilla del cliente, teléfono)
+            // y no guarda el pedido.
+            AvisoPedidoTerminadoService.ResultadoSms resultadoSms =
+                    avisoPedidoTerminadoService.notificarSiProcede(pedidoExistente, estadoAnterior);
             pedidoService.save(pedidoExistente);
             flash.addFlashAttribute("info", "Pedido actualizado con éxito");
             log.info("Pedido {} actualizado correctamente", pedidoExistente.getNpedido());

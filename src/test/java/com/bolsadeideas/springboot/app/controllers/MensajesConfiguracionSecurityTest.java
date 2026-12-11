@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -57,6 +58,9 @@ class MensajesConfiguracionSecurityTest {
         mvc.perform(get(URL)).andExpect(status().isForbidden());
         mvc.perform(put(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"activa\":false}"))
                 .andExpect(status().isForbidden());
+        mvc.perform(put(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"texto\":\"Hola\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(URL + "/restaurar").with(csrf())).andExpect(status().isForbidden());
         verifyNoInteractions(plantillaMensajeService);
     }
 
@@ -81,5 +85,28 @@ class MensajesConfiguracionSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activa").value(false));
         verify(plantillaMensajeService).cambiarActiva(7L, TipoMensaje.SMS_PEDIDO_TERMINADO, false);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void adminPuedeGuardarTextoYRestaurar() throws Exception {
+        PlantillaMensaje personalizada = PlantillaMensaje.porDefecto(TipoMensaje.SMS_PEDIDO_TERMINADO);
+        personalizada.setTexto("Hola");
+        when(plantillaMensajeService.guardar(7L, TipoMensaje.SMS_PEDIDO_TERMINADO, null, "Hola")).thenReturn(personalizada);
+        when(plantillaMensajeService.restaurarTexto(7L, TipoMensaje.SMS_PEDIDO_TERMINADO))
+                .thenReturn(PlantillaMensaje.porDefecto(TipoMensaje.SMS_PEDIDO_TERMINADO));
+
+        TenantContext.setCurrentTenant(7L);
+        mvc.perform(put(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"texto\":\"Hola\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipo").value("SMS_PEDIDO_TERMINADO"))
+                .andExpect(jsonPath("$.marcadores[0]").value("cliente"))
+                .andExpect(jsonPath("$.ejemplo.pedido").value("125"));
+
+        TenantContext.setCurrentTenant(7L);
+        mvc.perform(post(URL + "/restaurar").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipo").value("SMS_PEDIDO_TERMINADO"));
+        verify(plantillaMensajeService).restaurarTexto(7L, TipoMensaje.SMS_PEDIDO_TERMINADO);
     }
 }
