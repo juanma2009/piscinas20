@@ -1,5 +1,7 @@
 # P-119 — Contabilidad del taller: ingresos, gastos, saldo e informe trimestral (issue #119)
 
+> **Decisión del jefe de proyecto (2026-12-11), coordinación P-119 / P-120:** la tabla `auditoria_eventos`, la entidad y el servicio de auditoría **los crea P-120 F1** (`V1019__auditoria_eventos.sql`), que se desarrolla primero porque P-119 espera respuestas de Juanma. P-119 **no crea otra tabla**: `V1018__contabilidad.sql` queda con las tablas de contabilidad, y P-119 F1 usa el servicio de P-120. Para la trazabilidad contable, P-120 ofrece además `registrarEnTransaccion(...)` (`@Transactional(propagation = MANDATORY)`, síncrono): si no se puede auditar, no se guarda el movimiento. El resto de eventos usan el registro asíncrono, que no interrumpe la acción del usuario.
+
 _Analista, 2026-12-11. Base: `origin/master` en `7011031`._
 
 ## Objetivo
