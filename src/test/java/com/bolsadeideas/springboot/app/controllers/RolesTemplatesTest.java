@@ -217,4 +217,13 @@ class RolesTemplatesTest {
         assertTrue(ok.contains("Rol Contable creado con el código ROLE_CONTABLE."));
         assertTrue(ok.contains("data-tipo=\"success\""));
     }
+
+    /** Criterio 2: el menú de empresa ya no enlaza a la ruta antigua /admin/roles. */
+    @Test
+    void menuSinEnlaceAntiguoDeRoles() throws Exception {
+        String menu = new String(new org.springframework.core.io.ClassPathResource("templates/admin/shared/left_side.html")
+                .getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertFalse(menu.contains("/admin/roles"));
+        assertEquals(1, menu.split("@\\{/superadmin/roles}", -1).length - 1);
+    }
 }
