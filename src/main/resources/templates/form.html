@@ -139,6 +139,21 @@
                                 <div class="invalid-feedback" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></div>
                             </div>
                         </div>
+                        <div class="row">
+                            <div class="col-md-12 mb-3">
+                                <!-- P-126 fase 2: el cliente no quiere el SMS de pedido terminado -->
+                                <div class="custom-control custom-checkbox">
+                                    <input type="checkbox" class="custom-control-input" th:field="*{noRecibirSms}"
+                                           aria-describedby="noRecibirSmsAyuda"/>
+                                    <label class="custom-control-label font-weight-bold" th:for="${#ids.prev('noRecibirSms')}">
+                                        <i class="fas fa-sms mr-1"></i> No enviar SMS a este cliente
+                                    </label>
+                                </div>
+                                <small id="noRecibirSmsAyuda" class="form-text text-muted">
+                                    Si se marca, no recibirá el SMS de pedido terminado aunque el taller lo tenga activado
+                                </small>
+                            </div>
+                        </div>
 
                         <hr class="my-4">
                         <div class="d-flex justify-content-end mt-4" style="gap:.5rem;">

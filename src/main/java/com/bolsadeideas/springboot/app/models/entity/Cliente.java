@@ -41,6 +41,10 @@ public class Cliente implements Serializable {
 
     private String Secret;
 
+    /** P-126 fase 2: el cliente no quiere recibir el SMS de pedido terminado. */
+    @Column(name = "no_recibir_sms", nullable = false, columnDefinition = "boolean default false")
+    private boolean noRecibirSms = false;
+
     @Column(name = "create_at")
     @Temporal(TemporalType.DATE)
     private Date createAt;

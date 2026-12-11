@@ -105,4 +105,144 @@ class PlantillaMensajeServiceTest {
         assertEquals(1L, captor.getValue().getEmpresa().getId());
         verify(plantillas, never()).findByEmpresaIdAndTipo(eq(2L), any());
     }
+
+    // ---- Fase 2: texto editable ----
+
+    private static final TipoMensaje SMS = TipoMensaje.SMS_PEDIDO_TERMINADO;
+
+    private void sinFila(Long empresaId) {
+        Empresa e = new Empresa(); e.setId(empresaId);
+        when(empresas.findById(empresaId)).thenReturn(Optional.of(e));
+        when(plantillas.findByEmpresaIdAndTipo(empresaId, SMS)).thenReturn(Optional.empty());
+        when(plantillas.save(any(PlantillaMensaje.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private PlantillaMensaje conFila(Long empresaId, boolean activa, String texto) {
+        Empresa e = new Empresa(); e.setId(empresaId);
+        PlantillaMensaje p = new PlantillaMensaje(e, SMS, activa);
+        p.setTexto(texto);
+        when(plantillas.findByEmpresaIdAndTipo(empresaId, SMS)).thenReturn(Optional.of(p));
+        when(plantillas.save(any(PlantillaMensaje.class))).thenAnswer(inv -> inv.getArgument(0));
+        return p;
+    }
+
+    @Test
+    void cambiarTextoCreaLaFilaConActivaPorDefecto() {
+        sinFila(5L);
+        PlantillaMensaje p = servicio.cambiarTexto(5L, SMS, "  Hola {cliente}  ");
+        assertEquals("Hola {cliente}", p.getTexto());
+        assertEquals(SMS.isActivoPorDefecto(), p.isActiva());
+        assertEquals(5L, p.getEmpresa().getId());
+        assertTrue(servicio.esPersonalizada(p));
+        verify(plantillas).save(p);
+    }
+
+    @Test
+    void cambiarTextoActualizaSinTocarActiva() {
+        PlantillaMensaje fila = conFila(5L, false, null);
+        PlantillaMensaje p = servicio.cambiarTexto(5L, SMS, "Nuevo {pedido}");
+        assertSame(fila, p);
+        assertFalse(p.isActiva());
+        assertEquals("Nuevo {pedido}", p.getTexto());
+        verify(empresas, never()).findById(any());
+    }
+
+    @Test
+    void textoVacioEspaciosNuloOLargoSeRechazanSinGuardar() {
+        conFila(5L, true, "Anterior");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> servicio.cambiarTexto(5L, SMS, ""));
+        assertEquals("El texto del SMS no puede estar vacío", e.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> servicio.cambiarTexto(5L, SMS, "   "));
+        assertThrows(IllegalArgumentException.class, () -> servicio.cambiarTexto(5L, SMS, null));
+        IllegalArgumentException largo = assertThrows(IllegalArgumentException.class,
+                () -> servicio.cambiarTexto(5L, SMS, repetir('a', 1001)));
+        assertEquals("El texto del SMS no puede superar los 1000 caracteres", largo.getMessage());
+        verify(plantillas, never()).save(any());
+    }
+
+    @Test
+    void textoDeMilCaracteresSeAcepta() {
+        conFila(5L, true, null);
+        PlantillaMensaje p = servicio.cambiarTexto(5L, SMS, repetir('b', 1000));
+        assertEquals(1000, p.getTexto().length());
+    }
+
+    @Test
+    void textoIgualAlDePorDefectoGuardaNull() {
+        PlantillaMensaje fila = conFila(5L, true, "Personalizado");
+        servicio.cambiarTexto(5L, SMS, "  " + SMS.getTextoPorDefecto() + "\n");
+        assertNull(fila.getTexto());
+        assertFalse(servicio.esPersonalizada(fila));
+        verify(plantillas).save(fila);
+    }
+
+    @Test
+    void guardarAplicaActivaYTextoEnUnaSolaEscritura() {
+        PlantillaMensaje fila = conFila(5L, true, null);
+        servicio.guardar(5L, SMS, false, "x");
+        assertFalse(fila.isActiva());
+        assertEquals("x", fila.getTexto());
+        verify(plantillas, times(1)).save(fila);
+    }
+
+    @Test
+    void guardarSinActivaNiTextoSeRechaza() {
+        assertThrows(IllegalArgumentException.class, () -> servicio.guardar(5L, SMS, null, null));
+        verify(plantillas, never()).save(any());
+    }
+
+    @Test
+    void restaurarTextoDejaNullYConservaActiva() {
+        PlantillaMensaje fila = conFila(5L, false, "Personalizado");
+        PlantillaMensaje p = servicio.restaurarTexto(5L, SMS);
+        assertNull(p.getTexto());
+        assertFalse(p.isActiva());
+        assertEquals(SMS.getTextoPorDefecto(), servicio.textoEfectivo(p));
+        verify(plantillas).save(fila);
+    }
+
+    @Test
+    void restaurarTextoSinFilaNoCreaNinguna() {
+        sinFila(5L);
+        PlantillaMensaje p = servicio.restaurarTexto(5L, SMS);
+        assertNull(p.getId());
+        assertNull(p.getTexto());
+        assertTrue(p.isActiva());
+        verify(plantillas, never()).save(any());
+    }
+
+    @Test
+    void renderizaMarcadoresJuntosRepetidosYDesconocidos() {
+        Map<String, String> valores = new HashMap<>();
+        valores.put("cliente", "Ana");
+        valores.put("pedido", "42");
+        valores.put("taller", "Sol");
+        valores.put("telefonoTaller", "957");
+        assertEquals("Ana42Sol957 Ana {nombre} 42",
+                servicio.renderizar("{cliente}{pedido}{taller}{telefonoTaller} {cliente} {nombre} {pedido}", valores));
+    }
+
+    @Test
+    void valoresTallerUsaNombreFiscalONombre() {
+        Empresa e = new Empresa();
+        e.setNombre("Taller Sol");
+        assertEquals("Taller Sol", PlantillaMensajeService.valoresTaller(e).get("taller"));
+        assertEquals("", PlantillaMensajeService.valoresTaller(e).get("telefonoTaller"));
+        e.setNombreFiscal("  ");
+        assertEquals("Taller Sol", PlantillaMensajeService.valoresTaller(e).get("taller"));
+        e.setNombreFiscal("Joyería Sol SL");
+        e.setTelefono("957000000");
+        assertEquals("Joyería Sol SL", PlantillaMensajeService.valoresTaller(e).get("taller"));
+        assertEquals("957000000", PlantillaMensajeService.valoresTaller(e).get("telefonoTaller"));
+        assertEquals("", PlantillaMensajeService.valoresTaller(null).get("taller"));
+        assertEquals(java.util.Arrays.asList("cliente", "pedido", "taller", "telefonoTaller"),
+                PlantillaMensajeService.MARCADORES);
+    }
+
+    private static String repetir(char c, int n) {
+        char[] a = new char[n];
+        java.util.Arrays.fill(a, c);
+        return new String(a);
+    }
 }
