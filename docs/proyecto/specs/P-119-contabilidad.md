@@ -46,7 +46,7 @@ Que cada taller apunte en un solo sitio lo que cobra y lo que paga (con su IVA),
 
 ## Modelo de datos (fase 1)
 
-Script: **`src/main/resources/db/migration/V1018__contabilidad.sql`**. `V1017` está reservado para P-145 1b, así que `V1018` es el primer número libre. Se reserva además **`V1019`** para la fase 2 (índice anti-duplicados y migración de `GastoTaller`). El script es PostgreSQL e idempotente (`IF NOT EXISTS`) y se aplica a mano en producción, como los anteriores. En los tests (H2, `create-drop`) las tablas las crea Hibernate a partir de las entidades.
+Script: **`src/main/resources/db/migration/V1018__contabilidad.sql`**. `V1017` está reservado para P-145 1b, así que `V1018` es el primer número libre. Se reserva además **`V1021`** para la fase 2 (`V1019` lo usa P-120 y `V1020` el refuerzo de la verificación en dos pasos) (índice anti-duplicados y migración de `GastoTaller`). El script es PostgreSQL e idempotente (`IF NOT EXISTS`) y se aplica a mano en producción, como los anteriores. En los tests (H2, `create-drop`) las tablas las crea Hibernate a partir de las entidades.
 
 ### `categorias_contables` (entidad `CategoriaContable`)
 | Columna | Tipo | Notas |
@@ -176,7 +176,7 @@ Para no chocar con los PR abiertos, la fase 1 **no modifica**: `SecurityConfig`,
 1. Nuevo `src/main/resources/db/migration/V1018__contabilidad.sql` con las cuatro tablas, sus `CHECK`, índices, claves únicas con nombre y la carga idempotente de categorías de partida para las empresas existentes. Al final, una consulta comentada para comprobarlo (número de categorías por empresa).
 2. Entidades nuevas en `models/entity/`: `MovimientoContable`, `LineaIvaMovimiento`, `CategoriaContable`, `AuditoriaEvento` y los enums `TipoMovimiento`, `EstadoMovimiento`, `OrigenMovimiento` y `TipoIva` (este con el porcentaje como `BigDecimal`). `@Filter(name = "tenantFilter", ...)` en `MovimientoContable`, `CategoriaContable` y `AuditoriaEvento`. Las columnas `NUMERIC` se mapean con `@Column(precision = 12, scale = 2)`.
 3. Repositorios nuevos en `models/dao/`: `MovimientoContableRepository` (`JpaRepository` + `JpaSpecificationExecutor`, `findByIdAndEmpresaId`, sumas por tipo con `COALESCE`, siempre con `empresa_id`), `MovimientoContableSpecs` (patrón de `PresupuestoSpecs`: empresa obligatoria, tipo, categoría, rango sobre `COALESCE(fecha_factura, fecha_cobro_pago)`, estado), `CategoriaContableRepository` (`findByEmpresaIdAndTipoAndActivaTrueOrderByOrdenAsc`, `findByIdAndEmpresaId`) y `AuditoriaEventoRepository` (`findByEmpresaIdAndEntidadAndEntidadIdOrderByFechaDesc`).
-4. Actualizar `docs/proyecto/bd.md`: tablas nuevas, `V1018` usado y `V1019` reservado para P-119 fase 2. El siguiente libre pasa a ser `V1020`.
+4. Actualizar `docs/proyecto/bd.md`: tablas nuevas, `V1018` usado y `V1021` reservado para P-119 fase 2. El siguiente libre pasa a ser `V1022`.
 
 ### dev-backend
 1. Nuevo `models/service/AuditoriaService.java` (directamente en `models/service`, para que le aplique `HibernateFilterAspect`): `registrar(AccionAuditoria, String entidad, Long id, Object detalle)` con `@Transactional(propagation = MANDATORY)`, para que siempre vaya dentro de la transacción del cambio. Obtiene la empresa de `TenantContext` y el usuario del `SecurityContext` (`CustomUserDetails`), con el mismo patrón que `PresupuestoService.usuarioActual()` (línea 467). Incluye `diferencias(antes, despues)`, que devuelve la lista de campos cambiados.
