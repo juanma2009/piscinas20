@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.SecurityConfig;
 import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorMessageService;
+import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorVerificationService;
 import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.service.IUploadFileService;
@@ -23,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** P-120 criterio 11 con la SecurityConfig real (instancia combined): 403 a quien no le corresponde. */
 @WebMvcTest(controllers = {AuditoriaController.class, SuperAdminAuditoriaController.class})
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, TwoFactorVerificationService.class})
 class AuditoriaSeguridadTest {
 
     @Autowired MockMvc mvc;
