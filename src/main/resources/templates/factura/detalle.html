@@ -1,12 +1,362 @@
 <!DOCTYPE html>
-<!-- Marcador provisional de P-139 (dev-backend). dev-frontend lo reescribe según la spec. -->
-<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{admin/admin_layout}">
-<head><title th:text="${titulo}">Factura</title></head>
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo} ?: 'Factura'">Factura</title>
+    <style>
+        .factura-detalle { border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); overflow: hidden; }
+        .factura-detalle > .card-header { background: linear-gradient(135deg, #0062cc, #004085); color: #fff; padding: 15px; }
+        .factura-detalle .detalle-titulo { font-weight: 700; text-transform: uppercase; font-size: 1.15rem; margin: 0; }
+        .factura-detalle .detalle-fecha { opacity: .9; font-size: .9rem; }
+        .factura-detalle .detalle-etiquetas .badge { font-size: .8rem; margin: .35rem .25rem 0 0; }
+        .factura-detalle .detalle-total-rotulo { font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; opacity: .9; }
+        .factura-detalle .detalle-total { font-size: 2rem; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+        .factura-detalle .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem 0; }
+        .factura-detalle .detalle-bloque { border: 1px solid #dee2e6; border-radius: 8px; padding: .75rem 1rem; height: 100%; }
+        .factura-detalle .detalle-bloque h2 { font-size: .85rem; font-weight: 700; text-transform: uppercase; color: #004085; margin-bottom: .5rem; }
+        .factura-detalle dl.detalle-lista { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
+        .factura-detalle dl.detalle-lista dt { font-weight: 600; color: #6c757d; }
+        .factura-detalle dl.detalle-lista dd { margin: 0; overflow-wrap: anywhere; }
+        .factura-detalle dl.detalle-importes { column-gap: 0; }
+        .factura-detalle dl.detalle-importes dt { padding-right: 1rem; }
+        .factura-detalle dl.detalle-importes dd { text-align: right; white-space: nowrap; }
+        .factura-detalle dl.detalle-importes .detalle-importe-total { font-weight: 700; font-size: 1.1rem; color: #212529; border-top: 1px solid #dee2e6; padding-top: .25rem; }
+        .factura-detalle .table td, .factura-detalle .table th { font-size: 14px; padding: 8px; vertical-align: middle; }
+        .factura-detalle details summary { cursor: pointer; font-weight: 700; color: #004085; }
+        .factura-detalle .detalle-texto { white-space: pre-line; margin: 0; }
+        @media (max-width: 575.98px) {
+            .factura-detalle .detalle-total { font-size: 1.75rem; }
+            .factura-detalle .detalle-titulo { font-size: 1rem; }
+            .factura-detalle .card-body { padding: .75rem; }
+            .factura-detalle .detalle-accion { min-width: 45px; min-height: 45px; display: inline-flex; align-items: center; justify-content: center; }
+            .factura-detalle dl.detalle-lista { grid-template-columns: 1fr; gap: 0; }
+            .factura-detalle dl.detalle-lista dd { margin-bottom: .35rem; }
+            .factura-detalle dl.detalle-importes { grid-template-columns: 1fr auto; gap: .25rem 0; }
+            .factura-detalle dl.detalle-importes dd { margin-bottom: 0; }
+            /* Líneas apiladas en móvil: cada artículo es una ficha con rótulo y valor (sin scroll horizontal) */
+            .factura-detalle table.detalle-lineas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+            .factura-detalle table.detalle-lineas, .factura-detalle table.detalle-lineas tbody, .factura-detalle table.detalle-lineas tr { display: block; width: 100%; }
+            .factura-detalle table.detalle-lineas tr { border-bottom: 2px solid #004085; }
+            .factura-detalle table.detalle-lineas td { display: flex; justify-content: space-between; gap: 1rem; text-align: right !important; white-space: normal; border-top: 0; }
+            .factura-detalle table.detalle-lineas td::before { content: attr(data-label); font-weight: 600; color: #6c757d; text-align: left; }
+            .factura-detalle table.detalle-lineas td.detalle-sin-lineas { justify-content: center; }
+        }
+    </style>
+</head>
 <body>
 <div layout:fragment="content">
-    <h1 id="detalleCabecera" th:text="${titulo}">FACTURA</h1>
-    <p id="detalleTotalAPagar" th:text="${#numbers.formatDecimal(totalConImpuestos, 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</p>
+    <div class="container-fluid px-2 px-md-3"
+         th:with="conta=${contabilizada != null ? contabilizada : (factura.enviadoagestor != null and #strings.equalsIgnoreCase(factura.enviadoagestor, 'SI'))},
+                  estadoPago=${factura.npagadaFactura == 'PAGADO' ? 'Pagada' : (factura.npagadaFactura == 'PARCIAL' ? 'Pago parcial' : 'Pendiente')},
+                  claseEstadoPago=${factura.npagadaFactura == 'PAGADO' ? 'badge-success' : (factura.npagadaFactura == 'PARCIAL' ? 'badge-info' : 'badge-warning')},
+                  fechaEmision=${T(com.bolsadeideas.springboot.app.util.FechaVista).dmy(#strings.isEmpty(factura.dfechaFactura) ? factura.createAt : factura.dfechaFactura)},
+                  esEmpresa=${clienteEmpresa != null and clienteEmpresa},
+                  totalPagar=${factura.totalAPagar}">
+        <section class="content-header">
+            <div class="card factura-detalle">
+                <!-- 1. Cabecera: número, fecha, estados y total a pagar -->
+                <div class="card-header" id="detalleCabecera">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start" style="gap: .5rem;">
+                        <div>
+                            <h1 class="detalle-titulo">
+                                <i class="fas fa-file-invoice-dollar mr-2" aria-hidden="true"></i><span th:text="'FACTURA Nº ' + ${factura.nfactura != null ? factura.nfactura : factura.id}">FACTURA Nº 1</span>
+                            </h1>
+                            <div class="detalle-fecha" th:if="${fechaEmision != null}" th:text="'Emitida el ' + ${fechaEmision}">Emitida el 01/01/2026</div>
+                            <div class="detalle-etiquetas">
+                                <span class="badge badge-light">Emitida · solo lectura</span>
+                                <span id="detalleEstadoPago" class="badge" th:classappend="${claseEstadoPago}" th:text="${estadoPago}">Pendiente</span>
+                                <span id="detalleEstadoGestor" class="badge" th:classappend="${conta ? 'badge-success' : 'badge-secondary'}" th:text="${conta ? 'Contabilizada' : 'Sin contabilizar'}">Sin contabilizar</span>
+                            </div>
+                        </div>
+                        <div class="text-md-right">
+                            <div class="detalle-total-rotulo">Total a pagar</div>
+                            <div class="detalle-total" id="detalleTotalAPagar" th:text="${#numbers.formatDecimal(totalPagar, 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Acciones (en móvil las pasa al botón flotante initDynamicMobileFAB) -->
+                <div class="toolbar d-none d-md-flex" id="detalleAcciones">
+                    <a class="btn btn-outline-primary btn-sm" th:href="@{'/facturas/pdf/' + ${factura.id}}" target="_blank" rel="noopener"
+                       title="Ver / Imprimir PDF" aria-label="Ver / Imprimir PDF">
+                        <i class="fas fa-print mr-1" aria-hidden="true"></i> Ver / Imprimir PDF
+                    </a>
+                    <a class="btn btn-outline-primary btn-sm" th:href="@{'/facturas/pdf/' + ${factura.id}(descargar=true)}"
+                       title="Descargar PDF" aria-label="Descargar PDF">
+                        <i class="fas fa-download mr-1" aria-hidden="true"></i> Descargar PDF
+                    </a>
+                    <button type="button" id="btnEnviarGestor" class="btn btn-outline-success btn-sm" th:if="${!conta}"
+                            title="Enviar al gestor" aria-label="Enviar al gestor"
+                            th:attr="data-gestor-nombre=${gestorConfirmacion != null ? gestorConfirmacion.nombre : ''},
+                                     data-gestor-correo=${gestorConfirmacion != null ? gestorConfirmacion.email : ''},
+                                     data-gestor-listo=${gestorConfirmacion != null and gestorConfirmacion.id != null and gestorConfirmacion.activo and gestorConfirmacion.email != null and gestorConfirmacion.nombre != null}">
+                        <i class="fas fa-paper-plane mr-1" aria-hidden="true"></i> Enviar al gestor
+                    </button>
+                    <a class="btn btn-outline-primary btn-sm" th:if="${factura.npedido != null}" th:href="@{'/pedidos/ver/' + ${factura.npedido}}"
+                       th:with="etiquetaPedido=${'Pedido #' + (factura.numeroPedidoEmitido != null ? factura.numeroPedidoEmitido : factura.npedido)}"
+                       th:title="${etiquetaPedido}" th:attr="aria-label=${etiquetaPedido}">
+                        <i class="fas fa-tag mr-1" aria-hidden="true"></i> <span th:text="${etiquetaPedido}" th:remove="tag">Pedido #1</span>
+                    </a>
+                    <a class="btn btn-outline-primary btn-sm" th:if="${factura.cliente != null}" th:href="@{'/ver/' + ${factura.cliente.id}}"
+                       title="Cliente" aria-label="Cliente">
+                        <i class="fas fa-user mr-1" aria-hidden="true"></i> Cliente
+                    </a>
+                    <a class="btn btn-outline-primary btn-sm" th:href="${conta ? '/facturas/listarFacturasContabilizadas' : '/facturas/listarFacturasSinContabilizar'}"
+                       title="Facturas" aria-label="Facturas">
+                        <i class="fas fa-list-alt mr-1" aria-hidden="true"></i> Facturas
+                    </a>
+                </div>
+
+                <!-- Envío al gestor: solo campos ocultos; lo envía el script tras mostrarConfirmacion -->
+                <form id="formEnviarGestor" method="post" th:if="${!conta}" th:action="@{'/facturas/contabilizar/' + ${factura.id}}" class="d-none">
+                    <input type="hidden" name="volverAFactura" value="true"/>
+                    <input type="hidden" name="gestorIdConfirmado" th:value="${gestorConfirmacion != null ? gestorConfirmacion.id : ''}"/>
+                    <input type="hidden" name="nombreGestorConfirmado" th:value="${gestorConfirmacion != null ? gestorConfirmacion.nombre : ''}"/>
+                    <input type="hidden" name="correoGestorConfirmado" th:value="${gestorConfirmacion != null ? gestorConfirmacion.email : ''}"/>
+                </form>
+
+                <div class="card-body">
+                    <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+                    <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
+                    <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
+                    <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
+
+                    <!-- 3. Resumen: cliente e importes -->
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="detalle-bloque" id="detalleCliente">
+                                <h2><i class="fas fa-user mr-1" aria-hidden="true"></i> Cliente</h2>
+                                <dl class="detalle-lista">
+                                    <dt>Nombre</dt>
+                                    <dd th:text="${factura.nombreClienteEmitido != null ? factura.nombreClienteEmitido
+                                              : (factura.cliente != null ? factura.cliente.nombre + (esEmpresa or factura.cliente.apellido == null ? '' : ' ' + factura.cliente.apellido) : 'Sin cliente')}">Cliente</dd>
+                                    <dt>Tipo</dt>
+                                    <dd th:text="${esEmpresa ? 'Empresa' : 'Particular'}">Particular</dd>
+                                    <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.nifCliente))}">
+                                        <dt>NIF/DNI</dt>
+                                        <dd th:text="${factura.nifCliente}">NIF</dd>
+                                    </th:block>
+                                    <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.domicilioCliente))}">
+                                        <dt>Domicilio</dt>
+                                        <dd th:text="${factura.domicilioCliente}">Domicilio</dd>
+                                    </th:block>
+                                </dl>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3"
+                             th:with="base=${T(java.math.BigDecimal).valueOf(factura.baseImponible)},
+                                      cuota=${factura.ivaTotal != null ? T(java.math.BigDecimal).valueOf(factura.ivaTotal)
+                                             : (factura.iva != null ? T(java.math.BigDecimal).valueOf(factura.baseImponible).multiply(T(java.math.BigDecimal).valueOf(factura.iva)).movePointLeft(2).setScale(2, T(java.math.RoundingMode).HALF_UP) : null)}">
+                            <div class="detalle-bloque" id="detalleImportes">
+                                <h2><i class="fas fa-calculator mr-1" aria-hidden="true"></i> Importes</h2>
+                                <dl class="detalle-lista detalle-importes">
+                                    <dt>Base imponible</dt>
+                                    <dd th:text="${#numbers.formatDecimal(base, 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</dd>
+                                    <th:block th:if="${cuota != null}">
+                                        <dt th:text="${factura.iva != null ? 'IVA ' + #strings.replace(#numbers.formatDecimal(factura.iva, 1, 'POINT', 2, 'COMMA'), ',00', '') + ' %' : 'IVA'}">IVA 21 %</dt>
+                                        <dd th:text="${#numbers.formatDecimal(cuota, 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</dd>
+                                    </th:block>
+                                    <th:block th:if="${factura.retencionIrpf != null and factura.retencionIrpf != 0.0}">
+                                        <dt th:text="'Retención IRPF ' + ${#strings.replace(#numbers.formatDecimal(factura.retencionIrpf, 1, 'POINT', 2, 'COMMA'), ',00', '')} + ' %'">Retención IRPF 15 %</dt>
+                                        <dd th:text="'− ' + ${#numbers.formatDecimal(base.multiply(T(java.math.BigDecimal).valueOf(factura.retencionIrpf)).movePointLeft(2).setScale(2, T(java.math.RoundingMode).HALF_UP), 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</dd>
+                                    </th:block>
+                                    <dt class="detalle-importe-total">Total a pagar</dt>
+                                    <dd class="detalle-importe-total" th:text="${#numbers.formatDecimal(totalPagar, 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</dd>
+                                </dl>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Líneas (tabla corta, sin DataTables) -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline mb-2">
+                        <h2 class="h6 font-weight-bold text-uppercase mb-0" style="color: #004085;"><i class="fas fa-gem mr-1" aria-hidden="true"></i> Artículos facturados</h2>
+                        <span class="badge badge-primary" id="detalleContadorLineas"
+                              th:with="n=${factura.items != null ? #lists.size(factura.items) : 0}"
+                              th:text="${n} + (${n == 1} ? ' artículo' : ' artículos')">0 artículos</span>
+                    </div>
+                    <div class="table-responsive mb-3">
+                        <table class="table table-striped table-bordered w-100 mb-0 detalle-lineas" id="detalleLineas">
+                            <thead class="table-dark text-center align-middle">
+                            <tr>
+                                <th scope="col">Concepto</th>
+                                <th scope="col">Código</th>
+                                <th scope="col">Precio</th>
+                                <th scope="col">Cantidad</th>
+                                <th scope="col">Descuento</th>
+                                <th scope="col">Subtotal</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="linea : ${factura.items}"
+                                th:with="precio=${linea.precioEmitido != null ? linea.precioEmitido : (linea.producto != null ? linea.producto.precio : null)},
+                                         dto=${linea.descuentoEmitido != null ? linea.descuentoEmitido : (linea.producto != null ? linea.producto.descuento : null)}">
+                                <td data-label="Concepto" th:text="${linea.nombreEmitido != null ? linea.nombreEmitido : (linea.producto != null ? linea.producto.nombre : '—')}">Concepto</td>
+                                <td data-label="Código" th:text="${linea.codigoEmitido != null ? linea.codigoEmitido : (linea.producto != null and linea.producto.codigo != null ? linea.producto.codigo : '—')}">Código</td>
+                                <td data-label="Precio" class="text-right text-nowrap" th:text="${precio != null ? #numbers.formatDecimal(precio, 1, 'POINT', 2, 'COMMA') + ' €' : '—'}">0,00 €</td>
+                                <td data-label="Cantidad" class="text-center" th:text="${linea.cantidad}">1</td>
+                                <td data-label="Descuento" class="text-center text-nowrap" th:text="${dto == null or dto == 0 ? '—' : #strings.replace(#numbers.formatDecimal(dto, 1, 'POINT', 2, 'COMMA'), ',00', '') + ' %'}">—</td>
+                                <td data-label="Subtotal" class="text-right text-nowrap font-weight-bold" th:text="${#numbers.formatDecimal(linea.calcularImporte(), 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</td>
+                            </tr>
+                            <tr th:if="${factura.items == null or #lists.isEmpty(factura.items)}">
+                                <td colspan="6" class="text-center text-muted detalle-sin-lineas">Esta factura no tiene líneas</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- 5. Pago -->
+                    <div class="detalle-bloque mb-3" id="detallePago">
+                        <h2><i class="fas fa-credit-card mr-1" aria-hidden="true"></i> Pago</h2>
+                        <dl class="detalle-lista">
+                            <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.formapago))}">
+                                <dt>Método</dt>
+                                <dd th:text="${factura.formapago}">Efectivo</dd>
+                            </th:block>
+                            <dt>Estado</dt>
+                            <dd th:text="${estadoPago}">Pendiente</dd>
+                            <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.fechaVencimiento))}">
+                                <dt>Vencimiento</dt>
+                                <dd th:text="${T(com.bolsadeideas.springboot.app.util.FechaVista).dmy(factura.fechaVencimiento)}">01/01/2026</dd>
+                            </th:block>
+                            <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.condicionesPago))}">
+                                <dt th:text="${esEmpresa ? 'Condiciones de pago' : 'Plazo de pago'}">Plazo de pago</dt>
+                                <dd th:text="${factura.condicionesPago}">30 días</dd>
+                            </th:block>
+                            <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.iban))}">
+                                <dt>IBAN</dt>
+                                <dd th:text="${factura.iban}">ES00</dd>
+                            </th:block>
+                        </dl>
+                    </div>
+
+                    <!-- 6. Más datos fiscales (cerrado; solo si hay alguno) -->
+                    <th:block th:with="emisorNombre=${!#strings.isEmpty(#strings.trim(factura.nombreEmisorEmitido)) ? factura.nombreEmisorEmitido : empresaEmisora?.nombre},
+                                       emisorNif=${!#strings.isEmpty(#strings.trim(factura.nifEmisorEmitido)) ? factura.nifEmisorEmitido : empresaEmisora?.cif},
+                                       emisorDomicilio=${!#strings.isEmpty(#strings.trim(factura.domicilioEmisorEmitido)) ? factura.domicilioEmisorEmitido : empresaEmisora?.direccion},
+                                       fechaOperacion=${T(com.bolsadeideas.springboot.app.util.FechaVista).dmy(factura.fechaOperacion)}">
+                        <details id="masDatosFiscales" class="detalle-bloque mb-3"
+                                 th:if="${!#strings.isEmpty(#strings.trim(factura.tipoFactura)) or !#strings.isEmpty(#strings.trim(factura.claseOperacion))
+                                        or !#strings.isEmpty(#strings.trim(factura.regimenEmisor)) or !#strings.isEmpty(#strings.trim(factura.territorioOperacion))
+                                        or !#strings.isEmpty(#strings.trim(fechaOperacion)) or (factura.identificacionDestinatarioSolicitada != null and factura.identificacionDestinatarioSolicitada)
+                                        or !#strings.isEmpty(#strings.trim(emisorNombre)) or !#strings.isEmpty(#strings.trim(emisorNif)) or !#strings.isEmpty(#strings.trim(emisorDomicilio))}">
+                            <summary>Más datos fiscales</summary>
+                            <dl class="detalle-lista mt-2">
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.tipoFactura))}">
+                                    <dt>Tipo de factura</dt>
+                                    <dd th:switch="${factura.tipoFactura}">
+                                        <span th:case="'COMPLETA'">Completa</span>
+                                        <span th:case="'SIMPLIFICADA'">Simplificada</span>
+                                        <span th:case="*" th:text="${factura.tipoFactura}"></span>
+                                    </dd>
+                                </th:block>
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.claseOperacion))}">
+                                    <dt>Clase de operación</dt>
+                                    <dd th:switch="${factura.claseOperacion}">
+                                        <span th:case="'GENERAL'">General (límite 400 €)</span>
+                                        <span th:case="'VENTA_MINORISTA'">Venta al por menor (límite 3.000 €)</span>
+                                        <span th:case="'AMBULANCIA'">Venta o servicio en ambulancia (3.000 €)</span>
+                                        <span th:case="'SERVICIO_DOMICILIO'">Servicio a domicilio (límite 3.000 €)</span>
+                                        <span th:case="'TRANSPORTE_PERSONAS'">Transporte de personas (3.000 €)</span>
+                                        <span th:case="'HOSTELERIA'">Hostelería o restauración (3.000 €)</span>
+                                        <span th:case="'SALAS_BAILE'">Salas de baile o discotecas (3.000 €)</span>
+                                        <span th:case="'TELEFONIA_CABINAS'">Telefonía de cabinas o tarjetas (3.000 €)</span>
+                                        <span th:case="'PELUQUERIA_ESTETICA'">Peluquería o belleza (3.000 €)</span>
+                                        <span th:case="'INSTALACIONES_DEPORTIVAS'">Instalaciones deportivas (3.000 €)</span>
+                                        <span th:case="'FOTOGRAFIA'">Revelado o estudio fotográfico (3.000 €)</span>
+                                        <span th:case="'APARCAMIENTO'">Aparcamiento de vehículos (3.000 €)</span>
+                                        <span th:case="'ALQUILER_PELICULAS'">Alquiler de películas (3.000 €)</span>
+                                        <span th:case="'TINTORERIA_LAVANDERIA'">Tintorería o lavandería (3.000 €)</span>
+                                        <span th:case="'AUTOPISTAS_PEAJE'">Autopistas de peaje (3.000 €)</span>
+                                        <span th:case="*" th:text="${factura.claseOperacion}"></span>
+                                    </dd>
+                                </th:block>
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.regimenEmisor))}">
+                                    <dt>Régimen</dt>
+                                    <dd th:switch="${factura.regimenEmisor}">
+                                        <span th:case="'GENERAL'">Régimen general de IVA</span>
+                                        <span th:case="'OTRO'">Otro régimen</span>
+                                        <span th:case="*" th:text="${factura.regimenEmisor}"></span>
+                                    </dd>
+                                </th:block>
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(factura.territorioOperacion))}">
+                                    <dt>Territorio</dt>
+                                    <dd th:switch="${factura.territorioOperacion}">
+                                        <span th:case="'PENINSULA_BALEARES'">Península o Baleares</span>
+                                        <span th:case="'CANARIAS'">Canarias</span>
+                                        <span th:case="'CEUTA_MELILLA'">Ceuta o Melilla</span>
+                                        <span th:case="'EXTERIOR'">Exterior / intracomunitaria</span>
+                                        <span th:case="*" th:text="${factura.territorioOperacion}"></span>
+                                    </dd>
+                                </th:block>
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(fechaOperacion))}">
+                                    <dt>Fecha de operación</dt>
+                                    <dd th:text="${fechaOperacion}">01/01/2026</dd>
+                                </th:block>
+                                <th:block th:if="${factura.identificacionDestinatarioSolicitada != null and factura.identificacionDestinatarioSolicitada}">
+                                    <dt>Identificación</dt>
+                                    <dd>El cliente solicitó identificación</dd>
+                                </th:block>
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(emisorNombre))}">
+                                    <dt>Emisor</dt>
+                                    <dd th:text="${emisorNombre}">Joyería</dd>
+                                </th:block>
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(emisorNif))}">
+                                    <dt>NIF del emisor</dt>
+                                    <dd th:text="${emisorNif}">B00000000</dd>
+                                </th:block>
+                                <th:block th:if="${!#strings.isEmpty(#strings.trim(emisorDomicilio))}">
+                                    <dt>Domicilio del emisor</dt>
+                                    <dd th:text="${emisorDomicilio}">Calle</dd>
+                                </th:block>
+                            </dl>
+                        </details>
+                    </th:block>
+
+                    <!-- 7. Descripción y observaciones -->
+                    <div class="detalle-bloque mb-3" id="detalleDescripcion" th:if="${!#strings.isEmpty(#strings.trim(factura.descripcion))}">
+                        <h2><i class="fas fa-align-left mr-1" aria-hidden="true"></i> Descripción</h2>
+                        <p class="detalle-texto" th:text="${factura.descripcion}">Descripción</p>
+                    </div>
+                    <div class="detalle-bloque mb-3" id="detalleObservaciones" th:if="${!#strings.isEmpty(#strings.trim(factura.observacion))}">
+                        <h2><i class="fas fa-sticky-note mr-1" aria-hidden="true"></i> Observaciones</h2>
+                        <p class="detalle-texto" th:text="${factura.observacion}">Observaciones</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        (function () {
+            if (!window.jQuery) return;
+            function escapar(valor) {
+                return $('<div>').text(valor == null ? '' : String(valor)).html();
+            }
+            // Delegado en document: vale para el clic directo y para el que reenvía el fab-menu (.click() sobre #btnEnviarGestor).
+            $(document).off('click.detalleFactura').on('click.detalleFactura', '#btnEnviarGestor', async function (e) {
+                e.preventDefault();
+                const boton = this;
+                if (boton.getAttribute('data-gestor-listo') !== 'true') {
+                    window.mostrarMensaje('Gestor sin configurar',
+                        'Configura un gestor activo con nombre y correo antes de enviar. <a href="/gestor">Revisar gestor</a>',
+                        'warning');
+                    return;
+                }
+                const cuerpo = '<p class="mb-2">Se enviará esta factura y se marcará como contabilizada para el siguiente gestor:</p>'
+                    + '<div class="font-weight-bold text-primary">' + escapar(boton.getAttribute('data-gestor-nombre')) + '</div>'
+                    + '<div><i class="fas fa-envelope mr-2 text-secondary" aria-hidden="true"></i>' + escapar(boton.getAttribute('data-gestor-correo')) + '</div>'
+                    + '<small class="text-muted d-block mt-2">Si estos datos han cambiado desde que abriste la factura, el envío se detendrá para que los revises.</small>';
+                const aceptado = await window.mostrarConfirmacion('Enviar al gestor', cuerpo);
+                const formulario = document.getElementById('formEnviarGestor');
+                if (aceptado && formulario) {
+                    boton.disabled = true;
+                    formulario.submit();
+                }
+            });
+        })();
+    </script>
 </div>
 </body>
 </html>
