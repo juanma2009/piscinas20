@@ -135,14 +135,14 @@ public class MaterialController {
 		if(result.hasErrors()) {
 			model.addAttribute("titulo", "Formulario de Material");
 			flash.addFlashAttribute("error", "Faltan campos por rellenar");
-			return "/productos/materialForm";
+			return "productos/materialForm";
 		}
 
 		// Additional validation to check if required fields are empty
 		if(StringUtils.isEmpty(material.getCodigo()) || StringUtils.isEmpty(material.getNombre()) || StringUtils.isEmpty(material.getPrecio())) {
 			model.addAttribute("titulo", "Formulario de Material");
 			flash.addFlashAttribute("error", "Los campos Código, Nombre y Precio son obligatorios");
-			return "/productos/materialForm";
+			return "productos/materialForm";
 		}
 
 		materialService.save(material);
