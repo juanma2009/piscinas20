@@ -27,7 +27,9 @@ import com.bolsadeideas.springboot.app.util.paginator.PageRender;
 
 
 @Controller
-@SessionAttributes("Materiales")
+// P-130: el nombre debe coincidir con el atributo del formulario ("material"). Así, al editar, el
+// producto cargado en editar() vuelve en el POST y no se pierden los campos que no lleve el formulario.
+@SessionAttributes("material")
 @RequestMapping("/materiales")
 public class MaterialController {
 
@@ -83,9 +85,15 @@ public class MaterialController {
 	public String editar(@PathVariable(value="id") Long id, Map<String, Object> model) {
 
 			Producto material = materialService.findOne(id);
+			if (material == null) {
+				return "redirect:/materiales/listarMaterial";
+			}
 			//se añade todos los findAll que tenga los select en el formulario para poder selecionar
-			model.put("proveedores",proveedorService.findOne(material.getNproveedor().getNproveedor()));
-			model.put("material",  materialService.findOne(id));
+			model.put("proveedores", material.getNproveedor() != null
+					? proveedorService.findOne(material.getNproveedor().getNproveedor())
+					: proveedorService.findAll());
+			// Mismo objeto que queda en sesión (@SessionAttributes("material")) para el POST.
+			model.put("material", material);
 			model.put("titulo", "Editar material");
 
 			return "productos/materialForm";
@@ -122,7 +130,7 @@ public class MaterialController {
 
 
 	@RequestMapping(value = "/form", method = RequestMethod.POST)
-	public String guardar(@Valid Producto material, BindingResult result, Model model, SessionStatus status, RedirectAttributes flash) {
+	public String guardar(@Valid @ModelAttribute("material") Producto material, BindingResult result, Model model, SessionStatus status, RedirectAttributes flash) {
 
 		if(result.hasErrors()) {
 			model.addAttribute("titulo", "Formulario de Material");
