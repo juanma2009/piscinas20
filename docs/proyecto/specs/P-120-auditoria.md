@@ -7,6 +7,7 @@ Que el administrador de cada taller pueda consultar quién ha entrado en la apli
 
 Se entrega en **tres fases, un PR cada una**:
 - **F1 — Accesos, modelo y pantalla.** Tabla, servicio de registro asíncrono, accesos (login correcto y fallido, logout, sesión caducada, 2FA), pantalla para el administrador y para el superadministrador, y la API `registrarAccion` que ya puede usar #119. Script `V1019`.
+  - **Cambio de alcance (2026-12-11):** los eventos de 2FA (`DOSFA_*`, criterio 7 y `TwoFactorAuditoriaTest`) quedan **pospuestos a una fase posterior** para no chocar con otro cambio en curso en `TwoFactorController` y `TwoFactorAuthenticationFilter`. F1 no toca esos ficheros; los tipos `DOSFA_*` ya existen en el enum.
 - **F2 — Acciones sobre las entidades.** Altas, modificaciones, anulaciones y borrados de las entidades principales con los cambios, y descargas y envíos (PDF, email, SMS).
 - **F3 — Navegación, exportación CSV y conservación.** Secciones visitadas, CSV del periodo filtrado y borrado automático de los registros caducados.
 
@@ -288,7 +289,7 @@ Nota: `EXECUTE FUNCTION` requiere PostgreSQL 11 o superior (Heroku usa 14+). Si 
 
 **dev-backend**
 - `models/service/auditoria/`: `AuditoriaService`, `AuditoriaEjecutor`, `AuditoriaSaneador`, `DatosSolicitud`, `CambioCampo`, `FiltroAuditoria`, `AuditoriaEventoVista`, `AuditoriaAccesosListener`, `AuditoriaConfig`, `DescripcionNavegador`.
-- `apisms/d2fa/TwoFactorAuthenticationFilter.java` y `apisms/d2fa/TwoFactorController.java` (solo añadir las llamadas de D2).
+- ~~`apisms/d2fa/TwoFactorAuthenticationFilter.java` y `apisms/d2fa/TwoFactorController.java` (solo añadir las llamadas de D2).~~ Pospuesto (ver alcance de F1).
 - `controllers/AuditoriaController.java` (`/auditoria`, comprobación de `ROLE_ADMIN` en el controlador) y `controllers/SuperAdminAuditoriaController.java` (`/superadmin/auditoria`; no se toca `SuperAdminController`).
 - `src/test/.../config/TestConfig.java`: bean `AuditoriaEjecutor.sincrono()` con `@Primary` para los tests (o propiedad equivalente).
 - `docs/proyecto/backend.md`: apartado "Auditoría (P-120)" al final.
@@ -376,3 +377,13 @@ Para seguir necesito que me confirmes estas propuestas (si te valen, basta con "
 
 La fase 1 puede empezar ya con estas propuestas por defecto. Solo el texto del aviso (punto 4) necesita tu visto bueno antes de publicarla.
 ```
+
+## Notas de implementación F1 (dev-backend, 2026-12-11)
+- **2FA pospuesto:** ver el alcance de F1. Pendiente: criterio 7 y `TwoFactorAuditoriaTest`.
+- **`docs/proyecto/backend.md` no se ha actualizado en F1** (lo toca el PR #147): el apartado "Auditoría (P-120)" se añade al final cuando se fusione. Mientras, el resumen está aquí:
+  - Paquete `models/service/auditoria/`: `AuditoriaService` (registro y lectura), `AuditoriaEjecutor` (hilo `auditoria-1`, cola 2000), `AuditoriaConfig` (`HttpSessionEventPublisher` y ejecutor), `AuditoriaAccesosListener` (`AuthenticationSuccessEvent`, `AbstractAuthenticationFailureEvent`, `LogoutSuccessEvent`, `HttpSessionDestroyedEvent`), `AuditoriaSaneador`, `DatosSolicitud`, `CambioCampo`, `FiltroAuditoria`, `AuditoriaEventoVista`, `OpcionUsuario`, `MotivoAuditoria`, `DescripcionNavegador`.
+  - API para #119: `registrarAccion(tipo, entidad, entidadId, entidadRef, cambios[, empresaId])` (asíncrono, nunca lanza), `registrarEnTransaccion(tipo, entidad, entidadId, entidadRef, cambios[, empresaId])` (`MANDATORY`, síncrono, lanza si no puede guardar) e `historial(entidad, entidadId)` (empresa de `TenantContext`).
+  - Login fallido de un usuario desactivado: Spring lo notifica como `BadCredentials` (el `UserDetailsService` lanza `UsernameNotFoundException`); el servicio lo corrige a `USUARIO_DESACTIVADO` al encontrar el usuario inactivo.
+  - Endpoints: `GET /auditoria` (vista `auditoria/listar`; `ROLE_ADMIN` sin `ROLE_SUPER_ADMIN`, comprobado en el controlador → 403) y `GET /superadmin/auditoria` (vista `superadmin/auditoria`; `ROLE_SUPER_ADMIN`). Parámetros: `usuarioId`, `desde`, `hasta` (`yyyy-MM-dd`, inclusive, hora de Madrid; por defecto los últimos 7 días, máximo 366), `categoria`, `tipo`, `seccion`, `page`; solo en la del superadministrador, `empresaId` y `sinEmpresa=true`.
+  - Atributos de modelo: `titulo`, `filtro` (`FiltroAuditoria`), `eventos` (`Page<AuditoriaEventoVista>`, 50 por página), `page` (`PageRender` con los filtros en la URL, para `paginator-nav`), `usuarios` (`List<OpcionUsuario>`: `id`, `texto`), `categorias`, `tipos` (enums con `getTexto()`), `rangoRecortado` (boolean), `maxDias`, `superadmin` (boolean) y, solo en la global, `empresas` (`List<Empresa>`). Cada `AuditoriaEventoVista` trae `fechaTexto` (Madrid), `usuarioTexto`, `eventoTexto`, `seccionTexto`, `registroTexto`, `ip`, `dispositivo`, `empresaId`, `tieneCambios` y `cambios` (`campo`, `antes`, `despues`; `antes` nulo si no aplica).
+  - Tests: `AuditoriaAccesosIntegrationTest` y `AuditoriaFalloNoRompeIntegrationTest` (`@SpringBootTest` con la `SecurityConfig` real; los cuatro eventos de Spring llegan sin tocarla), `AuditoriaServiceTest`, `AuditoriaSaneadorTest`, `AuditoriaSesionCaducadaTest`, `controllers/AuditoriaControllerTest`, `controllers/AuditoriaSeguridadTest` y `AccessModeFilterTest` ampliado. `TestConfig` declara `AuditoriaEjecutor.sincrono()` como `@Primary`.
