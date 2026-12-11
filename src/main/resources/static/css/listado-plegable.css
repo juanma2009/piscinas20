@@ -1,0 +1,40 @@
+/* Listado con filtros plegables y FAB de móvil (P-136). Genérico: fragmentos/listado-plegable.html */
+
+/* Panel de filtros: cerrado por defecto, no enfocable (visibility) al terminar de plegarse. */
+.listado-filtros {
+    box-sizing: border-box;
+    overflow: hidden;
+    max-height: 0;
+    visibility: hidden;
+    transition: max-height .3s ease-in-out, visibility 0s linear .3s;
+}
+/* Abierto (desde el servidor o tras la animación): sin límite de altura para no cortar Select2/datepicker. */
+.listado-filtros.abierto {
+    max-height: none;
+    overflow: visible;
+    visibility: visible;
+    transition: max-height .3s ease-in-out, visibility 0s;
+}
+/* Durante la animación el JS fija max-height en línea y marca .animando. */
+.listado-filtros.animando { overflow: hidden; }
+
+.listado-filtros-contador { font-size: 75%; vertical-align: text-top; }
+
+/* FAB propio (no .fab-wrapper: initDynamicMobileFAB del layout borra esos). */
+.listado-fab {
+    position: fixed;
+    right: 25px;
+    bottom: 25px;
+    z-index: 1040;
+}
+.listado-fab .fab-item { position: relative; }
+.listado-fab .fab-item .listado-filtros-contador {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 1.4em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .listado-filtros, .listado-filtros.abierto { transition: none; }
+}

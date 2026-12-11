@@ -215,6 +215,10 @@ Las pruebas de plantilla van en `PresupuestoTemplatesTest`: motor Thymeleaf con 
 - **Frontend:**
   - Nuevo fragmento `fragmentos/listado-plegable.html` (`botonFiltros`, `fab`) con `static/css/listado-plegable.css` y `static/js/listado-plegable.js`. Es el patrón previsto para los listados con filtros plegables.
   - `presupuesto/listar.html` pasa al esqueleto común de facturas y pedidos.
-  - `presupuesto/fragmentos.html` añade `accesosListadoFab`.
+  - `presupuesto/fragmentos.html` añade `accesosListadoFab(parte)` (`'antes'`: Nuevo presupuesto; `'despues'`: Nuevo cliente y Clientes).
+  - Variante elegida del FAB (implementación): `fab(id, etiqueta, activos, antes, despues)`; "Filtros" queda entre las dos expresiones de fragmento (`~{}` si una está vacía). Documentado en el comentario de `fragmentos/listado-plegable.html`.
+  - El texto del botón va en `<span data-filtros-texto>` (el JS solo cambia ese texto; icono y contador se conservan). Durante la animación el panel lleva la clase `animando`.
+  - En ≤ 575.98 px el listado reduce el padding de `card-body` y de la celda de acciones para que Número + Acciones (3 botones de 45×45) quepan a 390 px sin scroll horizontal.
+  - Visto en la revisión, **previo y fuera de alcance**: el desplegable de bootstrap-datepicker se pinta fuera de pantalla (~2000 px de ancho, anclado al `body`), igual con la plantilla anterior; parece un choque de CSS global con las tablas del datepicker. Propuesto para #138.
   - Cuando se cierre el bloque de #138, el jefe de proyecto pasará estas notas a `docs/proyecto/frontend.md`.
 - **Backend:** sin cambios.

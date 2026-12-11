@@ -7,40 +7,63 @@
     <title th:text="${titulo}">Presupuestos</title>
     <link rel="stylesheet" th:href="@{/admin/plugins/select2/css/select2.min.css}"/>
     <link rel="stylesheet" th:href="@{/css/bootstrap-datepicker3.standalone.min.css}"/>
+    <link rel="stylesheet" th:href="@{/css/listado-plegable.css}"/>
     <style>
-        .presupuestos-card { border: none; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.08); overflow: hidden; }
-        .presupuestos-card > .card-header { background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #fff; }
-        #filtrosPresupuestos .select2-container .select2-selection--single { height: calc(1.5em + .5rem + 2px); padding: .2rem .25rem; border-color: #ced4da; }
-        #filtrosPresupuestos .select2-container--default .select2-selection--single .select2-selection__arrow { height: calc(1.5em + .5rem); }
-        .tabla-presupuestos td, .tabla-presupuestos th { vertical-align: middle; }
-        .tabla-presupuestos .acciones { white-space: nowrap; }
-        .tabla-presupuestos .acciones form { display: inline; }
-        .texto-caducado { color: #c2410c; font-weight: 700; }
+        /* P-136: esqueleto común (referencia factura/listarFactura.html), limitado a .listado-presupuestos */
+        .listado-presupuestos .card { border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); overflow: hidden; }
+        .listado-presupuestos .card-header { background: linear-gradient(135deg, #0062cc, #004085); color: #fff; font-weight: 700; text-transform: uppercase; padding: 15px; }
+        .listado-presupuestos .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem 0; }
+        .listado-presupuestos .listado-filtros-cuerpo { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; padding: .75rem 1rem .25rem; margin-bottom: 1rem; }
+        .listado-presupuestos #filtrosPresupuestos .select2-container .select2-selection--single { height: calc(1.5em + .5rem + 2px); padding: .2rem .25rem; border-color: #ced4da; }
+        .listado-presupuestos #filtrosPresupuestos .select2-container--default .select2-selection--single .select2-selection__arrow { height: calc(1.5em + .5rem); }
+        .listado-presupuestos .table-responsive, .listado-presupuestos .dataTables_wrapper { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .listado-presupuestos table.dataTable { width: 100% !important; }
+        .listado-presupuestos .table td, .listado-presupuestos .table th { white-space: nowrap; font-size: 14px; padding: 8px; vertical-align: middle; }
+        .listado-presupuestos .acciones form { display: inline; }
+        .listado-presupuestos .texto-caducado { color: #c2410c; font-weight: 700; }
+        .listado-presupuestos .presupuestos-paginador .pagination { flex-wrap: wrap; justify-content: flex-end; margin-bottom: 0; }
+        @media (max-width: 575.98px) {
+            .listado-presupuestos .card-body { padding: .75rem .5rem; }
+            .listado-presupuestos .table td.acciones { padding: 4px !important; font-size: 0 !important; } /* sin hueco entre botones en línea */
+            .listado-presupuestos .table td.acciones .presupuesto-accion { margin: 0 1px; }
+            .listado-presupuestos .presupuesto-accion { min-width: 45px; min-height: 45px; padding: 8px !important; font-size: 1.25rem !important; display: inline-flex; align-items: center; justify-content: center; }
+        }
     </style>
 </head>
 <body>
 
 <div layout:fragment="content">
-    <div class="container-fluid pt-3 px-2 px-md-3">
+    <div class="container-fluid pt-3 px-2 px-md-3 listado-presupuestos"
+         th:with="filtrosActivos=${(filtro.cliente != null ? 1 : 0) + (filtro.estado != null ? 1 : 0) + (filtro.desde != null ? 1 : 0) + (filtro.hasta != null ? 1 : 0) + (#strings.isEmpty(filtro.numero) ? 0 : 1)}">
 
-        <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
-        <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
-        <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
-        <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-file-signature mr-2" aria-hidden="true"></i> <span th:text="${titulo}">Presupuestos</span>
+            </div>
 
-        <div class="card presupuestos-card">
-            <div class="card-header d-flex flex-wrap align-items-center justify-content-between">
-                <h4 class="mb-0 font-weight-bold"><i class="fas fa-file-signature text-warning mr-2" aria-hidden="true"></i><span th:text="${titulo}">Presupuestos</span></h4>
-                <div>
-                    <a th:href="@{/presupuestos/form}" class="btn btn-success btn-sm">
-                        <i class="fas fa-plus mr-1" aria-hidden="true"></i> Nuevo presupuesto
-                    </a>
-                </div>
+            <!-- Accesos de escritorio; en móvil, los mismos en el FAB (data-mobile-fab="static": el layout no genera otro) -->
+            <div class="toolbar d-none d-md-flex" data-mobile-fab="static">
+                <a th:href="@{/presupuestos/form}" class="btn btn-outline-success btn-sm" title="Nuevo presupuesto">
+                    <i class="fas fa-plus mr-1" aria-hidden="true"></i> Nuevo presupuesto
+                </a>
+                <button th:replace="fragmentos/listado-plegable :: botonFiltros('presupuestosFiltros', ${filtrosActivos})"></button>
+                <a th:href="@{/form}" class="btn btn-outline-primary btn-sm" title="Nuevo cliente">
+                    <i class="fas fa-user-plus mr-1" aria-hidden="true"></i> Nuevo cliente
+                </a>
+                <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm" title="Clientes">
+                    <i class="fas fa-user mr-1" aria-hidden="true"></i> Clientes
+                </a>
             </div>
 
             <div class="card-body">
-                <!-- Filtros (GET: la paginación los conserva) -->
-                <form id="filtrosPresupuestos" th:action="@{/presupuestos/listar}" method="get" class="mb-3" role="search" aria-label="Filtros de presupuestos">
+                <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
+                <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+                <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
+                <output th:if="${info}" class="d-block alert alert-info" th:text="${info}"></output>
+
+                <!-- Filtros plegables (GET: la paginación los conserva). Con filtros activos llegan desplegados. -->
+                <div id="presupuestosFiltros-panel" class="listado-filtros" th:classappend="${filtrosActivos > 0} ? 'abierto'">
+                <form id="filtrosPresupuestos" th:action="@{/presupuestos/listar}" method="get" class="listado-filtros-cuerpo" role="search" aria-label="Filtros de presupuestos">
                     <div class="form-row">
                         <div class="form-group col-md-4 mb-2">
                             <label for="filtroPresupuestoCliente" class="small font-weight-bold mb-1">Cliente</label>
@@ -78,10 +101,11 @@
                         </div>
                     </div>
                     <div class="d-flex flex-wrap">
-                        <button type="submit" class="btn btn-primary btn-sm mr-2 mb-1"><i class="fas fa-filter mr-1" aria-hidden="true"></i> Filtrar</button>
-                        <a th:href="@{/presupuestos/listar}" class="btn btn-outline-secondary btn-sm mb-1" id="limpiarFiltrosPresupuesto">Limpiar filtros</a>
+                        <button type="submit" class="btn btn-primary btn-sm mr-2 mb-2"><i class="fas fa-filter mr-1" aria-hidden="true"></i> Filtrar</button>
+                        <a th:href="@{/presupuestos/listar}" class="btn btn-outline-secondary btn-sm mb-2" id="limpiarFiltrosPresupuesto">Limpiar filtros</a>
                     </div>
                 </form>
+                </div>
 
                 <div th:if="${presupuestos.totalElements == 0}" class="text-center text-muted py-5">
                     <i class="fas fa-file-signature fa-3x d-block mb-3" style="opacity:.35" aria-hidden="true"></i>
@@ -90,16 +114,16 @@
                 </div>
 
                 <div class="table-responsive" th:if="${presupuestos.totalElements > 0}">
-                    <table class="table table-striped table-hover table-sm tabla-presupuestos">
-                        <thead class="thead-dark">
+                    <table class="table table-striped table-bordered datatable w-100" id="tablaPresupuestos" data-dt="auto" data-dt-paging="false">
+                        <thead class="table-dark text-center align-middle">
                         <tr>
-                            <th scope="col">Número</th>
+                            <th scope="col" class="all" data-priority="1">Número</th>
                             <th scope="col">Fecha</th>
                             <th scope="col">Cliente</th>
                             <th scope="col" class="text-right">Total (IVA incl.)</th>
                             <th scope="col">Estado</th>
                             <th scope="col">Válido hasta</th>
-                            <th scope="col" class="text-right">Acciones</th>
+                            <th scope="col" class="all text-center" data-priority="1">Acciones</th>
                         </tr>
                         </thead>
                         <tbody>
@@ -111,15 +135,15 @@
                             <td><span th:replace="presupuesto/fragmentos :: badgeEstado(${p.estadoVisible})"></span></td>
                             <td th:text="${p.fechaValidez == null ? '' : #temporals.format(p.fechaValidez, 'dd/MM/yyyy')}"
                                 th:classappend="${p.caducado} ? 'texto-caducado' : ''">31/01/2026</td>
-                            <td class="text-right acciones">
-                                <a th:href="@{'/presupuestos/ver/' + ${p.id}}" class="btn btn-info btn-sm" title="Ver" aria-label="Ver">
+                            <td class="text-center acciones">
+                                <a th:href="@{'/presupuestos/ver/' + ${p.id}}" class="btn btn-outline-primary btn-sm presupuesto-accion" title="Ver presupuesto" aria-label="Ver presupuesto">
                                     <i class="fas fa-eye" aria-hidden="true"></i>
                                 </a>
-                                <a th:href="@{'/presupuestos/pdf/' + ${p.id}}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm" title="PDF" aria-label="PDF">
+                                <a th:href="@{'/presupuestos/pdf/' + ${p.id}}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm presupuesto-accion" title="PDF" aria-label="PDF">
                                     <i class="fas fa-file-pdf" aria-hidden="true"></i>
                                 </a>
                                 <form th:action="@{'/presupuestos/' + ${p.id} + '/duplicar'}" method="post" class="js-accion-presupuesto">
-                                    <button type="submit" class="btn btn-outline-secondary btn-sm" title="Duplicar" aria-label="Duplicar">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm presupuesto-accion" title="Duplicar" aria-label="Duplicar">
                                         <i class="fas fa-copy" aria-hidden="true"></i>
                                     </button>
                                 </form>
@@ -128,13 +152,18 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
 
-                <div class="d-flex flex-wrap justify-content-between align-items-center" th:if="${presupuestos.totalElements > 0}">
-                    <small class="text-muted mb-2" th:text="${presupuestos.totalElements + (presupuestos.totalElements == 1 ? ' presupuesto' : ' presupuestos')}">0 presupuestos</small>
+            <!-- Una sola paginación (la del servidor), a la derecha; con una sola página no se pinta -->
+            <div class="presupuestos-paginador d-flex flex-wrap align-items-center px-3 pb-3" th:if="${presupuestos.totalElements > 0}">
+                <small class="text-muted mr-auto mb-2" th:text="${presupuestos.totalElements + (presupuestos.totalElements == 1 ? ' presupuesto' : ' presupuestos')}">0 presupuestos</small>
+                <div class="ml-auto" th:if="${page != null and page.totalPaginas > 1}">
                     <nav th:replace="paginator-nav :: paginator" aria-label="Paginación de presupuestos"></nav>
                 </div>
             </div>
         </div>
+
+        <div th:replace="fragmentos/listado-plegable :: fab('presupuestosFiltros', 'Acciones de presupuestos', ${filtrosActivos}, ~{presupuesto/fragmentos :: accesosListadoFab('antes')}, ~{presupuesto/fragmentos :: accesosListadoFab('despues')})"></div>
     </div>
 </div>
 
@@ -143,6 +172,7 @@
     <script th:src="@{/admin/plugins/select2/js/i18n/es.js}"></script>
     <script th:src="@{/js/bootstrap-datepicker.min.js}"></script>
     <script th:src="@{/js/bootstrap-datepicker.es-PE.min.js}"></script>
+    <script th:src="@{/js/listado-plegable.js}"></script>
     <script th:src="@{/js/presupuestos.js}"></script>
 </th:block>
 </body>
