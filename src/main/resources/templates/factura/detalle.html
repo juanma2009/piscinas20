@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<!-- Marcador provisional de P-139 (dev-backend). dev-frontend lo reescribe según la spec. -->
+<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}">
+<head><title th:text="${titulo}">Factura</title></head>
+<body>
+<div layout:fragment="content">
+    <h1 id="detalleCabecera" th:text="${titulo}">FACTURA</h1>
+    <p id="detalleTotalAPagar" th:text="${#numbers.formatDecimal(totalConImpuestos, 1, 'POINT', 2, 'COMMA')} + ' €'">0,00 €</p>
+</div>
+</body>
+</html>
