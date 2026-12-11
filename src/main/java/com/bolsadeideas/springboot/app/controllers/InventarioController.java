@@ -11,11 +11,19 @@ import com.bolsadeideas.springboot.app.models.entity.Producto;
 import com.bolsadeideas.springboot.app.models.entity.GastoTaller;
 import com.bolsadeideas.springboot.app.models.dao.GastoTallerRepository;
 import com.bolsadeideas.springboot.app.util.TenantContext;
+import com.bolsadeideas.springboot.app.models.dto.InformeInventario;
 import com.bolsadeideas.springboot.app.models.service.IDashboardService;
+import com.bolsadeideas.springboot.app.models.service.InformeInventarioPdfService;
+import com.bolsadeideas.springboot.app.models.service.InformeInventarioService;
 import com.bolsadeideas.springboot.app.models.service.InventarioJoyeriaService;
 import com.bolsadeideas.springboot.app.models.service.PedidoService;
 import com.bolsadeideas.springboot.app.models.service.ProveedorService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.annotation.Secured;
 import org.springframework.stereotype.Controller;
@@ -62,6 +70,14 @@ public class InventarioController {
     @Autowired
     private GastoTallerRepository gastoTallerRepo;
 
+    @Autowired
+    private InformeInventarioService informeService;
+
+    @Autowired
+    private InformeInventarioPdfService informePdfService;
+
+    private final Logger log = LoggerFactory.getLogger(getClass());
+
     // ─────────────────────────────────────────────
     //  DASHBOARD PRINCIPAL
     // ─────────────────────────────────────────────
@@ -88,8 +104,8 @@ public class InventarioController {
         model.addAttribute("consumoMes",   movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioMes, ahora));
         model.addAttribute("consumoAnio",  movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioAnio, ahora));
 
-        // Productos con stock bajo (< 5 unidades)
-        List<Producto> stockBajo = productoDao.findByEmpresaIdAndCantidadLessThan(empresaId, 5.0);
+        // Productos con stock bajo (umbral único compartido con api/kpi y el informe, P-130)
+        List<Producto> stockBajo = productoDao.findByEmpresaIdAndCantidadLessThan(empresaId, InformeInventarioService.UMBRAL_STOCK_BAJO);
         model.addAttribute("stockBajo", stockBajo);
 
         // Últimas compras (Top 5)
@@ -104,6 +120,9 @@ public class InventarioController {
 
         // Total productos en inventario
         model.addAttribute("totalProductos", productoDao.countByEmpresaId(empresaId));
+
+        // Valor del inventario a precio de compra: mismo cálculo que el total del informe PDF (P-130)
+        model.addAttribute("valorInventario", informeService.valorTotal(empresaId));
 
         // Datos para gráfico semanal de consumo (últimos 7 días)
         List<String> labels7d = new ArrayList<>();
@@ -329,9 +348,39 @@ public class InventarioController {
         kpi.put("consumoSemana", movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioSemana, ahora));
         kpi.put("consumoMes",    movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioMes, ahora));
         kpi.put("consumoAnio",   movimientoRepo.totalSalidasDeEmpresa(empresaId, inicioAnio, ahora));
-        kpi.put("stockBajoCount", productoDao.findByEmpresaIdAndCantidadLessThan(empresaId, 5.0).size());
+        kpi.put("stockBajoCount", informeService.stockBajoCount(empresaId));
+        kpi.put("valorInventario", informeService.valorTotal(empresaId));
         kpi.put("timestamp", ahora.toString());
         return ResponseEntity.ok(kpi);
+    }
+
+    // ─────────────────────────────────────────────
+    //  INFORME PDF — inventario valorado y stock bajo (P-130)
+    // ─────────────────────────────────────────────
+    @GetMapping("/informe/pdf")
+    public ResponseEntity<byte[]> informePdf(@RequestParam(defaultValue = "true") boolean valorado,
+                                             @RequestParam(defaultValue = "true") boolean stockBajo,
+                                             @RequestParam(defaultValue = "false") boolean porGramo,
+                                             Principal principal) {
+        if (!valorado && !stockBajo) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+        // Sin empresa en el contexto, generar lanza AccessDeniedException (403).
+        InformeInventario informe = informeService.generar(valorado, stockBajo, porGramo,
+                principal != null ? principal.getName() : null);
+        byte[] pdf;
+        try {
+            pdf = informePdfService.generar(informe);
+        } catch (IllegalStateException e) {
+            log.error("Error al generar el PDF del inventario de la empresa {}", informe.getEmpresaId(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+        String fecha = informe.getFechaHora().toLocalDate().toString();
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"inventario-" + fecha + ".pdf\"")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(pdf);
     }
 
     // ─────────────────────────────────────────────

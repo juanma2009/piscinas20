@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo}">Auditoría</title>
+    <style th:replace="auditoria/fragmentos :: estilos"></style>
+</head>
+<body>
+
+<!--/* Auditoría del taller (P-120): solo el Administrador, solo su empresa. Sin acciones de editar ni borrar. */-->
+<div layout:fragment="content">
+    <div th:replace="auditoria/fragmentos :: pantalla('/auditoria', '/users', 'Usuarios', 'fa-users')"></div>
+</div>
+
+</body>
+</html>
