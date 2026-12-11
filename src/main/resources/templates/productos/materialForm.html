@@ -89,6 +89,48 @@
                                 </select>
                             </div>
 
+                            <!-- P-130: datos de joyería (agrupación y valor por gramo del informe de inventario) -->
+                            <div class="col-12 col-md-3 mb-3">
+                                <label for="tipoMaterial" class="form-label font-weight-bold">Tipo de material</label>
+                                <select class="form-control" th:field="*{tipoMaterial}" th:errorclass="'is-invalid'">
+                                    <option value="">Sin clasificar</option>
+                                    <option value="ORO">Oro</option>
+                                    <option value="PLATA">Plata</option>
+                                    <option value="PLATINO">Platino</option>
+                                    <option value="OTRO">Otro</option>
+                                    <!-- Valor guardado fuera de la lista: se muestra para no perderlo al editar -->
+                                    <option th:if="${material.tipoMaterial != null and !#lists.contains({'', 'ORO', 'PLATA', 'PLATINO', 'OTRO'}, material.tipoMaterial)}"
+                                            th:value="${material.tipoMaterial}" th:text="${material.tipoMaterial}"></option>
+                                </select>
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('tipoMaterial')}" th:errors="*{tipoMaterial}"></div>
+                            </div>
+
+                            <div class="col-12 col-md-3 mb-3">
+                                <label for="pureza" class="form-label font-weight-bold">Pureza / ley</label>
+                                <input type="text" th:field="*{pureza}" class="form-control" maxlength="10"
+                                       th:errorclass="'is-invalid'" placeholder="Ej: 18k, 925" />
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('pureza')}" th:errors="*{pureza}"></div>
+                            </div>
+
+                            <div class="col-12 col-md-3 mb-3">
+                                <label for="unidadMedida" class="form-label font-weight-bold">Unidad de medida</label>
+                                <select class="form-control" th:field="*{unidadMedida}" th:errorclass="'is-invalid'">
+                                    <option value="UDS">Unidades (UDS)</option>
+                                    <option value="GR">Gramos (GR)</option>
+                                    <option value="ML">Mililitros (ML)</option>
+                                    <option th:if="${material.unidadMedida != null and !#lists.contains({'UDS', 'GR', 'ML'}, material.unidadMedida)}"
+                                            th:value="${material.unidadMedida}" th:text="${material.unidadMedida}"></option>
+                                </select>
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('unidadMedida')}" th:errors="*{unidadMedida}"></div>
+                            </div>
+
+                            <div class="col-12 col-md-3 mb-3">
+                                <label for="precioPorGramo" class="form-label font-weight-bold">Precio por gramo (€)</label>
+                                <input type="number" th:field="*{precioPorGramo}" class="form-control" min="0" step="0.01"
+                                       th:errorclass="'is-invalid'" placeholder="Opcional" />
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('precioPorGramo')}" th:errors="*{precioPorGramo}"></div>
+                            </div>
+
                             <div class="col-12 mb-3">
                                 <label for="vdetalle" class="form-label font-weight-bold">Detalles / Notas</label>
                                 <textarea th:field="*{vdetalle}" class="form-control" rows="3"

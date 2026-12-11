@@ -179,6 +179,145 @@ class PresupuestoTemplatesTest {
         assertTrue(html.contains("Presupuesto eliminado."));
         assertTrue(html.contains("/js/presupuestos.js"));
         assertTrue(html.contains("href=\"/presupuestos/listar\""), "Entrada del menú lateral");
+
+        // P-136: 4 filtros activos (cliente, estado, desde, número) => desplegado desde el servidor y contador.
+        assertTrue(html.contains("id=\"presupuestosFiltros-panel\" class=\"listado-filtros abierto\""));
+        String boton = trozo(html, "id=\"presupuestosFiltros-toggle\"", "</button>");
+        assertTrue(boton.contains("aria-expanded=\"true\""));
+        assertTrue(boton.contains("aria-controls=\"presupuestosFiltros-panel\""));
+        assertTrue(boton.contains("Ocultar filtros"));
+        assertTrue(boton.contains(">4<"));
+        assertTrue(boton.contains("4 filtros activos"));
+        String fabFiltros = trozo(html, "id=\"presupuestosFiltros-fab-filtros\"", "</button>");
+        assertTrue(fabFiltros.contains(">4<"), "El FAB muestra el mismo contador");
+        assertTrue(html.contains("id=\"tablaPresupuestos\" data-dt=\"auto\" data-dt-paging=\"false\""));
+        assertTrue(html.contains("table table-striped table-bordered datatable w-100"));
+        assertTrue(html.contains("<thead class=\"table-dark"));
+        assertTrue(html.contains("class=\"all text-center\" data-priority=\"1\">Acciones"));
+        assertTrue(html.contains("class=\"all\" data-priority=\"1\">Número"));
+        assertFalse(contenido(html).contains("data-dt-control"), "La tabla no usa columna de control");
+        assertTrue(html.contains("data-mobile-fab=\"static\""));
+        assertTrue(html.contains("/css/listado-plegable.css"));
+        assertTrue(html.contains("/js/listado-plegable.js"));
+        assertTrue(html.indexOf("/js/listado-plegable.js") < html.indexOf("/js/presupuestos.js"));
+        assertEquals(1, contar(html, "class=\"pagination\""), "Una sola paginación");
+        assertFalse(html.contains("presupuestos-card"));
+        assertTrue(html.contains("btn btn-outline-primary btn-sm presupuesto-accion\" title=\"Ver presupuesto\""));
+        assertTrue(html.contains("btn btn-outline-info btn-sm presupuesto-accion\" title=\"PDF\""));
+        // Mensajes dentro del card-body.
+        assertTrue(html.indexOf("card-body") < html.indexOf("Presupuesto eliminado."));
+    }
+
+    private static Map<String, Object> modeloListar(FiltroPresupuesto filtro, List<Presupuesto> filas, long total) {
+        Page<Presupuesto> page = new PageImpl<>(filas, PageRequest.of(0, 10), total);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("titulo", "Presupuestos");
+        m.put("presupuestos", page);
+        m.put("page", new PageRender<>(filtro.urlListado("/presupuestos/listar"), page));
+        m.put("filtro", filtro);
+        m.put("clientes", Arrays.asList(particular(), empresa()));
+        m.put("clientesEmpresa", Collections.singleton(2L));
+        m.put("estados", EstadoPresupuesto.values());
+        return m;
+    }
+
+    private static List<Presupuesto> unaFila() {
+        return Collections.singletonList(presupuesto(1L, "PR-2026-000001", EstadoPresupuesto.BORRADOR, particular(), LocalDate.now().plusDays(5)));
+    }
+
+    private static void assertPlegadoSinContador(String html) {
+        assertTrue(html.contains("id=\"presupuestosFiltros-panel\" class=\"listado-filtros\""), "Panel sin 'abierto'");
+        String boton = trozo(html, "id=\"presupuestosFiltros-toggle\"", "</button>");
+        assertTrue(boton.contains("aria-expanded=\"false\""));
+        assertTrue(boton.contains("Mostrar filtros"));
+        assertFalse(html.contains("listado-filtros-contador"), "Sin contador");
+    }
+
+    @Test
+    void listarSinFiltrosLlegaPlegado() {
+        String html = render("presupuesto/listar", modeloListar(new FiltroPresupuesto(), unaFila(), 1));
+        assertPlegadoSinContador(html);
+        assertTrue(html.contains("id=\"filtrosPresupuestos\""));
+        assertTrue(html.contains("method=\"get\""));
+        assertTrue(html.contains("action=\"/presupuestos/listar\""));
+        assertFalse(html.contains("class=\"pagination\""), "Una sola página: sin paginador");
+    }
+
+    @Test
+    void listarNumeroEnBlancoNoCuentaComoFiltro() {
+        FiltroPresupuesto filtro = new FiltroPresupuesto();
+        filtro.setNumero("   ");
+        assertPlegadoSinContador(render("presupuesto/listar", modeloListar(filtro, unaFila(), 1)));
+    }
+
+    @Test
+    void listarUnFiltroActivoCuentaUno() {
+        FiltroPresupuesto filtro = new FiltroPresupuesto();
+        filtro.setHasta(LocalDate.of(2026, 12, 31));
+        String html = render("presupuesto/listar", modeloListar(filtro, unaFila(), 1));
+        assertTrue(html.contains("class=\"listado-filtros abierto\""));
+        assertTrue(html.contains("1 filtro activo"));
+    }
+
+    @Test
+    void listarAccesosIgualesEnBarraYFab() {
+        String html = render("presupuesto/listar", modeloListar(new FiltroPresupuesto(), unaFila(), 1));
+        String barra = trozo(html, "data-mobile-fab=\"static\"", "class=\"card-body\"");
+        int ini = html.indexOf("listado-fab d-block d-md-none");
+        assertTrue(ini > 0, "FAB propio");
+        String fab = html.substring(ini);
+        for (String parte : new String[]{barra, fab}) {
+            assertTrue(parte.contains("href=\"/presupuestos/form\""));
+            assertTrue(parte.contains("href=\"/form\""));
+            assertTrue(parte.contains("href=\"/listar\""));
+            assertTrue(parte.contains("Nuevo presupuesto"));
+            assertTrue(parte.contains("Nuevo cliente"));
+            assertTrue(parte.contains("Clientes"));
+            assertTrue(parte.contains("fa-plus"));
+            assertTrue(parte.contains("fa-filter"));
+            assertTrue(parte.contains("fa-user-plus"));
+            assertTrue(parte.contains("fa-user\"") || parte.contains("fa-user "));
+            assertTrue(parte.contains("data-filtros-toggle=\"presupuestosFiltros-panel\""));
+        }
+        assertTrue(barra.contains("Mostrar filtros"));
+        assertTrue(fab.contains(">Filtros<"));
+        // Orden D2: Nuevo presupuesto, Filtros, Nuevo cliente, Clientes (en los dos).
+        for (String parte : new String[]{barra, fab}) {
+            int a = parte.indexOf("Nuevo presupuesto");
+            int b = parte.indexOf("data-filtros-toggle");
+            int c = parte.indexOf("Nuevo cliente");
+            int d = parte.indexOf("href=\"/listar\"");
+            assertTrue(a < b && b < c && c < d, "Orden de los accesos");
+        }
+        assertFalse(contenido(html).contains("Galería"));
+        assertFalse(contenido(html).contains("Crear Material"));
+        assertFalse(contenido(html).contains("fab-wrapper"), "No usa .fab-wrapper (el layout lo borraría)");
+    }
+
+    @Test
+    void fragmentoListadoPlegableEsReutilizable() {
+        String html = render("test/listado-plegable-demo", new LinkedHashMap<>());
+        for (String id : new String[]{"a-panel", "b-panel", "a-toggle", "b-toggle", "a-fab", "b-fab",
+                "a-fab-menu", "b-fab-menu", "a-fab-filtros", "b-fab-filtros"}) {
+            assertEquals(1, contar(html, "id=\"" + id + "\""), "Id único: " + id);
+        }
+        java.util.regex.Matcher mt = java.util.regex.Pattern.compile(" id=\"([^\"]+)\"").matcher(html);
+        java.util.Set<String> vistos = new java.util.HashSet<>();
+        while (mt.find()) assertTrue(vistos.add(mt.group(1)), "Id repetido: " + mt.group(1));
+        assertTrue(html.contains("data-fab-toggle=\"a-fab-menu\""));
+        assertTrue(html.contains("data-filtros-toggle=\"b-panel\""));
+    }
+
+    /** Solo el contenido de la pantalla (sin el layout, que tiene sus propios textos y scripts). */
+    private static String contenido(String html) {
+        return trozo(html, "listado-presupuestos", "aria-label=\"Acciones de presupuestos\"");
+    }
+
+    private static String trozo(String html, String desde, String hasta) {
+        int i = html.indexOf(desde);
+        assertTrue(i >= 0, "No está: " + desde);
+        int f = html.indexOf(hasta, i);
+        return html.substring(i, f < 0 ? html.length() : f);
     }
 
     @Test
@@ -194,7 +333,12 @@ class PresupuestoTemplatesTest {
         m.put("estados", EstadoPresupuesto.values());
         String html = render("presupuesto/listar", m);
         assertTrue(html.contains("No hay presupuestos con estos filtros."));
-        assertFalse(html.contains("tabla-presupuestos table"));
+        assertTrue(html.contains("Crear el primero"));
+        assertFalse(html.contains("id=\"tablaPresupuestos\""));
+        assertTrue(html.contains("data-mobile-fab=\"static\""), "Barra");
+        assertTrue(html.contains("listado-fab d-block d-md-none"), "FAB");
+        assertTrue(html.contains("id=\"filtrosPresupuestos\""), "Filtros");
+        assertFalse(html.contains("class=\"pagination\""));
     }
 
     // ------------------------------------------------------------------ form

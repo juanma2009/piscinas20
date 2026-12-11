@@ -73,4 +73,20 @@ class PlantillaMensajeJpaTest {
         assertEquals("Su pedido: {pedido} ha sido finalizado. Gracias por su confianza, puede pasar a recoger cuando pueda!",
                 TipoMensaje.SMS_PEDIDO_TERMINADO.getTextoPorDefecto());
     }
+
+    @Test
+    void elTextoPersonalizadoDeUnaEmpresaNoApareceEnOtra() {
+        Empresa a = empresa("Taller con texto");
+        Empresa b = empresa("Taller sin fila");
+        PlantillaMensaje deA = new PlantillaMensaje(a, TipoMensaje.SMS_PEDIDO_TERMINADO, true);
+        deA.setTexto("Solo para A {pedido}");
+        plantillas.save(deA);
+        em.flush(); em.clear();
+
+        assertEquals("Solo para A {pedido}",
+                plantillas.findByEmpresaIdAndTipo(a.getId(), TipoMensaje.SMS_PEDIDO_TERMINADO).get().getTexto());
+        assertTrue(plantillas.findByEmpresaIdAndTipo(b.getId(), TipoMensaje.SMS_PEDIDO_TERMINADO).isEmpty());
+        assertTrue(plantillas.findByEmpresaId(b.getId()).stream()
+                .noneMatch(p -> "Solo para A {pedido}".equals(p.getTexto())));
+    }
 }

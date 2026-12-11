@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head><meta charset="utf-8"/><title>Demo listado plegable (P-136)</title></head>
+<body>
+<!-- Incluye el fragmento dos veces con ids distintos: ningún id debe repetirse. -->
+<button th:replace="fragmentos/listado-plegable :: botonFiltros('a', 0)"></button>
+<div id="a-panel" class="listado-filtros"><p>Filtros A</p></div>
+<div th:replace="fragmentos/listado-plegable :: fab('a', 'Acciones A', 0, ~{}, ~{})"></div>
+
+<button th:replace="fragmentos/listado-plegable :: botonFiltros('b', 1)"></button>
+<div id="b-panel" class="listado-filtros abierto"><p>Filtros B</p></div>
+<div th:replace="fragmentos/listado-plegable :: fab('b', 'Acciones B', 1, ~{}, ~{})"></div>
+</body>
+</html>

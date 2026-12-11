@@ -137,7 +137,8 @@ public class Pedido implements Serializable {
     }
 
     /**
-     * Estado normalizado del SMS de pedido terminado (P-126): ENVIADO, ERROR, SIN_TELEFONO, DESACTIVADO o NO_ENVIADO.
+     * Estado normalizado del SMS de pedido terminado (P-126): ENVIADO, ERROR, SIN_TELEFONO, DESACTIVADO_CLIENTE,
+     * DESACTIVADO o NO_ENVIADO.
      * Interpreta también los valores antiguos ("Mensaje: 200 OK", "Error en el envío: ...").
      */
     @Transient
@@ -152,19 +153,23 @@ public class Pedido implements Serializable {
         if ("SIN_TELEFONO".equals(e)) {
             return "SIN_TELEFONO";
         }
+        if ("DESACTIVADO_CLIENTE".equals(e)) {
+            return "DESACTIVADO_CLIENTE";
+        }
         if ("DESACTIVADO".equals(e)) {
             return "DESACTIVADO";
         }
         return "NO_ENVIADO";
     }
 
-    /** Etiqueta para pantalla del estado del SMS: Enviado, Error, Sin teléfono, Desactivado o No enviado. */
+    /** Etiqueta para pantalla del estado del SMS: Enviado, Error, Sin teléfono, Desactivado por el cliente, Desactivado o No enviado. */
     @Transient
     public String getEstadoSmsTexto() {
         switch (getEstadoSmsClave()) {
             case "ENVIADO": return "Enviado";
             case "ERROR": return "Error";
             case "SIN_TELEFONO": return "Sin teléfono";
+            case "DESACTIVADO_CLIENTE": return "Desactivado por el cliente";
             case "DESACTIVADO": return "Desactivado";
             default: return "No enviado";
         }

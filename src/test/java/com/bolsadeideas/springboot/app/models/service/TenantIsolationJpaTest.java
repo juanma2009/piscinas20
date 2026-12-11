@@ -25,6 +25,7 @@ import com.bolsadeideas.springboot.app.models.entity.Albaran;
 import com.bolsadeideas.springboot.app.models.entity.Notificacion;
 import com.bolsadeideas.springboot.app.models.entity.OrdenProduccion;
 import com.bolsadeideas.springboot.app.models.entity.configuracion.Servicio;
+import com.bolsadeideas.springboot.app.models.dto.LineaInventarioValorado;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -115,5 +116,28 @@ class TenantIsolationJpaTest {
         // Control: la empresa propietaria sí lo ve.
         assertTrue(presupuestos.findDetalle(ajeno.getId(), primera.getId()).isPresent());
         assertEquals(1, presupuestos.ultimoNumero(primera.getId(), 2026));
+    }
+
+    @Test
+    void informeDeInventarioDeUnaEmpresaNoVeProductosDeOtra() {
+        Empresa primera = new Empresa(); primera.setNombre("Primera"); primera = empresas.save(primera);
+        Empresa segunda = new Empresa(); segunda.setNombre("Segunda"); segunda = empresas.save(segunda);
+        Producto propio = new Producto(); propio.setNombre("Propio"); propio.setCodigo("P1"); propio.setPrecio(1.0);
+        propio.setPrecioCompra(2.0); propio.setCantidad(3.0); propio.setTipoMaterial("ORO"); propio.setEmpresa(primera);
+        productos.save(propio);
+        Producto ajeno = new Producto(); ajeno.setNombre("Ajeno"); ajeno.setCodigo("X1"); ajeno.setPrecio(1.0);
+        ajeno.setPrecioCompra(100.0); ajeno.setCantidad(1.0); ajeno.setTipoMaterial("ORO"); ajeno.setEmpresa(segunda);
+        productos.save(ajeno);
+        em.flush(); em.clear();
+
+        Long id = primera.getId();
+        assertEquals(java.util.Collections.singletonList("P1"), productos.lineasValoradasDeEmpresa(id).stream()
+                .map(LineaInventarioValorado::getCodigo).collect(java.util.stream.Collectors.toList()));
+        assertEquals(java.util.Collections.singletonList("P1"), productos.stockBajoDeEmpresa(id, 5.0).stream()
+                .map(LineaInventarioValorado::getCodigo).collect(java.util.stream.Collectors.toList()));
+        assertEquals(6.0, productos.valorCompraDeEmpresa(id), 0.005);
+        assertEquals(1, productos.totalesPorMaterialDeEmpresa(id).size());
+        assertEquals(1L, productos.totalesPorMaterialDeEmpresa(id).get(0).getNumProductos());
+        assertEquals(6.0, productos.totalesPorMaterialDeEmpresa(id).get(0).getValorCompra(), 0.005);
     }
 }

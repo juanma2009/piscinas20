@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo}">Auditoría de todos los talleres</title>
+    <style th:replace="auditoria/fragmentos :: estilos"></style>
+</head>
+<body>
+
+<!--/* Auditoría de todos los talleres (P-120): solo superadministrador. Filtro por taller o "Solo sin empresa". */-->
+<div layout:fragment="content">
+    <div th:replace="auditoria/fragmentos :: pantalla('/superadmin/auditoria', '/superadmin/empresas', 'Empresas', 'fa-building')"></div>
+</div>
+
+<th:block layout:fragment="script">
+    <script>
+        (function () {
+            // Al cambiar de taller, el usuario elegido deja de valer (los usuarios son de cada taller).
+            var empresa = document.getElementById('auditoriaEmpresa');
+            var sinEmpresa = document.getElementById('auditoriaSinEmpresa');
+            var usuario = document.getElementById('auditoriaUsuario');
+            if (!empresa || !usuario || empresa.dataset.auditoriaInit) return;
+            empresa.dataset.auditoriaInit = 'true';
+            empresa.addEventListener('change', function () {
+                usuario.value = '';
+                if (empresa.value && sinEmpresa) sinEmpresa.checked = false;
+            });
+            if (sinEmpresa) {
+                sinEmpresa.addEventListener('change', function () {
+                    if (sinEmpresa.checked) { empresa.value = ''; usuario.value = ''; }
+                });
+            }
+        })();
+    </script>
+</th:block>
+</body>
+</html>

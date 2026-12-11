@@ -84,11 +84,36 @@
                                             Cuando un pedido pasa a <b>Fin</b>, el cliente recibe este SMS en el teléfono de su ficha.
                                             Si el cliente no tiene teléfono, el pedido se guarda igualmente y se te avisa.
                                         </p>
-                                        <label class="small font-weight-bold mb-1" for="smsTerminadoTexto">Texto actual del mensaje</label>
-                                        <textarea class="form-control bg-light" id="smsTerminadoTexto" rows="3" readonly></textarea>
-                                        <small class="form-text text-muted">
-                                            {pedido} se sustituye por el número del pedido al enviarlo.
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-1">
+                                            <label class="small font-weight-bold mb-0" for="smsTerminadoTexto">Texto del mensaje</label>
+                                            <span id="smsTerminadoEstadoTexto" class="badge badge-secondary">Texto por defecto</span>
+                                        </div>
+                                        <textarea class="form-control" id="smsTerminadoTexto" rows="4" maxlength="1000"
+                                                  aria-describedby="smsTerminadoAyuda"></textarea>
+                                        <div class="mt-2" id="smsTerminadoMarcadores" role="group" aria-label="Insertar marcador"></div>
+                                        <small id="smsTerminadoAyuda" class="form-text text-muted">
+                                            Pulsa un marcador para insertarlo donde está el cursor. Al enviar, se sustituye por el dato real del pedido.
                                         </small>
+
+                                        <div class="small font-weight-bold mt-3 mb-1">Vista previa</div>
+                                        <div class="border rounded p-2 bg-light small" id="smsTerminadoPreview"
+                                             style="white-space: pre-wrap; word-break: break-word;"></div>
+                                        <div class="small mt-1" id="smsTerminadoContador" aria-live="polite">0 / 160 caracteres</div>
+                                        <div class="alert alert-warning small py-1 px-2 mt-2 mb-0 d-none" id="smsTerminadoAvisoMarcador" role="alert"></div>
+                                        <small class="form-text text-muted">
+                                            La vista previa usa un cliente y un pedido de ejemplo con los datos de tu taller; el número de caracteres real depende del nombre del cliente.
+                                        </small>
+
+                                        <div class="d-flex flex-wrap justify-content-end mt-3" style="gap:.5rem;">
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" id="smsTerminadoRestaurar" disabled
+                                                    title="Volver al texto por defecto" aria-label="Restaurar texto por defecto">
+                                                <i class="fas fa-undo mr-1"></i> Restaurar por defecto
+                                            </button>
+                                            <button type="button" class="btn btn-success btn-sm" id="smsTerminadoGuardar" disabled
+                                                    title="Guardar texto del SMS" aria-label="Guardar texto del SMS">
+                                                <i class="fas fa-save mr-1"></i> Guardar texto
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -312,9 +337,108 @@
                 return h;
             }
 
-            function pintarSmsTerminado(data) {
+            // Estado del editor (P-126 fase 2): marcadores y ejemplo que devuelve el GET
+            const smsEditor = { marcadores: [], ejemplo: {}, textoGuardado: '' };
+            const MARCADOR_RE = /\{([A-Za-z]+)\}/g; // misma regex que el servidor
+            const LIMITE_SMS = 160;
+
+            // Sustituye los marcadores conocidos por el ejemplo; los desconocidos se quedan tal cual
+            function vistaPreviaSms(texto) {
+                return (texto || '').replace(MARCADOR_RE, function (completo, nombre) {
+                    if (smsEditor.marcadores.indexOf(nombre) === -1) return completo;
+                    const v = smsEditor.ejemplo[nombre];
+                    return v == null ? '' : String(v);
+                });
+            }
+
+            function marcadoresDesconocidos(texto) {
+                const r = [];
+                (texto || '').replace(MARCADOR_RE, function (completo, nombre) {
+                    if (smsEditor.marcadores.indexOf(nombre) === -1 && r.indexOf(completo) === -1) r.push(completo);
+                    return completo;
+                });
+                return r;
+            }
+
+            function actualizarVistaPreviaSms() {
+                const texto = $('#smsTerminadoTexto').val() || '';
+                const previa = vistaPreviaSms(texto);
+                // .text(): nunca .html() con el texto del usuario
+                $('#smsTerminadoPreview').text(previa);
+
+                const n = previa.length;
+                const $c = $('#smsTerminadoContador');
+                if (n > LIMITE_SMS) {
+                    $c.removeClass('text-muted').addClass('text-warning font-weight-bold')
+                        .text(n + ' / ' + LIMITE_SMS + ' caracteres · Más de 160 caracteres: se cobrará como 2 SMS o más');
+                } else {
+                    $c.removeClass('text-warning font-weight-bold').addClass('text-muted')
+                        .text(n + ' / ' + LIMITE_SMS + ' caracteres');
+                }
+
+                const desconocidos = marcadoresDesconocidos(texto);
+                const $aviso = $('#smsTerminadoAvisoMarcador');
+                if (desconocidos.length) {
+                    $aviso.text(desconocidos.map(function (m) {
+                        return 'El marcador ' + m + ' no existe y se enviará tal cual';
+                    }).join('. ')).removeClass('d-none');
+                } else {
+                    $aviso.addClass('d-none').text('');
+                }
+
+                $('#smsTerminadoGuardar').prop('disabled', texto.trim() === '' || texto === smsEditor.textoGuardado);
+            }
+
+            function insertarMarcadorSms(nombre) {
+                const el = document.getElementById('smsTerminadoTexto');
+                if (!el) return;
+                const insertar = '{' + nombre + '}';
+                const ini = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+                const fin = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+                const nuevo = el.value.slice(0, ini) + insertar + el.value.slice(fin);
+                if (nuevo.length > 1000) {
+                    mostrarMensaje('Texto demasiado largo', 'El texto del SMS no puede superar los 1000 caracteres.', 'warning');
+                    return;
+                }
+                el.value = nuevo;
+                el.focus();
+                el.setSelectionRange(ini + insertar.length, ini + insertar.length);
+                actualizarVistaPreviaSms();
+            }
+
+            function pintarMarcadoresSms() {
+                const $cont = $('#smsTerminadoMarcadores').empty();
+                smsEditor.marcadores.forEach(function (m) {
+                    $('<button type="button" class="btn btn-outline-secondary btn-sm mr-1 mb-1"></button>')
+                        .attr('data-marcador', m)
+                        .attr('title', 'Insertar {' + m + '}')
+                        .attr('aria-label', 'Insertar marcador ' + m)
+                        .text('{' + m + '}')
+                        .appendTo($cont);
+                });
+            }
+
+            function pintarInterruptorSms(data) {
                 $('#smsTerminadoActiva').prop('checked', !!data.activa).prop('disabled', false);
-                $('#smsTerminadoTexto').val(data.texto || data.textoPorDefecto || '');
+            }
+
+            function pintarTextoSms(data) {
+                smsEditor.marcadores = Array.isArray(data.marcadores) ? data.marcadores : [];
+                smsEditor.ejemplo = (data.ejemplo && typeof data.ejemplo === 'object') ? data.ejemplo : {};
+                smsEditor.textoGuardado = data.texto || data.textoPorDefecto || '';
+                $('#smsTerminadoTexto').val(smsEditor.textoGuardado);
+                $('#smsTerminadoEstadoTexto')
+                    .toggleClass('badge-info', !!data.personalizado)
+                    .toggleClass('badge-secondary', !data.personalizado)
+                    .text(data.personalizado ? 'Personalizado' : 'Texto por defecto');
+                $('#smsTerminadoRestaurar').prop('disabled', !data.personalizado);
+                pintarMarcadoresSms();
+                actualizarVistaPreviaSms();
+            }
+
+            function pintarSmsTerminado(data) {
+                pintarInterruptorSms(data);
+                pintarTextoSms(data);
                 $('#smsTerminadoCargando').addClass('d-none');
                 $('#smsTerminadoError').addClass('d-none');
                 $('#smsTerminadoPanel').removeClass('d-none');
@@ -332,6 +456,11 @@
                     $('#smsTerminadoCargando').addClass('d-none');
                     $('#smsTerminadoError').removeClass('d-none')
                         .text(mensajeErrorSms(xhr, 'No se ha podido cargar la configuración de mensajes.'));
+                }
+
+                function errorGuardado(xhr, porDefecto) {
+                    const texto = $('<div>').text(mensajeErrorSms(xhr, porDefecto)).html();
+                    mostrarMensaje('Error', texto, 'danger');
                 }
 
                 $.ajax({
@@ -365,15 +494,83 @@
                                 mostrarMensaje('Error', 'Tu sesión ha caducado. Vuelve a iniciar sesión.', 'danger');
                                 return;
                             }
-                            pintarSmsTerminado(data);
+                            // Solo el interruptor: no pisar el texto que se esté editando
+                            pintarInterruptorSms(data);
                             mostrarMensaje('Guardado', data.activa
                                 ? 'Se enviará un SMS al cliente cuando su pedido esté terminado.'
                                 : 'Ya no se enviará SMS al cliente cuando su pedido esté terminado.', 'success');
                         },
                         error: function (xhr) {
                             $sw.prop('checked', !activa).prop('disabled', false);
-                            const texto = $('<div>').text(mensajeErrorSms(xhr, 'No se ha podido guardar el cambio.')).html();
-                            mostrarMensaje('Error', texto, 'danger');
+                            errorGuardado(xhr, 'No se ha podido guardar el cambio.');
+                        }
+                    });
+                });
+
+                $('#smsTerminadoTexto').off('input.p126').on('input.p126', actualizarVistaPreviaSms);
+
+                $('#smsTerminadoMarcadores').off('click.p126').on('click.p126', '[data-marcador]', function (e) {
+                    e.preventDefault();
+                    insertarMarcadorSms($(this).attr('data-marcador'));
+                });
+
+                $('#smsTerminadoGuardar').off('click.p126').on('click.p126', function () {
+                    const texto = $('#smsTerminadoTexto').val() || '';
+                    if (texto.trim() === '') {
+                        mostrarMensaje('Error', 'El texto del SMS no puede estar vacío', 'danger');
+                        return;
+                    }
+                    const $btn = $(this).prop('disabled', true);
+                    $.ajax({
+                        url: URL_SMS_TERMINADO,
+                        type: 'PUT',
+                        contentType: 'application/json',
+                        dataType: 'json',
+                        headers: cabecerasCsrf(),
+                        data: JSON.stringify({ texto: texto }),
+                        success: function (data) {
+                            if (!data || typeof data !== 'object') {
+                                $btn.prop('disabled', false);
+                                mostrarMensaje('Error', 'Tu sesión ha caducado. Vuelve a iniciar sesión.', 'danger');
+                                return;
+                            }
+                            pintarTextoSms(data);
+                            mostrarMensaje('Guardado', data.personalizado
+                                ? 'Se ha guardado el texto del SMS.'
+                                : 'El texto coincide con el de por defecto: se usará el texto por defecto.', 'success');
+                        },
+                        error: function (xhr) {
+                            $btn.prop('disabled', false);
+                            errorGuardado(xhr, 'No se ha podido guardar el texto.');
+                        }
+                    });
+                });
+
+                $('#smsTerminadoRestaurar').off('click.p126').on('click.p126', async function () {
+                    const $btn = $(this);
+                    const confirmado = await mostrarConfirmacion(
+                        'Restaurar texto por defecto',
+                        'Se perderá el texto personalizado del SMS y se volverá a enviar el texto por defecto. ¿Continuar?'
+                    );
+                    if (!confirmado) return;
+                    $btn.prop('disabled', true);
+                    $.ajax({
+                        url: URL_SMS_TERMINADO + '/restaurar',
+                        type: 'POST',
+                        dataType: 'json',
+                        headers: cabecerasCsrf(),
+                        success: function (data) {
+                            if (!data || typeof data !== 'object') {
+                                $btn.prop('disabled', false);
+                                mostrarMensaje('Error', 'Tu sesión ha caducado. Vuelve a iniciar sesión.', 'danger');
+                                return;
+                            }
+                            pintarTextoSms(data);
+                            mostrarMensaje('Guardado', 'Se ha restaurado el texto por defecto del SMS.', 'success');
+                        },
+                        error: function (xhr) {
+                            $btn.prop('disabled', false);
+                            errorGuardado(xhr, 'No se ha podido restaurar el texto.');
                         }
                     });
                 });

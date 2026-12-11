@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title>Fragmentos de listado con filtros plegables (P-136)</title>
+</head>
+<body>
+<!--
+    Listado con filtros plegables y FAB de móvil (P-136). Reutilizable en cualquier listado.
+
+    Requisitos de la pantalla:
+      - Cargar /css/listado-plegable.css en <head> y /js/listado-plegable.js en el bloque "script".
+      - Barra de escritorio: <div class="toolbar d-none d-md-flex" data-mobile-fab="static"> (sin "static",
+        initDynamicMobileFAB del layout genera otro FAB).
+      - Panel (no es un fragmento; lo pone la pantalla envolviendo su formulario):
+            <div th:id="${id + '-panel'}" class="listado-filtros"
+                 th:classappend="${activos > 0} ? 'abierto'"> ... formulario ... </div>
+        Cerrado: max-height 0 y visibility hidden (no enfocable). Con "abierto" llega desplegado del servidor.
+      - "activos" = número de filtros activos, calculado en la plantilla (no cuenta la página).
+
+    Ids derivados de "id" (únicos aunque se incluya varias veces con ids distintos):
+      <id>-panel, <id>-toggle, <id>-fab, <id>-fab-menu, <id>-fab-filtros.
+
+    Orden de los accesos del FAB: se pasan dos expresiones de fragmento, "antes" y "despues", y el
+    acceso "Filtros" queda entre ellas. Usar ~{} si una de las dos está vacía. Cada acceso es un
+    <div class="fab-item-container"> con <span class="fab-label"> y el enlace .fab-item con title.
+-->
+
+<!-- Botón "Mostrar/Ocultar filtros" de la barra de escritorio -->
+<button th:fragment="botonFiltros(id, activos)" type="button"
+        class="btn btn-outline-primary btn-sm listado-filtros-toggle"
+        th:id="${id + '-toggle'}"
+        th:attr="data-filtros-toggle=${id + '-panel'},aria-controls=${id + '-panel'},aria-expanded=${activos > 0}">
+    <i class="fas fa-filter mr-1" aria-hidden="true"></i>
+    <span data-filtros-texto="" th:text="${activos > 0} ? 'Ocultar filtros' : 'Mostrar filtros'">Mostrar filtros</span>
+    <span th:if="${activos > 0}" class="badge badge-pill badge-primary listado-filtros-contador ml-1"
+          th:title="${activos == 1 ? '1 filtro activo' : activos + ' filtros activos'}"
+          th:attr="aria-label=${activos == 1 ? '1 filtro activo' : activos + ' filtros activos'}"
+          th:text="${activos}">0</span>
+</button>
+
+<!-- FAB de móvil: accesos de la pantalla + "Filtros". No usa .fab-wrapper (el layout lo borraría). -->
+<div th:fragment="fab(id, etiqueta, activos, antes, despues)" class="listado-fab d-block d-md-none">
+    <div class="fab-menu" th:id="${id + '-fab-menu'}">
+        <th:block th:insert="${antes}"></th:block>
+        <div class="fab-item-container">
+            <span class="fab-label">Filtros</span>
+            <button type="button" class="fab-item bg-warning text-dark border-0 listado-fab-filtros"
+                    th:id="${id + '-fab-filtros'}" title="Filtros"
+                    th:attr="data-filtros-toggle=${id + '-panel'},aria-controls=${id + '-panel'},aria-expanded=${activos > 0},aria-label=${activos > 0 ? 'Filtros (' + activos + (activos == 1 ? ' activo)' : ' activos)') : 'Filtros'}">
+                <i class="fas fa-filter" aria-hidden="true"></i>
+                <span th:if="${activos > 0}" class="badge badge-pill badge-primary listado-filtros-contador"
+                      th:title="${activos == 1 ? '1 filtro activo' : activos + ' filtros activos'}"
+                      th:text="${activos}">0</span>
+            </button>
+        </div>
+        <th:block th:insert="${despues}"></th:block>
+    </div>
+    <button type="button" class="fab-btn bg-primary text-white" th:id="${id + '-fab'}"
+            th:attr="data-fab-toggle=${id + '-fab-menu'},aria-controls=${id + '-fab-menu'},aria-label=${etiqueta}"
+            aria-expanded="false">
+        <i class="fas fa-plus" aria-hidden="true"></i>
+    </button>
+</div>
+
+</body>
+</html>
