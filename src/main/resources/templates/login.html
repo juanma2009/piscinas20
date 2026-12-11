@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Login</title>
   <!-- Enlaces a los archivos CSS de Bootstrap -->
   <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css" rel="stylesheet">
@@ -27,7 +28,8 @@
     }
     .login-container {
       text-align: center;
-      width: 400px; /* Reducir el ancho del contenedor para que quepa en la pantalla */
+      width: 400px;
+      max-width: 100%; /* Reducir el ancho del contenedor para que quepa en la pantalla */
       padding: 20px; /* Espacio interno */
       border-radius: 10px; /* Bordes redondeados */
       background-color: #ffffff; /* Color de fondo blanco */
@@ -97,6 +99,12 @@
     </div>
     <div class="alert alert-info" th:if="${param.pending}">Empresa registrada. El acceso queda pendiente de aprobación y de un contrato vigente.</div>
     <div class="alert alert-warning" th:if="${param.disabled}">Tu usuario ha sido desactivado. Contacta con el administrador de tu empresa.</div>
+    <th:block th:with="motivo2fa=${param['2fa'] != null ? param['2fa'][0] : null}">
+      <div class="alert alert-warning" id="aviso-2fa-caducado" role="alert" th:if="${motivo2fa == 'caducado'}">El código ha caducado. Vuelve a iniciar sesión.</div>
+      <div class="alert alert-warning" id="aviso-2fa-bloqueado" role="alert" th:if="${motivo2fa == 'bloqueado'}">Demasiados intentos. Vuelve a iniciar sesión.</div>
+      <div class="alert alert-warning" id="aviso-2fa-sin-email" role="alert" th:if="${motivo2fa == 'sin-email'}">Tu usuario no tiene email para recibir el código. Avisa al administrador.</div>
+      <div class="alert alert-danger" id="aviso-2fa-error-envio" role="alert" th:if="${motivo2fa == 'error-envio'}">No se pudo enviar el código. Inténtalo de nuevo.</div>
+    </th:block>
     <form th:action="@{/login}" method="post">
 
       <div class="form-group">
