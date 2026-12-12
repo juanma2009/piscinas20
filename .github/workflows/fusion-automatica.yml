@@ -101,4 +101,7 @@ jobs:
           github-token: ${{ secrets.FUSION_TOKEN || secrets.GITHUB_TOKEN }}
           script: |
             const main = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/fusion-automatica.js`);
+            // actions/github-script@v7 no expone getOctokit: se crea el cliente
+            // con la misma clase de `github` (como hace @actions/github).
+            const getOctokit = (token) => new github.constructor({ auth: token });
             await main({ github, context, core, getOctokit });
