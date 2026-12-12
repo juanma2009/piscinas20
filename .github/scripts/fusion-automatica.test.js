@@ -151,6 +151,10 @@ test('texto de aprobación', () => {
   assert.ok(esTextoAprobacion('  Aprobado, script aplicado'));
   assert.ok(esTextoAprobacion('/aprobado'));
   assert.ok(esTextoAprobacion('apruebo'));
+  assert.ok(esTextoAprobacion('«aprobado, urgente'), 'con comillas españolas delante');
+  assert.ok(esTextoAprobacion('"aprobado"'));
+  assert.ok(esTextoAprobacion('**aprobado**'));
+  assert.ok(!esTextoAprobacion('«no aprobado»'));
   assert.ok(esTextoAprobacion('aprobado (desde la Sala del equipo, 12/12/2026)'));
   assert.ok(!esTextoAprobacion('aprobado' + PIE), 'con pie de Claude no vale');
   assert.ok(!esTextoAprobacion('no aprobado'));
