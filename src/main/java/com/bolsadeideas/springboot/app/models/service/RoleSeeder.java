@@ -27,12 +27,17 @@ public class RoleSeeder implements CommandLineRunner {
         this.roleRepository = roleRepository;
     }
 
+    /**
+     * La transacción se abre aquí (Spring llama a run() a través del proxy) y no en {@link #sembrar()}: una llamada
+     * interna a un método @Transactional no pasa por el proxy y no abriría transacción (SonarCloud java:S2229).
+     */
     @Override
+    @Transactional
     public void run(String... args) {
         sembrar();
     }
 
-    @Transactional
+    /** Siembra los roles del sistema. Se ejecuta dentro de la transacción de {@link #run(String...)}. */
     public void sembrar() {
         for (Map.Entry<String, String> e : Role.ROLES_SISTEMA.entrySet()) {
             Role role = roleRepository.findByNombre(e.getKey());
