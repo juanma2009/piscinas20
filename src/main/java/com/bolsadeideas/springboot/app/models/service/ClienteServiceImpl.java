@@ -167,6 +167,7 @@ public class ClienteServiceImpl implements IClienteService {
 
 
     @Override
+    @Transactional // P-165: findOne (transaccional) se llama desde aquí; sin esto Sonar java:S2229
     public void saveAlbaran(Albaran albaran) {
         Long empresaId = empresaActual();
         if (albaran.getId() != null && albaranDAO.findByIdAndEmpresaId(albaran.getId(), empresaId).isEmpty())

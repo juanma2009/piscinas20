@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{admin/admin_layout}" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title th:text="${titulo}">Joya</title>
+    <style>
+        .form-tienda .card { border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); overflow: hidden; }
+        .form-tienda .card-header { background: linear-gradient(135deg, #0062cc, #004085); color: #fff; font-weight: 700; text-transform: uppercase; padding: 15px; }
+        .form-tienda .seccion-titulo { font-weight: 700; border-bottom: 1px solid #dee2e6; padding-bottom: .25rem; margin: 1.25rem 0 .75rem; }
+        .form-tienda .chip { display: inline-flex; align-items: center; background: #e9ecef; border-radius: 16px; padding: .2rem .3rem .2rem .7rem; margin: 0 .35rem .35rem 0; }
+        .form-tienda .chip button { border: 0; background: transparent; font-size: 1.1rem; line-height: 1; min-width: 32px; min-height: 32px; }
+        .form-tienda .metal-fila { border: 1px solid #dee2e6; border-radius: 6px; padding: .5rem .75rem; margin-bottom: .5rem; }
+        .tienda-fotos-lista { list-style: none; padding: 0; margin: 0 0 .75rem; display: flex; flex-wrap: wrap; gap: .75rem; }
+        .tienda-foto { width: 150px; border: 2px solid #dee2e6; border-radius: 8px; padding: .4rem; text-align: center; background: #fff; }
+        .tienda-foto.principal { border-color: #28a745; }
+        .tienda-foto img { width: 100%; height: 110px; object-fit: cover; border-radius: 4px; }
+        .tienda-foto .btn { min-width: 40px; min-height: 40px; }
+        @media (max-width: 575.98px) {
+            .form-tienda .card-body { padding: .75rem .5rem; }
+            .tienda-foto { width: calc(50% - .4rem); }
+            .form-tienda .btn { min-height: 44px; }
+        }
+    </style>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="container-fluid pt-3 px-2 px-md-3 form-tienda">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-gem mr-2" aria-hidden="true"></i> <span th:text="${titulo}">Joya</span>
+            </div>
+            <div class="card-body">
+                <output th:if="${success}" class="d-block alert alert-success" th:text="${success}"></output>
+                <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}"></div>
+                <div th:if="${sinMetales}" class="alert alert-warning" role="alert">
+                    No hay metales configurados en la empresa: añádelos en Configuración para poder publicar la joya.
+                </div>
+
+                <form id="formJoya" th:action="@{/tienda-online/joyas}" th:object="${joya}" method="post" novalidate>
+                    <input type="hidden" th:field="*{id}"/>
+
+                    <div class="form-row">
+                        <div class="form-group col-md-3">
+                            <label for="referencia" class="font-weight-bold">Referencia</label>
+                            <input type="text" id="referencia" th:field="*{referencia}" class="form-control" maxlength="30"
+                                   th:classappend="${#fields.hasErrors('referencia')} ? 'is-invalid'" aria-describedby="referenciaAyuda"/>
+                            <small id="referenciaAyuda" class="form-text text-muted">Vacía: se genera sola.</small>
+                            <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('referencia')}" th:errors="*{referencia}"></div>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="nombre" class="font-weight-bold">Nombre *</label>
+                            <input type="text" id="nombre" th:field="*{nombre}" class="form-control" maxlength="120" required
+                                   th:classappend="${#fields.hasErrors('nombre')} ? 'is-invalid'"/>
+                            <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('nombre')}" th:errors="*{nombre}"></div>
+                        </div>
+                        <div class="form-group col-md-3">
+                            <label for="categoria" class="font-weight-bold">Categoría *</label>
+                            <select id="categoria" th:field="*{categoria}" class="form-control" required
+                                    th:classappend="${#fields.hasErrors('categoria')} ? 'is-invalid'">
+                                <option value="">Elige…</option>
+                                <option th:each="c : ${categorias}" th:value="${c.name()}" th:text="${c.nombre}">Anillo</option>
+                            </select>
+                            <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('categoria')}" th:errors="*{categoria}"></div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="descripcion" class="font-weight-bold">Descripción</label>
+                        <textarea id="descripcion" th:field="*{descripcion}" class="form-control" rows="4" maxlength="2000"
+                                  th:classappend="${#fields.hasErrors('descripcion')} ? 'is-invalid'"></textarea>
+                        <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('descripcion')}" th:errors="*{descripcion}"></div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label for="precioBase" class="font-weight-bold">Precio base (€) *</label>
+                            <input type="number" id="precioBase" th:field="*{precioBase}" class="form-control" step="0.01" min="0" inputmode="decimal" required
+                                   th:classappend="${#fields.hasErrors('precioBase')} ? 'is-invalid'"/>
+                            <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('precioBase')}" th:errors="*{precioBase}"></div>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label for="orden" class="font-weight-bold">Orden en la tienda</label>
+                            <input type="number" id="orden" th:field="*{orden}" class="form-control" step="1" inputmode="numeric"/>
+                        </div>
+                        <div class="form-group col-md-4 d-flex align-items-end">
+                            <div class="custom-control custom-switch mb-2">
+                                <input type="checkbox" id="publicada" th:field="*{publicada}" class="custom-control-input"/>
+                                <label for="publicada" class="custom-control-label">Publicada</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6 class="seccion-titulo">Metales</h6>
+                    <p th:if="${#lists.isEmpty(joya.metales)}" class="text-muted">No hay metales configurados.</p>
+                    <div class="invalid-feedback d-block mb-2" th:if="${#fields.hasErrors('metales')}" th:errors="*{metales}"></div>
+                    <div class="metal-fila" th:each="m, i : *{metales}">
+                        <input type="hidden" th:field="*{metales[__${i.index}__].metalId}"/>
+                        <input type="hidden" th:field="*{metales[__${i.index}__].nombre}"/>
+                        <div class="form-row align-items-center">
+                            <div class="col-12 col-md-6">
+                                <div class="custom-control custom-checkbox">
+                                    <input type="checkbox" class="custom-control-input js-metal-admite" th:id="${'metalAdmite' + i.index}"
+                                           aria-label="Metal admitido" th:aria-label="${'Admite ' + m.nombre}"
+                                           th:field="*{metales[__${i.index}__].admite}"/>
+                                    <label class="custom-control-label" th:for="${'metalAdmite' + i.index}" th:text="${m.nombre}">Oro</label>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-6 mt-2 mt-md-0">
+                                <label class="small mb-0" th:for="${'metalSuplemento' + i.index}">Suplemento (€)</label>
+                                <input type="number" class="form-control form-control-sm js-metal-suplemento" th:id="${'metalSuplemento' + i.index}"
+                                       aria-label="Suplemento (€)" th:aria-label="${'Suplemento (€) de ' + m.nombre}"
+                                       th:field="*{metales[__${i.index}__].suplemento}" step="0.01" min="0" inputmode="decimal"/>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="custom-control custom-switch mt-3">
+                        <input type="checkbox" id="admiteDosMetales" th:field="*{admiteDosMetales}" class="custom-control-input"/>
+                        <label for="admiteDosMetales" class="custom-control-label">Admite dos metales (bicolor)</label>
+                    </div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('admiteDosMetales')}" th:errors="*{admiteDosMetales}"></div>
+                    <div id="bloqueDosMetales" class="form-group mt-2 col-md-4 px-0">
+                        <label for="suplementoDosMetales" class="font-weight-bold">Suplemento por dos metales (€)</label>
+                        <input type="number" id="suplementoDosMetales" th:field="*{suplementoDosMetales}" class="form-control" step="0.01" min="0" inputmode="decimal"/>
+                        <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('suplementoDosMetales')}" th:errors="*{suplementoDosMetales}"></div>
+                    </div>
+
+                    <h6 class="seccion-titulo">Medidas a elegir</h6>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label for="medidaEtiqueta" class="font-weight-bold">Nombre de la medida</label>
+                            <input type="text" id="medidaEtiqueta" th:field="*{medidaEtiqueta}" class="form-control" maxlength="30" placeholder="Talla, largo…"
+                                   th:classappend="${#fields.hasErrors('medidaEtiqueta')} ? 'is-invalid'"/>
+                            <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('medidaEtiqueta')}" th:errors="*{medidaEtiqueta}"></div>
+                        </div>
+                        <div class="form-group col-md-4 d-flex align-items-end">
+                            <div class="custom-control custom-switch mb-2">
+                                <input type="checkbox" id="medidaObligatoria" th:field="*{medidaObligatoria}" class="custom-control-input"/>
+                                <label for="medidaObligatoria" class="custom-control-label">El cliente debe elegir una</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="nuevaMedida" class="font-weight-bold">Añadir medida</label>
+                        <div class="input-group">
+                            <input type="text" id="nuevaMedida" class="form-control" maxlength="20" autocomplete="off" placeholder="Ej.: 14"/>
+                            <div class="input-group-append">
+                                <button type="button" id="btnAnadirMedida" class="btn btn-outline-primary">Añadir</button>
+                            </div>
+                        </div>
+                        <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('medidas')}" th:errors="*{medidas}"></div>
+                        <div id="listaMedidas" class="mt-2">
+                            <span class="chip" th:each="med : *{medidas}">
+                                <span class="chip-texto" th:text="${med}">14</span>
+                                <input type="hidden" name="medidas" th:value="${med}"/>
+                                <button type="button" class="js-quitar-medida" th:attr="aria-label='Quitar ' + ${med}">&times;</button>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div th:if="${joyaId != null and ejemplosPrecio != null and !#lists.isEmpty(ejemplosPrecio)}" class="alert alert-info">
+                        <strong>Precios de ejemplo (con lo guardado):</strong>
+                        <ul class="mb-0">
+                            <li th:each="e : ${ejemplosPrecio}">
+                                <span th:text="${e.descripcion}">Con oro</span>:
+                                <strong th:text="${#numbers.formatDecimal(e.precio, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</strong>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="d-flex flex-wrap mt-3">
+                        <button type="submit" class="btn btn-primary mr-2 mb-2"><i class="fas fa-save mr-1" aria-hidden="true"></i> Guardar</button>
+                        <a th:href="@{/tienda-online/joyas}" class="btn btn-outline-secondary mb-2">Volver al listado</a>
+                    </div>
+                </form>
+
+                <h6 class="seccion-titulo">Fotos</h6>
+                <p th:if="${joyaId == null}" class="text-muted">Guarda la joya para poder añadir fotos (hasta 6).</p>
+                <div th:if="${joyaId != null}" id="tiendaFotos"
+                     th:attr="data-url=@{'/tienda-online/joyas/' + ${joyaId} + '/fotos'},data-csrf-header='X-CSRF-TOKEN',data-csrf-token=${_csrf != null ? _csrf.token : ''}"
+                     data-max="6" data-max-mb="10">
+                    <ul id="tiendaFotosLista" class="tienda-fotos-lista">
+                        <li class="tienda-foto" th:each="f : ${fotos}" th:classappend="${f.principal} ? 'principal'"
+                            th:attr="data-id=${f.id},data-url=${f.url},data-miniatura=${f.miniatura},data-principal=${f.principal}">
+                            <img th:src="${f.miniatura}" alt="Foto de la joya" loading="lazy"/>
+                            <span th:if="${f.principal}" class="badge badge-success">Principal</span>
+                        </li>
+                    </ul>
+                    <p id="tiendaFotosVacio" class="text-muted" th:classappend="${#lists.isEmpty(fotos)} ? '' : 'd-none'">Todavía no hay fotos.</p>
+                    <div class="form-group">
+                        <label for="tiendaFotosInput" class="font-weight-bold">Añadir fotos</label>
+                        <input type="file" id="tiendaFotosInput" class="form-control-file" accept="image/jpeg,image/png,image/webp" multiple
+                               aria-describedby="tiendaFotosAyuda"/>
+                        <small id="tiendaFotosAyuda" class="form-text text-muted">Hasta 6 fotos JPEG, PNG o WebP de 10 MB como máximo. La primera que subas es la principal.</small>
+                    </div>
+                    <div id="tiendaFotosEstado" class="small text-muted" role="status" aria-live="polite"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="script">
+    <script th:src="@{/js/tienda-joya-form.js}"></script>
+    <script th:src="@{/js/tienda-fotos.js}"></script>
+</th:block>
+</body>
+</html>

@@ -44,3 +44,8 @@ Antes de dar la tarea por hecha:
 3. Actualiza `docs/proyecto/frontend.md` (pantallas, JS y fragmentos nuevos).
 
 Devuelve: ficheros cambiados, pantallas afectadas, cómo lo verificaste y lo que no pudiste verificar.
+
+## Documento de entrega (obligatorio al terminar)
+Al terminar tu parte, completa `docs/proyecto/entregas/P-<nº issue>.md` con la plantilla `docs/proyecto/entregas/PLANTILLA.md`: **análisis**, **diagrama de flujo de datos en Mermaid** (de la acción del usuario a la tabla y de vuelta, marcando dónde se filtra por empresa y se comprueban permisos), cambios, pruebas automáticas, **plan de pruebas para QA** (un caso por criterio de aceptación, más casos límite y de aislamiento entre empresas) y "cómo ha quedado". Si el documento ya existe porque otro agente del encargo lo empezó, añade tu sección sin borrar la suya. Inclúyelo en el PR y dilo en tu informe al jefe de proyecto: él lo enlaza en el issue y se lo pasa a `qa-tester`.
+
+**SonarCloud:** antes de dar tu parte por terminada, mira el comentario «Informe de SonarCloud» del PR (lo publica el workflow `sonar-informe.yml`; léelo con `gh api repos/juanma2009/piscinas20/issues/<nº PR>/comments`) y repara los bugs, vulnerabilidades y hotspots de tu código nuevo. El quality gate debe quedar en verde; si algo no se puede o no se debe reparar, justifícalo en el documento de entrega y en el PR (regla, fichero y motivo).

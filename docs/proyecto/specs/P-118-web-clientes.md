@@ -33,54 +33,94 @@ Que cada taller gestione en la aplicación, desde una sección nueva **"Tienda o
 
 | Fase | Contenido | Tamaño | Script | Depende de |
 |---|---|---|---|---|
-| **F1** | **Tienda online (gestión)**: tablas, CRUD de joyas, metales con suplemento, medidas, hasta 6 fotos en Cloudinary, listado, permisos. | M–L | `V1013__tienda_online.sql` | — (encaja con P-134, ver Permisos) |
+| **F1** | **Tienda online (gestión)**: tablas, CRUD de joyas, metales con suplemento, medidas, hasta 6 fotos en Cloudinary, listado, permisos (en el controlador). | M–L | `V1013__tienda_online.sql` (confirmado 2026-12-11) | — (encaja con P-134, ver Permisos; menú en PR aparte tras #157 y p134) |
 | **F2** | **Publicar desde un pedido**: botón "Publicar en Tienda online" en el pedido, que crea una joya en borrador con sus datos y las fotos elegidas. | S | — (la columna `pedido_origen_id` ya va en V1013) | F1 |
 | **F3** | **Web pública** que lee el catálogo: `static/tienda/index.html`, `/tienda/{slug}`, nombre y logo del taller, catálogo, ficha, personalización con metales y medidas, cesta, resumen y **contacto con el taller** (todavía sin envío). Textos fijos en 4 idiomas (i18n de Spring) y traducción **manual** de nombre/descripción por idioma. Activación y slug en el perfil de empresa. | M–L | `V1014__tienda_publica.sql` | F1 |
-| **F4** | **Recepción de pedidos web**: endpoint público, cliente asociado o creado, un pedido por joya en Trabajos con "Pendiente" y etiqueta "Web", aviso en la campana, antispam y RGPD. | M | `V1015__pedidos_web.sql` | F3 y **PR #131 en master** (toca `Pedido` y `pedidover.html`) |
+| **F4** | **Recepción de pedidos web**: endpoint público, cliente asociado o creado, un pedido por joya en Trabajos con "Pendiente" y etiqueta "Web", aviso en la campana, antispam y RGPD. | M | `V1015__pedidos_web.sql` | F3 (el PR #131 ya está en master) |
 | **F5** | **Traducción con IA**: `TraduccionService` + implementación con la API de Claude, al guardar y con botón. | S–M | — | F3. Activación **bloqueada** (clave) |
 
 Numeración de scripts: **V1010** queda reservado para P-133 fase 2 y **V1011/V1012** para P-134; esta spec usa **V1013 en adelante**. Si al abrir un PR ya existe ese número, se coge el siguiente libre y se actualiza `docs/proyecto/bd.md`.
 
 La antigua "fase 1" (plantilla de demostración) se integra en F3: la web ya nace leyendo el catálogo real. Al abrir `index.html` con doble clic (`file://`) sigue funcionando en **modo demostración** con datos de ejemplo incrustados, útil para revisar el diseño.
 
-## Situación actual (verificada en el código)
+## Situación actual (verificada en el código de `origin/master` a6bb9c2, 2026-12-11)
 
 | Pieza | Dónde | Qué aporta / qué falta |
 |---|---|---|
-| Fotos de pedidos (subida) | `PedidoController.java:1265` (`POST /pedidos/subir-archivos/{npedido}`, multipart) → `models/service/ArchivoSubidaService.java:53` (valida MIME, línea 338) → `CloudinaryService.uploadImage(InputStream, Long npedido, String fileName)` | La subida es **en el servidor**: el navegador manda el fichero a la app y la app lo sube a Cloudinary en la carpeta fija `pedidos/{npedido}` (`CloudinaryService.java`, `uploadParams.put("folder", "pedidos/" + npedido)`). Devuelve `secure_url`. **No hay forma de elegir otra carpeta**: hay que añadir un método. |
-| Fotos de pedidos (datos) | `models/entity/ArchivoAdjunto.java` (tabla `archivos_adjuntos`) | Guarda la **URL completa** en `urlCloudinary` (el nombre engaña: no es el `public_id`). No guarda el `public_id`. |
-| Galería | `GET /pedidos/listarFotosPedidos` (`PedidoController.java:196`, `templates/pedido/pedidofotolistar.html`) y `GET /api/pedidos/fotos` (`controllers/PedidoFotoRestController.java`) | Muestra la primera foto de cada pedido con `cloudinaryService.obtenerImagen(url)`, que devuelve la URL tal cual (con caché en Redis) o `/img/default.jpg`. **No usa transformaciones** de tamaño: descarga la foto original. |
-| Borrado en Cloudinary | `PedidoController.java:1071` → `CloudinaryService.deleteImage(publicId)` | Se le pasa `getUrlCloudinary()` (una URL), pero `destroy` espera el `public_id`: **en pedidos el borrado en Cloudinary probablemente no funciona** (fuera de alcance; la tienda guarda el `public_id` para no repetirlo). |
-| Firma de subida directa | `PedidoController.java:1211` y `CloudinaryService.generateUploadSignature` (preset sin firma) | Existe, pero el formulario de pedido no la usa. **La tienda no la usa** (ver Riesgos). |
-| CSP | `SecurityConfig.java:69-77` | `img-src https:` permite mostrar las fotos de Cloudinary. `connect-src 'self'` sirve para la web (solo llama a su dominio). La llamada a la IA la hace el servidor: no toca la CSP. |
-| Metales por empresa | `models/entity/configuracion/Metal.java` (sin `@Filter`; `nombre` y `description` con `@JsonIgnore`), `MetalDao.findByEmpresaId` / `findByIdAndEmpresaId`, `MetalService.findAll()` (filtra por `TenantContext.requireTenant()`) | La tienda ofrece **los metales configurados de la empresa**. `Metal` no tiene filtro Hibernate: siempre hay que usar los métodos `...EmpresaId`. |
-| Pedido | `models/entity/Pedido.java` | Datos que sirven para "Publicar desde pedido": `pieza` (tipo de pieza), `grupo` (metal, texto; `pedidoform.html:482-487`), `observacion`/`observaciones`, `archivosAdjuntos`. No tiene `origen`. |
-| Botonera del pedido | `templates/pedido/pedidover.html:602-627` | Aquí va el botón de F2. El PR #131 toca este fichero. |
-| Seguridad | `SecurityConfig.java:34-51` | Solo son públicos los estáticos listados, el login y el alta. `/tienda-online/**` (gestión) cae hoy en `anyRequest()`: hay que añadir una regla. |
-| Permisos por sección | `docs/proyecto/specs/P-134-roles.md` (fase 2: enum `SeccionApp`, autoridades `SECCION_X_VER/EDITAR`, `ROLE_ADMIN` las recibe todas) | **Solo especificado, no implementado**. F1 debe encajar en cualquiera de los dos órdenes de fusión (ver Permisos). |
-| Menú | `templates/admin/shared/left_side.html` (grupo Inventario con `fa-gem`, líneas 132-190; Configuración, 193-235) | Aquí va el grupo "Tienda online". |
-| i18n | — | **No existe**: no hay `messages*.properties`, ni `LocaleResolver`, ni `#{...}` en plantillas (comprobado con grep). Spring Boot crea el `MessageSource` en cuanto exista el *bundle* configurado. |
-| Cliente de la API de Claude | `pom.xml` (Spring Boot 2.5.6, Java 17, sin WebFlux) | **SDK oficial de Java de Anthropic** (`com.anthropic:anthropic-java`), decisión del 2026-12-10. Ojo: usa OkHttp 4 y Spring Boot 2.5 fija OkHttp 3; hay que fijar `okhttp3.version` (4.x) en el `pom.xml` y comprobar que nada más depende de OkHttp 3. |
-| Filtro de empresa | `util/TenantFilter.java`, `util/HibernateFilterAspect.java:34-39` | En peticiones anónimas no hay `TenantContext` y el filtro Hibernate **no se activa**: la parte pública (F3, F4) usa siempre consultas `...EmpresaId` explícitas. |
-| Datos de la empresa | `models/entity/Empresa.java` | `nombre`, `telefono`, `email`, `logo` (bytes), `activo`. Sin slug ni "web activa" (F3). |
-| Avisos, numeración, presupuestos | `NotificacionService`, `NumeracionRegistroService`, P-117 | Se reutilizan en F4, como en la versión anterior de esta spec. |
-| PR #131 (P-126) | Abierto, sin fusionar (comprobado 2026-12-09) | Toca `Pedido`, `pedidover.html`, `SecurityConfig`. F2 añade un botón en `pedidover.html` (conflicto pequeño); **F4 no se abre hasta que #131 esté en master**. |
+| Fotos de pedidos (subida) | `PedidoController.java:1249` (`POST /pedidos/subir-archivos/{npedido}`, multipart) → `models/service/ArchivoSubidaService.java:53` (`procesarArchivos`; MIME en `validarTipoMime`, líneas 338-344, admite jpeg/png/gif/webp/bmp) → `CloudinaryService.uploadImage(InputStream, Long npedido, String fileName)` (línea 72) | La subida es **en el servidor**. `uploadImageFromStream` (privado, líneas 84-128) fija la carpeta `pedidos/{npedido}` (línea 90), `resource_type=auto`, `overwrite=true`, y guarda la URL en Redis con el nombre de fichero como clave (línea 116). Devuelve solo `secure_url`. **No hay forma de elegir carpeta ni de recuperar el `public_id`**: hay que añadir un método. |
+| Cloudinary sin configurar | `CloudinaryService.java:48-51` (P-142) | Las credenciales ya **no tienen valor por defecto** en los `.properties` (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`); si faltan, la app arranca con un `WARN` y la subida falla. La tienda debe devolver un error claro ("No se ha podido subir la foto") sin romper la ficha. |
+| Fotos de pedidos (datos) | `models/entity/ArchivoAdjunto.java` (tabla `archivos_adjuntos`) | Guarda la **URL completa** en `urlCloudinary` (no el `public_id`). |
+| Galería | `GET /pedidos/listarFotosPedidos` (`PedidoController.java:200`, `templates/pedido/pedidofotolistar.html`) y `controllers/PedidoFotoRestController.java` | `cloudinaryService.obtenerImagen(url)` devuelve la URL tal cual (caché Redis) o `/img/default.jpg`. **No usa transformaciones** de tamaño. |
+| Borrado en Cloudinary | `PedidoController.java:1044-1056` → `CloudinaryService.deleteImage(publicId)` (línea 182) | Se le pasa la URL, pero `destroy` espera el `public_id`: **en pedidos el borrado en Cloudinary no funciona** (fuera de alcance). La tienda guarda el `public_id`. |
+| Firma de subida directa | `PedidoController.java:1195` y `CloudinaryService.generateUploadSignature` (línea 231) | Existe; **la tienda no la usa**. |
+| CSRF | `SecurityConfig.java:31` | **`csrf().ignoringAntMatchers("/api/**")`**: todo lo que cuelga de `/api/` va **sin CSRF**. Por eso las llamadas AJAX de la tienda (fotos, orden) **no** van bajo `/api/` sino bajo `/tienda-online/...`, donde el CSRF sí se exige. |
+| Reglas de acceso | `SecurityConfig.java:34-54` | `/tienda-online/**` cae en `anyRequest()` (línea 54): `isAuthenticated() and !hasRole('SUPER_ADMIN')`. **F1 no toca `SecurityConfig`**: el control "solo Administrador" va en el controlador (patrón de #157 `AuditoriaController` y de P-145 1b `CorreoEnvioViewController`/`CorreoEnvioRestController`: `request.isUserInRole("ADMIN") && !request.isUserInRole("SUPER_ADMIN")`, si no `AccessDeniedException` → 403). |
+| CSP | `SecurityConfig.java:72-81` | `img-src 'self' data: https: blob:` permite las fotos de Cloudinary y las vistas previas locales (`blob:`). `connect-src 'self' ... https://upload.cloudinary.com`: la tienda solo llama a su propio dominio. Sin cambios. |
+| Instancias | `util/AccessModeFilter.java` | En la instancia `superadmin`, cualquier ruta que no sea de superadministración da 404: `/tienda-online/**` queda fuera sin tocar el filtro. En `company`, pasa. |
+| Metales por empresa | `models/entity/configuracion/Metal.java` (tabla `metal`, `empresa_id` desde `V1005`; sin `@Filter`; `nombre` y `description` con `@JsonIgnore`), `models/dao/configuracion/MetalDao.java:10-11` (`findByEmpresaId`, `findByIdAndEmpresaId`), `models/service/configuracion/MetalService.java` (`findAll` línea 50, `deleteById` línea 28, ambos con `TenantContext.requireTenant()`) | La tienda ofrece **los metales configurados de la empresa**, siempre con los métodos `...EmpresaId`. El borrado de un metal entra por `ConfiguracionRestController.java:92-96` (`DELETE /api/configuracion/metales/{id}`) → `MetalService.deleteById`. |
+| Asignar empresa al guardar | `models/entity/Presupuesto.java:37` (`@Filter`) y `:133-143` (`@PrePersist` con `TenantContext.getCurrentTenant()`) | Patrón a copiar en `TiendaJoya`. |
+| Pedido | `models/entity/Pedido.java` (`@Table(name = "PEDIDO")`, PK `npedido` con secuencia `pedido_seq`) | La FK `pedido_origen_id` apunta a `pedido(npedido)`. |
+| Permisos por sección | `docs/proyecto/specs/P-134-roles.md` (fase 2: enum `SeccionApp`, autoridades `SECCION_X_VER/EDITAR`, `ROLE_ADMIN` las recibe todas, sin `@EnableGlobalMethodSecurity`) | Fase 1 en curso (rama `claude/p134-roles-f1`); fase 2 **sin implementar**. Ver "Permisos". |
+| Menú | `templates/admin/shared/left_side.html` (307 líneas; grupo Inventario `fa-gem` líneas 132-188, líneas en blanco 189-191, "7. Administración" 192-232) | Lo tocan #157 (añade "Auditoría" tras la 213 y tras la 258) y `claude/p134-roles-f1` (añade tras la 255 y quita 214-219). **F1 no lo toca**; ver "Menú (cambio diferido)". |
+| Pruebas: configuración compartida | `src/test/java/.../config/TestConfig.java` (lo cambia #157) y `models/service/TenantIsolationJpaTest.java` (lo cambia #154) | F1 **no modifica** ninguno de los dos: crea clases de test nuevas que copian su patrón. |
+| i18n | — | No existe (F3). |
+| Cliente de la API de Claude | `pom.xml` | F5. F1 **no toca** `pom.xml`. |
+| Filtro de empresa | `util/TenantFilter.java`, `util/HibernateFilterAspect.java` | En gestión (F1) el `TenantContext` está fijado por `TenantFilter`; aun así las búsquedas por id usan `findByIdAndEmpresaId` explícito (defensa en profundidad, como `MetalService`). |
+| Datos de la empresa | `models/entity/Empresa.java` (`@Table(name = "EMPRESAS")`) | Sin slug ni "web activa" (F3). |
+| PR #131 (P-126 fase 1) | **Fusionado** en master | Ya no bloquea F4. F2 debe volver a localizar la botonera de `pedidover.html` al abrirse. |
 
 ---
 
 # F1 — Sección "Tienda online" (gestión)
 
+_Revisada el 2026-12-11 contra `origin/master` a6bb9c2 (después de P-142, S-2FA #156, #147 y #153) y contra el trabajo abierto: PR #150, #151, #154, #157 y ramas `claude/p134-roles-f1` y `claude/p145-correo-1b`._
+
+## Restricciones de convivencia (para no pisar trabajo abierto)
+F1 **no modifica** ninguno de estos ficheros:
+
+| Fichero | Quién lo toca | Cómo lo resuelve F1 |
+|---|---|---|
+| `SecurityConfig.java` | `claude/p134-roles-f1` (y P-134 fase 2) | Acceso "solo Administrador" en el controlador (`TiendaOnlineAcceso`, ver Permisos). `/tienda-online/**` ya cae en `anyRequest()` (autenticado y no superadministrador). |
+| `util/AccessModeFilter.java` | `claude/p134-roles-f1` | No hace falta: en la instancia `superadmin` ya da 404 a todo lo que no sea suyo. |
+| `templates/admin/shared/left_side.html` | #157 y `claude/p134-roles-f1` | Sin enlace en el menú en F1. El cambio exacto queda anotado en "Menú (cambio diferido)". |
+| `pom.xml`, `application*.properties` | — | No hacen falta: Cloudinary y multipart (50 MB global) ya están configurados; el límite de 10 MB por foto lo aplica el servicio. |
+| `src/test/.../config/TestConfig.java`, `models/service/TenantIsolationJpaTest.java` | #157 y #154 | Tests nuevos que copian su patrón. |
+| `User`, `UserService`, `UserController`, `Role`, `templates/user/*` | `claude/p134-roles-f1` | No se usan. |
+| `CorreoService`, `EmailService`, `SuperAdminController`, `CitaController`, `GestorService`, `TwoFactorMessageService`, `templates/fragmentos/` | `claude/p145-correo-1b` | No se usan. Las plantillas de F1 van en `templates/tiendaonline/` (carpeta nueva). |
+| `templates/fragmentos/listado-plegable.html`, `static/css/listado-plegable.css`, `static/js/listado-plegable.js` | #150 (sin fusionar) | F1 **no depende** de ellos. Si #150 se fusiona antes de empezar el frontend, se puede reutilizar el fragmento en el listado (opcional). |
+| `templates/admin/admin_layout.html` | #151 | Solo se usa con `layout:decorate`, sin cambios. |
+
+Ficheros existentes que F1 sí modifica (ninguna rama abierta los toca, comprobado con `git diff --name-only origin/master...<rama>` y en los worktrees de p134 y p145b): `models/service/CloudinaryService.java`, `models/service/ArchivoSubidaService.java` (solo si se extrae la validación MIME; ver backend-integraciones 2), `models/service/configuracion/MetalService.java`. Documentación: `docs/proyecto/bd.md`, `backend.md`, `frontend.md` (también los tocan p134 y p145b: añadir **secciones nuevas al final**; el conflicto, si sale, es solo de texto y se resuelve conservando ambas partes).
+
 ## Alcance F1
 **Entra:**
-- Tablas, entidades y script `V1013__tienda_online.sql`.
+- Tablas, entidades y script `V1013__tienda_online.sql` (**número confirmado**: reservado para P-118 en `bd.md:74` y sin usar en master ni en ninguna rama o worktree abiertos; en uso o reservados: V1008, V1009, V1010, V1011 (p134), V1012 (P-134 f2), V1016, V1017 (p145b), V1019 (#157), V1020).
 - Listado de joyas y formulario (alta, edición, eliminación) en `/tienda-online/joyas`.
-- Metales admitidos por joya con suplemento, casilla "Admite dos metales", medidas a elegir.
+- Metales admitidos por joya con suplemento, casilla "Admite dos metales" con su suplemento, medidas a elegir.
 - Hasta 6 fotos por joya en Cloudinary, con una principal y orden.
 - Estado **Borrador / Publicada** (la marca existe ya, aunque hasta F3 no se vea en ninguna web).
 - Cálculo del precio orientativo en un servicio (lo usarán F3 y F4).
-- Entrada de menú y regla de seguridad (ver Permisos).
+- Control de acceso "solo Administrador" en el controlador, preparado para P-134 fase 2.
 
-**No entra en F1:** la web pública, el slug, los textos por idioma (F3), la IA (F5), el botón del pedido (F2), acabados configurables (los acabados de la web son una lista fija en F3), stock o inventario (la tienda **no** toca `productos`).
+**No entra en F1:** enlace en el menú (cambio diferido), cambios en `SecurityConfig`, la web pública, el slug, los textos por idioma (F3), la IA (F5), el botón del pedido (F2), acabados configurables, stock o inventario (la tienda **no** toca `productos`).
+
+## Rutas de F1
+Todas bajo **`/tienda-online/joyas`** (pantallas y AJAX). **No se usa `/api/tienda-online/**`**: `SecurityConfig.java:31` desactiva el CSRF en `/api/**`, y las subidas y borrados de fotos deben llevar CSRF.
+
+| Método y ruta | Qué hace | Exige |
+|---|---|---|
+| `GET /tienda-online/joyas` | Listado con filtros (`categoria`, `estado`, `q`, `page`) | Ver |
+| `GET /tienda-online/joyas/nueva` | Formulario vacío | Crear / modificar |
+| `GET /tienda-online/joyas/{id}/editar` | Ficha de edición (con el gestor de fotos) | Crear / modificar |
+| `POST /tienda-online/joyas` | Guardar (alta o edición; `id` oculto) | Crear / modificar |
+| `GET /tienda-online/joyas/{id}/eliminar` | Confirmación | Crear / modificar |
+| `POST /tienda-online/joyas/{id}/eliminar` | Borrar | Crear / modificar |
+| `POST /tienda-online/joyas/{id}/fotos` (multipart `fotos[]`) | Subir fotos; devuelve JSON con la lista | Crear / modificar |
+| `DELETE /tienda-online/joyas/{id}/fotos/{fotoId}` | Borrar foto | Crear / modificar |
+| `PUT /tienda-online/joyas/{id}/fotos/{fotoId}/principal` | Marcar principal | Crear / modificar |
+| `PUT /tienda-online/joyas/{id}/fotos/orden` (JSON `[fotoId, …]`) | Reordenar | Crear / modificar |
+
+Las respuestas JSON nunca exponen `empresa_id` ni la entidad: DTO `FotoJoyaDto` (`id`, `url`, `miniatura`, `principal`, `orden`). El `public_id` **no** sale al navegador.
 
 ## Modelo de datos (`V1013__tienda_online.sql`, PostgreSQL, idempotente, se aplica a mano antes de desplegar)
 
@@ -89,144 +129,186 @@ La antigua "fase 1" (plantilla de demostración) se integra en F3: la web ya nac
 |---|---|---|
 | `id` | `bigserial` PK | |
 | `empresa_id` | `bigint NOT NULL` FK `empresas(id)` | `@Filter tenantFilter` en la entidad |
-| `referencia` | `varchar(30) NOT NULL` | `UNIQUE (empresa_id, referencia)`. Si se deja vacía, se genera por categoría: `AN-001`, `CO-001`, `PU-001`, `PE-001`, `OT-001` (siguiente número libre de la empresa) |
+| `referencia` | `varchar(30) NOT NULL` | `UNIQUE (empresa_id, referencia)`. Si se deja vacía, se genera por categoría: `AN-001`, `CO-001`, `PU-001`, `PE-001`, `OT-001` (siguiente número libre de la empresa) — **provisional** (P1) |
 | `nombre` | `varchar(120) NOT NULL` | En español (idioma base) |
 | `descripcion` | `varchar(2000)` | Texto plano, en español |
 | `categoria` | `varchar(20) NOT NULL` | Enum `CategoriaJoya`: `ANILLO`, `COLLAR`, `PULSERA`, `PENDIENTES`, `OTRO` |
 | `precio_base` | `numeric(12,2) NOT NULL` | `CHECK (precio_base >= 0)` |
 | `admite_dos_metales` | `boolean NOT NULL DEFAULT false` | |
-| `suplemento_dos_metales` | `numeric(12,2) NOT NULL DEFAULT 0` | Mano de obra del bicolor; ver pregunta N1 |
+| `suplemento_dos_metales` | `numeric(12,2) NOT NULL DEFAULT 0` | `CHECK (>= 0)`. Suplemento fijo por combinar dos metales (N1) |
 | `medida_etiqueta` | `varchar(30)` | p. ej. "Talla", "Longitud". Nulo = la joya no pide medida |
 | `medida_obligatoria` | `boolean NOT NULL DEFAULT false` | |
 | `publicada` | `boolean NOT NULL DEFAULT false` | |
 | `orden` | `int NOT NULL DEFAULT 0` | Orden en la web |
-| `pedido_origen_id` | `bigint NULL` FK `pedido(npedido)` `ON DELETE SET NULL` | Lo rellena F2; se crea ya para no necesitar otro script |
+| `pedido_origen_id` | `bigint NULL` FK `pedido(npedido)` `ON DELETE SET NULL` | Lo rellena F2; se crea ya para no necesitar otro script. En la entidad, de momento solo `Long pedidoOrigenId` (sin `@ManyToOne`) |
 | `created_at`, `updated_at` | `timestamp` | `@PrePersist`/`@PreUpdate` |
 
 Índice: `(empresa_id, publicada, orden)`.
 
-**`tienda_joya_metales`**: `id`, `joya_id` FK `tienda_joyas` `ON DELETE CASCADE`, `metal_id` FK `metal(id)` `ON DELETE CASCADE`, `suplemento numeric(12,2) NOT NULL DEFAULT 0 CHECK (>= 0)`, `UNIQUE (joya_id, metal_id)`. (Comprobar el nombre real de la tabla de `Metal`, que no tiene `@Table`; con la estrategia de nombres de Spring es `metal`.)
+**`tienda_joya_metales`**: `id bigserial`, `joya_id` FK `tienda_joyas(id)` `ON DELETE CASCADE`, `metal_id` FK `metal(id)` `ON DELETE CASCADE`, `suplemento numeric(12,2) NOT NULL DEFAULT 0 CHECK (suplemento >= 0)`, `UNIQUE (joya_id, metal_id)`. La tabla de `Metal` se llama `metal` (confirmado en `V1005__configuracion_por_empresa.sql:3`).
 
-**`tienda_joya_medidas`**: `id`, `joya_id` FK `ON DELETE CASCADE`, `valor varchar(20) NOT NULL`, `orden int NOT NULL`, `UNIQUE (joya_id, valor)`.
+**`tienda_joya_medidas`**: `id bigserial`, `joya_id` FK `ON DELETE CASCADE`, `valor varchar(20) NOT NULL`, `orden int NOT NULL`, `UNIQUE (joya_id, valor)`.
 
-**`tienda_joya_fotos`**: `id`, `joya_id` FK `ON DELETE CASCADE`, `empresa_id bigint NOT NULL`, `url varchar(500) NOT NULL` (`secure_url`), `public_id varchar(255) NOT NULL`, `principal boolean NOT NULL DEFAULT false`, `orden int NOT NULL`, `created_at`. Índice único parcial `(joya_id) WHERE principal` (como mucho una principal). El máximo de 6 lo controla el servicio.
+**`tienda_joya_fotos`**: `id bigserial`, `joya_id` FK `ON DELETE CASCADE`, `empresa_id bigint NOT NULL` FK `empresas(id)`, `url varchar(500) NOT NULL` (`secure_url`), `public_id varchar(255) NOT NULL`, `principal boolean NOT NULL DEFAULT false`, `orden int NOT NULL`, `created_at timestamp`. Índice único parcial `ux_tienda_joya_foto_principal ON tienda_joya_fotos (joya_id) WHERE principal` (como mucho una principal). El máximo de 6 lo controla el servicio.
 
-`ddl-auto=update` crea las tablas en H2 y entornos nuevos, pero no los `ON DELETE`, los `CHECK` ni el índice parcial: el servicio no puede depender de ellos (ver punto 7 del reparto backend).
+Ningún cambio en tablas existentes. `ddl-auto=update` crea las tablas en H2 y entornos nuevos, pero no los `ON DELETE`, los `CHECK` ni el índice parcial: el servicio no puede depender de ellos (por eso `MetalService.deleteById` limpia antes; ver backend 5). En H2 la FK de `tienda_joya_metales.metal_id` se crea **sin cascada**: sin esa limpieza, borrar un metal admitido fallaría.
 
-## Precio orientativo
+## Precio orientativo (N1 respondida)
 `PrecioJoyaService.calcular(joya, metalPrincipalId, segundoMetalId)`:
 - Un metal: `precio_base + suplemento(metal principal)`.
-- Dos metales (solo si `admite_dos_metales` y son distintos): `precio_base + max(suplemento principal, suplemento segundo) + suplemento_dos_metales` (**propuesta**, pendiente de la pregunta N1; si Juanma elige otra fórmula solo cambia este método y su test).
-- "Desde X €" (listado y web) = `precio_base + menor suplemento` de los metales admitidos.
+- Dos metales (solo si `admite_dos_metales` y son distintos): `precio_base + max(suplemento principal, suplemento segundo) + suplemento_dos_metales`. Ejemplo de la spec: 400 + max(150, 120) + 60 = **610 €**.
+- "Desde X €" (listado y web) = `precio_base + menor suplemento` de los metales admitidos (sin metales: `precio_base`).
+- Metal no admitido, segundo metal igual al principal o joya sin "admite dos metales" con segundo metal → `IllegalArgumentException`.
 - Siempre `BigDecimal`, redondeo `HALF_UP` a 2 decimales.
 
-## Fotos (cómo encaja con la galería)
-Mismo patrón que las fotos de pedido, para no abrir caminos nuevos:
-- Subida **en el servidor** (multipart a la app y de ahí a Cloudinary), como `ArchivoSubidaService`, sin preset sin firma en el navegador y sin cambiar la CSP.
-- Carpeta **`tienda/{empresaId}/{joyaId}`** (no `pedidos/`), `public_id` aleatorio (UUID) para no exponer nombres de fichero.
-- Se guarda **la URL y el `public_id`**, para poder borrar de verdad (en pedidos solo se guarda la URL; ver Situación actual).
-- Formatos JPEG, PNG y WebP (reutilizar la validación MIME de `ArchivoSubidaService.validarTipoMime` extrayéndola a un método estático o utilidad); máximo 10 MB por foto (más restrictivo que los 50 MB globales).
-- Miniaturas: en el listado y en la web se usa la URL con transformación (`/upload/c_fill,w_400,h_400,f_auto,q_auto/...`), generada por un ayudante; la ficha usa `w_1200,c_limit,f_auto,q_auto`. Así se ahorra ancho de banda de Cloudinary.
+## Fotos (cómo encaja con Cloudinary y la galería)
+- Subida **en el servidor** (multipart a la app y de ahí a Cloudinary), como `ArchivoSubidaService`; sin preset sin firma en el navegador y sin cambiar la CSP.
+- Método nuevo en `CloudinaryService`: `ImagenSubida subirImagen(InputStream in, String carpeta, String publicId)` que devuelve `secure_url` **y** `public_id`, con `resource_type=image`, `overwrite=false` y **sin** escribir en la caché Redis (la caché de `uploadImageFromStream` usa el nombre de fichero como clave y no aporta nada aquí). `uploadImage(..., Long npedido, ...)` y `uploadImageFromStream` **no cambian**.
+- Carpeta **`tienda/{empresaId}/{joyaId}`**, `public_id` = UUID aleatorio (no se exponen nombres de fichero).
+- Se guarda **la URL y el `public_id`**; el borrado llama a `deleteImage(publicId)` (línea 182, sin cambios) con el `public_id`.
+- Formatos JPEG, PNG y WebP; máximo **10 MB** por foto (**provisional**, P3). Se comprueban el `Content-Type` **y** la extensión.
+- Miniaturas: ayudante estático `CloudinaryService.transformar(String url, String transformacion)` que inserta la transformación tras `/upload/` (si la URL no es de Cloudinary, la devuelve igual). Listado: `c_fill,w_200,h_200,f_auto,q_auto`; gestor de fotos: `c_fill,w_400,h_400,f_auto,q_auto`.
+- Si Cloudinary no está configurado o falla (P-142, `CloudinaryService.java:48-51`): la subida responde 502 con "No se ha podido subir la foto. Inténtalo más tarde." y no se guarda nada.
 
-## Permisos (encaje con P-134)
-- Rutas de gestión: `/tienda-online/**` (pantallas) y `/api/tienda-online/**` (AJAX de fotos y orden). Prefijo distinto de la web pública `/tienda/**` (`antMatchers("/tienda/**")` no casa con `/tienda-online`). Un test lo comprueba.
-- **Nueva sección en `SeccionApp`** (P-134 fase 2), entre `INVENTARIO` y `CONFIGURACION`:
+## Permisos (sin tocar `SecurityConfig`; encaje con P-134)
+- **F1**: un único componente `models/service/tiendaonline/TiendaOnlineAcceso.java` con `exigirVer(HttpServletRequest)`, `exigirEditar(HttpServletRequest)` y `puedeEditar(HttpServletRequest)`. En F1 las tres reglas son la misma: `request.isUserInRole("ADMIN") && !request.isUserInRole("SUPER_ADMIN")` (N2: al principio solo el Administrador); si no, `AccessDeniedException` → 403 (mismo patrón que `AuditoriaController` de #157 y `CorreoEnvioViewController` de P-145 1b). **Todos** los métodos de `TiendaOnlineController` y `TiendaOnlineFotoController` llaman a `exigirVer` o `exigirEditar` como primera línea, según la tabla de rutas.
+- Usuarios de rol Tienda, Taller o Usuario (antiguo): 403. Sin sesión: `/login` (regla `anyRequest()` existente). Superadministrador: 403 en la instancia combinada y 404 en la `superadmin`.
+- **Cuando llegue P-134 fase 2** (lo hace el PR de esa fase; anotarlo en el backlog y en el PR de F1):
+  1. Añadir al enum `SeccionApp`, entre `INVENTARIO` y `CONFIGURACION`, esta fila:
 
-| Código | Nombre visible | Rutas ("Ver") | Rutas que exigen "Crear / modificar" (además de todo POST/PUT/PATCH/DELETE) | POST de solo lectura | URL de entrada |
-|---|---|---|---|---|---|
-| `TIENDA_ONLINE` | Tienda online | `/tienda-online/**`, `/api/tienda-online/**` | GET `/tienda-online/joyas/nueva`, `/tienda-online/joyas/*/editar`, `/tienda-online/joyas/*/eliminar`, `/tienda-online/joyas/desde-pedido/**` (F2) | — | `/tienda-online/joyas` |
+     | Código | Nombre visible | Rutas ("Ver") | GET que exigen "Crear / modificar" (además de todo POST/PUT/PATCH/DELETE) | POST de solo lectura | URL de entrada |
+     |---|---|---|---|---|---|
+     | `TIENDA_ONLINE` | Tienda online | `/tienda-online/**` | `/tienda-online/joyas/nueva`, `/tienda-online/joyas/*/editar`, `/tienda-online/joyas/*/eliminar`, `/tienda-online/joyas/desde-pedido/**` (F2) | — | `/tienda-online/joyas` |
 
-- Permisos iniciales: **Administrador** la tiene siempre (P-134 da todas las autoridades a `ROLE_ADMIN`). Tienda, Taller y Usuario (antiguo): **sin acceso** (denegar por defecto; no hace falta fila en `permisos_rol`). El superadministrador puede marcarla después. Ver pregunta N2.
-- **Orden de fusión** (P-134 fase 2 todavía no está implementada):
-  - Si **F1 entra antes** que P-134 fase 2: regla `antMatchers("/tienda-online/**", "/api/tienda-online/**").hasRole("ADMIN")` en `SecurityConfig` (antes de la regla genérica `/api/**` de la línea 45) y el menú con `sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')"`. **El PR de P-134 fase 2 debe sustituirla** por la sección `TIENDA_ONLINE` de la tabla anterior (avisarlo en ambos PR y en el backlog).
-  - Si **P-134 fase 2 entra antes**: F1 añade directamente el valor `TIENDA_ONLINE` al enum, el menú con `hasAuthority('SECCION_TIENDA_ONLINE_VER')` / `..._EDITAR` y los botones Nuevo/Editar/Eliminar del listado con `SECCION_TIENDA_ONLINE_EDITAR`. El test de cobertura de rutas de P-134 debe pasar.
-  - En ambos casos, F2 exige además "Ver" en Trabajos para ver el botón en el pedido.
+     En el orden de "página de entrada" de P-134, después de Inventario.
+  2. Cambiar **solo el cuerpo** de `TiendaOnlineAcceso`: `exigirVer` → autoridad `SECCION_TIENDA_ONLINE_VER`; `exigirEditar`/`puedeEditar` → `SECCION_TIENDA_ONLINE_EDITAR` (vía `SecurityContextHolder`). El Administrador las recibe todas, así que nada cambia para él; el rol Tienda solo entra si el superadministrador marca la casilla (N2).
+  3. Las reglas generadas desde `SeccionApp` en `SecurityConfig` cubren `/tienda-online/**`; la comprobación del controlador queda como segunda barrera coherente. El test de cobertura de rutas de P-134 debe pasar con las rutas de F1.
+  4. Menú: usar la variante "con P-134 fase 2" del bloque siguiente.
+- Si P-134 fase 2 se fusiona **antes** que F1, F1 hace directamente los puntos 1–2 en su PR (y ahí sí toca `SeccionApp`, no `SecurityConfig`).
+
+## Menú (cambio diferido, fuera de F1)
+Se añade en un PR pequeño **cuando #157 y `claude/p134-roles-f1` estén fusionados** (los dos tocan `left_side.html`). Cambio exacto: insertar el bloque en las líneas en blanco que hay entre el cierre del grupo Inventario (`</li>` de la línea 188 en master a6bb9c2) y el comentario `<!-- 7. Administración -->` (línea 192), con la sangría del resto de grupos:
+
+```html
+<!-- 6b. Tienda online (P-118) -->
+<li class="nav-item" sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')">
+    <a class="nav-link">
+        <i class="nav-icon fas fa-store"></i>
+        <p>Tienda online <i class="right fas fa-angle-left"></i></p>
+    </a>
+    <ul class="nav nav-treeview">
+        <li class="nav-item"><a class="nav-link" th:href="@{/tienda-online/joyas}"><i class="fas fa-list nav-icon"></i><p>Listado de joyas</p></a></li>
+        <li class="nav-item"><a class="nav-link" th:href="@{/tienda-online/joyas/nueva}"><i class="fas fa-plus nav-icon"></i><p>Nueva joya</p></a></li>
+    </ul>
+</li>
+```
+
+Con P-134 fase 2: el `li` exterior con `sec:authorize="hasAuthority('SECCION_TIENDA_ONLINE_VER')"` y el de "Nueva joya" con `sec:authorize="hasAuthority('SECCION_TIENDA_ONLINE_EDITAR')"`. Test: ampliar el test de plantilla del menú que exista entonces (o `TiendaOnlineTemplatesTest`) para comprobar que el Administrador ve "Tienda online" y el rol Tienda no.
+
+Hasta entonces, la sección se abre con la URL `/tienda-online/joyas` (**provisional**, P5). El listado lleva su propio botón "Nueva joya".
 
 ## Criterios de aceptación (F1)
 
 **Datos**
 1. Tras aplicar `V1013` en una base con datos, existen las cuatro tablas con sus FK, `UNIQUE`, `CHECK` y el índice parcial de foto principal; ejecutar el script dos veces no da error ni duplica nada. No cambia ninguna tabla existente.
-2. `docs/proyecto/bd.md` documenta las tablas, `V1013` y el siguiente libre.
+2. `docs/proyecto/bd.md` documenta las tablas y `V1013` como **usado** (sección nueva al final).
 
-**Acceso y menú**
-3. Sin sesión, `GET /tienda-online/joyas` redirige a `/login`. Con un usuario sin permiso (hoy: no administrador; con P-134: sin `SECCION_TIENDA_ONLINE_VER`) da **403**, y el menú no muestra "Tienda online".
-4. Un administrador ve en el menú el grupo **"Tienda online"** (icono `fa-store`) con "Listado de joyas" y "Nueva joya".
-5. `GET /tienda/` (ruta pública futura) no queda afectado por las reglas de `/tienda-online/**` y viceversa (test).
+**Acceso**
+3. Sin sesión, `GET /tienda-online/joyas` redirige a `/login`.
+4. Con un usuario autenticado sin `ROLE_ADMIN` (p. ej. solo `ROLE_USER` o `ROLE_TIENDA`), **todas** las rutas de la tabla de rutas dan **403** (pantallas y JSON).
+5. Un usuario con `ROLE_ADMIN` y `ROLE_SUPER_ADMIN` recibe 403. Un administrador de empresa recibe 200 en `GET /tienda-online/joyas`.
+6. `SecurityConfig.java`, `AccessModeFilter.java`, `left_side.html`, `pom.xml` y los `.properties` no aparecen en el diff del PR.
 
 **Listado** (`GET /tienda-online/joyas`, `templates/tiendaonline/listado.html`)
-6. Tabla con: miniatura de la foto principal (o un marcador "Sin foto"), referencia, nombre, categoría, precio "desde" en formato español (`1.250,00 €`), número de fotos (`3/6`), metales (`Oro amarillo, Plata +1`), estado (**Publicada** / **Borrador**) y acciones Ver/Editar/Eliminar. En móvil (360 px) se ve sin scroll horizontal (columnas secundarias ocultas o tarjetas).
-7. Filtros por categoría, estado y texto (referencia o nombre), y orden por `orden` y después por nombre. Solo aparecen joyas **de la empresa del usuario**.
-8. Si la empresa no tiene metales configurados, el listado y el formulario muestran el aviso "Configura antes tus metales" con enlace a Configuración.
+7. Tabla con: miniatura de la foto principal (o un marcador "Sin foto"), referencia, nombre, categoría, precio "desde" en formato español (`1.250,00 €`), número de fotos (`3/6`), metales (`Oro amarillo, Plata +1`), estado (**Publicada** / **Borrador**) y acciones Editar/Eliminar. Botón "Nueva joya" arriba. En móvil (360 px) se ve sin scroll horizontal (columnas secundarias ocultas).
+8. Filtros por categoría, estado y texto (referencia o nombre), paginación de 20, orden por `orden` y después por nombre. Solo aparecen joyas **de la empresa del usuario**.
+9. Si la empresa no tiene metales configurados, el listado y el formulario muestran el aviso "Configura antes tus metales" con enlace a `/configuracion`.
 
 **Formulario** (`GET /tienda-online/joyas/nueva`, `GET /tienda-online/joyas/{id}/editar`, `POST /tienda-online/joyas`)
-9. Campos y validaciones (mensajes junto a cada campo; al fallar se conservan los datos escritos):
-   - Referencia: opcional al crear (se genera según la categoría), máximo 30, letras, números y `-`; única en la empresa ("Ya existe una joya con esa referencia").
+10. Campos y validaciones (mensajes junto a cada campo; al fallar se conservan los datos escritos):
+   - Referencia: opcional al crear (se genera según la categoría), máximo 30, letras, números y `-`; única en la empresa sin distinguir mayúsculas ("Ya existe una joya con esa referencia").
    - Nombre: obligatorio, máximo 120.
    - Categoría: obligatoria, de la lista cerrada.
-   - Descripción: opcional, máximo 2000, con contador; texto plano (sin editor HTML).
+   - Descripción: opcional, máximo 2000, con contador; texto plano.
    - Precio base: obligatorio, `>= 0` y `<= 999.999,99`, admite coma decimal.
-   - Metales: lista de **los metales configurados de la empresa**, cada uno con casilla "Admite" y campo **suplemento** (€, `>= 0`, por defecto 0).
-   - **"Admite dos metales"**: solo se puede marcar si hay al menos 2 metales admitidos; al marcarla aparece "Suplemento por dos metales" (€, `>= 0`). Si se desmarcan metales hasta quedar uno, la casilla se desmarca y el servidor lo rechaza igualmente.
-   - **Medidas a elegir**: etiqueta, casilla "Obligatoria" y lista de valores (máximo 40, cada uno de hasta 20 caracteres, sin repetir) que se añaden, quitan y ordenan. Al elegir categoría en una joya nueva, se proponen valores por defecto que se pueden cambiar: anillo "Talla" 6–30 (obligatoria); pulsera "Longitud" 15–21 cm (obligatoria); collar "Longitud" 40/45/50 cm (opcional); pendientes y otro, sin medida.
+   - Metales: lista de **los metales configurados de la empresa** (`MetalService.findAll()`), cada uno con casilla "Admite" y campo **suplemento** (€, `>= 0`, por defecto 0).
+   - **"Admite dos metales"**: solo se puede marcar con al menos 2 metales admitidos; al marcarla aparece "Suplemento por dos metales" (€, `>= 0`). El servidor lo rechaza igualmente si hay menos de 2.
+   - **Medidas a elegir**: etiqueta, casilla "Obligatoria" y lista de valores (máximo 40, cada uno de hasta 20 caracteres, sin repetir) que se añaden, quitan y ordenan. Al elegir categoría en una joya nueva se proponen (**provisional**, P2): anillo "Talla" 6–30 (obligatoria); pulsera "Longitud" 15–21 cm (obligatoria); collar "Longitud" 40/45/50 cm (opcional); pendientes y otro, sin medida.
    - Orden (número, por defecto 0) y estado Publicada/Borrador.
-10. **Para guardar como "Publicada"** hacen falta nombre, precio base, al menos un metal admitido y al menos una foto. Si falta algo, se guarda como **Borrador** y se muestra "Guardada como borrador: falta …" con la lista.
-11. El servidor rechaza (400/errores de formulario) metales de **otra empresa** o inexistentes, `admite_dos_metales` con menos de 2 metales y suplementos negativos, aunque el navegador se manipule.
-12. Debajo del formulario se ve el **precio orientativo de ejemplo** con el primer metal ("Con Oro amarillo: 1.250,00 €") y, si admite dos metales, el ejemplo bicolor, calculados por `PrecioJoyaService` (no en JavaScript).
+11. **Para guardar como "Publicada"** hacen falta nombre, precio base, al menos un metal admitido y al menos una foto. Si falta algo, se guarda como **Borrador** y se muestra "Guardada como borrador: falta …" con la lista. En el alta (aún sin fotos) siempre queda en Borrador y se redirige a la ficha de edición para subir fotos.
+12. El servidor rechaza (errores de formulario) metales de **otra empresa** o inexistentes, `admite_dos_metales` con menos de 2 metales y suplementos negativos, aunque el navegador se manipule.
+13. En la ficha se ve el **precio orientativo de ejemplo** con el primer metal ("Con Oro amarillo: 1.250,00 €") y, si admite dos metales, un ejemplo bicolor, calculados por `PrecioJoyaService` (no en JavaScript).
 
-**Fotos** (en la ficha de edición; la joya debe estar guardada antes)
-13. Se suben una o varias fotos (JPEG, PNG, WebP; máximo 10 MB cada una) hasta un total de **6**; la séptima se rechaza con "Máximo 6 fotos por joya" y no se sube nada a Cloudinary. Otros formatos se rechazan con un mensaje claro.
-14. Cada foto se sube a la carpeta `tienda/{empresaId}/{joyaId}` y se guardan su URL y su `public_id`.
-15. La primera foto queda como **principal**; se puede cambiar la principal (siempre hay exactamente una si hay fotos) y el orden (flechas o arrastrar, accesible con teclado). Al borrar la principal, pasa a serlo la primera que quede.
-16. Al borrar una foto se llama a `CloudinaryService.deleteImage(publicId)` con el **`public_id`** (no la URL). Si Cloudinary falla, la foto se quita igualmente de la joya y se registra un `WARN`.
-17. Si una joya publicada se queda sin fotos, pasa a Borrador con aviso.
+**Fotos** (en la ficha de edición)
+14. Se suben una o varias fotos (JPEG, PNG, WebP; máximo 10 MB cada una) hasta un total de **6**; si la subida haría pasar de 6, se rechaza entera con "Máximo 6 fotos por joya" y **no se llama a Cloudinary**. Otros formatos o tamaños se rechazan con un mensaje claro (400).
+15. Cada foto se sube a la carpeta `tienda/{empresaId}/{joyaId}` y se guardan su URL y su `public_id`.
+16. La primera foto queda como **principal**; se puede cambiar la principal (siempre hay exactamente una si hay fotos) y el orden (botones subir/bajar, accesibles con teclado). Al borrar la principal, pasa a serlo la primera que quede.
+17. Al borrar una foto se llama a `CloudinaryService.deleteImage` con el **`public_id`**. Si Cloudinary falla, la foto se quita igualmente de la joya y se registra un `WARN` (sin la URL completa ni credenciales).
+18. Si una joya publicada se queda sin fotos, pasa a Borrador y la respuesta lo indica para mostrar el aviso.
+19. Sin CSRF, cualquier `POST`/`PUT`/`DELETE` de la tabla de rutas da **403**.
 
 **Eliminar**
-18. `GET /tienda-online/joyas/{id}/eliminar` pide confirmación (modal) y el `POST` borra la joya, sus metales, medidas y fotos (y las fotos en Cloudinary, con el mismo criterio del criterio 16).
+20. `GET /tienda-online/joyas/{id}/eliminar` pide confirmación y el `POST` borra la joya, sus metales, medidas y fotos, y las fotos en Cloudinary con el mismo criterio que el 17.
 
 **Aislamiento y seguridad**
-19. Ver, editar, borrar o subir fotos a una joya **de otra empresa** da **404** (no 403, para no revelar que existe), en pantallas y en `/api/tienda-online/**`.
-20. Borrar un metal en Configuración que esté admitido en joyas no da error: se quita de esas joyas (y las que se queden sin metales pasan a Borrador).
-21. Nombre, descripción y valores de medida se muestran escapados (`th:text`; en JavaScript con `textContent`). Prueba con `<script>alert(1)</script>`.
-22. Los POST llevan CSRF (formulario Thymeleaf y cabecera en AJAX, como `pedidoform.html`).
+21. Ver, editar, borrar o tocar fotos de una joya **de otra empresa** (o de una foto que no sea de esa joya) da **404**, en pantallas y en JSON.
+22. Borrar un metal en Configuración (`DELETE /api/configuracion/metales/{id}`) que esté admitido en joyas no da error: se quita de esas joyas y las publicadas que se queden sin metales pasan a Borrador.
+23. Nombre, descripción y valores de medida se muestran escapados (`th:text`; en JavaScript con `textContent`). Prueba con `<script>alert(1)</script>`.
 
 **Calidad**
-23. El aspecto sigue el de las pantallas de gestión (`layout:decorate="~{admin/admin_layout}"`), con zonas táctiles de 45×45 px en móvil.
-24. `docs/proyecto/backend.md` y `docs/proyecto/frontend.md` documentan la sección. Tests de "Pruebas F1" y CI en verde.
+24. Aspecto de las pantallas de gestión (`layout:decorate="~{admin/admin_layout}"`), zonas táctiles de 45×45 px en móvil.
+25. `docs/proyecto/backend.md` y `docs/proyecto/frontend.md` documentan la sección (sección nueva al final). Tests de "Pruebas F1" y CI en verde.
 
 ## Reparto F1
+Rutas Java relativas a `src/main/java/com/bolsadeideas/springboot/app/`.
 
 **dev-bd**
-1. `src/main/resources/db/migration/V1013__tienda_online.sql` según el modelo de datos (`CREATE TABLE IF NOT EXISTS`, `CREATE UNIQUE INDEX IF NOT EXISTS ... WHERE principal`, FK con `ON DELETE`), con consulta de comprobación final. Confirmar el nombre real de la tabla de `Metal` y de la PK de `pedido` (`npedido`).
-2. Entidades nuevas en `models/entity/tiendaonline/`: `TiendaJoya` (`@Filter(name = "tenantFilter", condition = "empresa_id = :tenantId")`, `@PrePersist` que asigna la empresa desde `TenantContext` como `Presupuesto.java:133-141`), `TiendaJoyaMetal`, `TiendaJoyaMedida`, `TiendaJoyaFoto`, y enum `CategoriaJoya`. Relaciones `@OneToMany(mappedBy, cascade = ALL, orphanRemoval = true)` desde `TiendaJoya`, `LAZY`. `BigDecimal` para importes. Sin exponer entidades en JSON (DTO).
-3. Repositorios en `models/dao/tiendaonline/`: `TiendaJoyaRepository` (`findByIdAndEmpresaId`, `existsByEmpresaIdAndReferenciaIgnoreCase`, búsqueda paginada por empresa con filtros, siguiente número por prefijo), `TiendaJoyaFotoRepository` (`countByJoyaId`), `TiendaJoyaMetalRepository` (`deleteByMetalId`, `findJoyaIdsByMetalId`).
-4. Actualizar `docs/proyecto/bd.md` (tablas, V1013 y siguiente libre: V1014 reservado para F3, V1015 para F4).
+1. `src/main/resources/db/migration/V1013__tienda_online.sql` según el modelo de datos (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `CREATE UNIQUE INDEX IF NOT EXISTS ... WHERE principal`, FK con `ON DELETE`, `CHECK`), con consulta de comprobación final comentada.
+2. Entidades en `models/entity/tiendaonline/`: `TiendaJoya` (`@Table(name = "tienda_joyas")`, `@Filter(name = "tenantFilter", condition = "empresa_id = :tenantId")`, `@PrePersist`/`@PreUpdate` con fechas y empresa desde `TenantContext` como `Presupuesto.java:133-143`), `TiendaJoyaMetal` (`@ManyToOne(fetch = LAZY) Metal`), `TiendaJoyaMedida`, `TiendaJoyaFoto` (con `empresa`), enum `CategoriaJoya` (con prefijo `AN/CO/PU/PE/OT` y nombre visible). `@OneToMany(mappedBy, cascade = ALL, orphanRemoval = true)` desde `TiendaJoya`, `LAZY`, `@OrderBy("orden")`. `BigDecimal` con `precision = 12, scale = 2`. Sin `@Data` (usar `@Getter @Setter`, `equals/hashCode` por `id`).
+3. Repositorios en `models/dao/tiendaonline/`: `TiendaJoyaRepository` (`findByIdAndEmpresaId`, `existsByEmpresaIdAndReferenciaIgnoreCase`, `existsByEmpresaIdAndReferenciaIgnoreCaseAndIdNot`, búsqueda paginada por empresa con filtros —consulta JPQL o `Specification`—, `findReferenciasByEmpresaIdAndPrefijo` para el siguiente número), `TiendaJoyaFotoRepository` (`countByJoyaId`, `findByIdAndJoyaId`), `TiendaJoyaMetalRepository` (`findByMetalId`, `deleteByMetalId`).
+4. `docs/proyecto/bd.md`: sección nueva al final "Tienda online (P-118 F1)" con las cuatro tablas y "`V1013` usado; `V1014`/`V1015` siguen reservados para F3/F4". No editar la línea 74 (la reserva ya está; la consolida el jefe de proyecto al fusionar p134/p145b).
 
-**dev-backend**
-1. `models/service/CloudinaryService.java`: método nuevo `ImagenSubida subirImagen(InputStream in, String carpeta, String publicId)` (devuelve `secure_url` y `public_id`), reutilizando `uploadImageFromStream` sin cambiar el comportamiento de `uploadImage(..., Long npedido, ...)`. Ayudante `String transformar(String url, String transformacion)` que inserta la transformación tras `/upload/`.
-2. `models/service/tiendaonline/TiendaJoyaService.java` (+ interfaz si es el patrón del paquete): listar, obtener (`findByIdAndEmpresaId` con `TenantContext.requireTenant()`; 404 si no), guardar (validaciones de los criterios 9–11, generación de referencia, paso a Borrador del criterio 10), eliminar.
-3. `models/service/tiendaonline/TiendaJoyaFotoService.java`: subir (máximo 6, MIME, 10 MB, carpeta), marcar principal, reordenar, borrar (criterios 13–17).
-4. `models/service/tiendaonline/PrecioJoyaService.java`: `calcular(...)` y `precioDesde(joya)`.
-5. `controllers/TiendaOnlineController.java` (`/tienda-online/joyas`, pantallas, DTO `models/dto/tiendaonline/TiendaJoyaForm.java` con Bean Validation; no enlazar la entidad) y `controllers/TiendaOnlineFotoRestController.java` (`/api/tienda-online/joyas/{id}/fotos`: `POST` multipart, `DELETE /{fotoId}`, `PUT /{fotoId}/principal`, `PUT /orden`).
-6. `SecurityConfig.java`: regla de la sección Permisos según el orden de fusión con P-134.
-7. `models/service/configuracion/MetalService.deleteById`: antes de borrar el metal, quitarlo de las joyas (`TiendaJoyaMetalRepository`) y pasar a Borrador las que se queden sin metales (criterio 20). No depender del `ON DELETE CASCADE` (en H2 no existe).
-8. Actualizar `docs/proyecto/backend.md`.
+**dev-backend** (núcleo)
+1. `models/service/tiendaonline/TiendaOnlineAcceso.java` (ver Permisos).
+2. `models/service/tiendaonline/PrecioJoyaService.java`: `calcular(...)` y `precioDesde(joya)`.
+3. `models/service/tiendaonline/TiendaJoyaService.java`: `listar(filtro, pageable)`, `obtener(id)` (`findByIdAndEmpresaId` con `TenantContext.requireTenant()`; si no, `TiendaJoyaNoEncontradaException` con `@ResponseStatus(NOT_FOUND)`), `guardar(form)` (validaciones 10–12, referencia generada, paso a Borrador del 11; devuelve la joya y la lista de "faltas"), `eliminar(id)` (borra fotos en Cloudinary vía `TiendaJoyaFotoService.borrarTodas`, criterio 20), `@Transactional`.
+4. DTO en `models/dto/tiendaonline/`: `TiendaJoyaForm` (Bean Validation; `List<MetalAdmitidoForm>` con `metalId`, `admite`, `suplemento`; `List<String> medidas`), `FiltroTiendaJoya`, `FotoJoyaDto`. No enlazar la entidad.
+5. `models/service/configuracion/MetalService.java` `deleteById` (línea 28): antes de borrar, llamar a `TiendaMetalLimpiezaService.quitarMetal(metalId)` (nuevo, `models/service/tiendaonline/`, depende solo de los repositorios para evitar dependencias circulares con `TiendaJoyaService`, que usa `MetalService.findAll`), que borra las filas de `tienda_joya_metales` y pasa a Borrador las publicadas sin metales; `@Transactional` en `deleteById`. Criterio 22.
+6. `controllers/TiendaOnlineController.java` (`@Controller`, `@RequestMapping("/tienda-online/joyas")`): las pantallas de la tabla de rutas, con `TiendaOnlineAcceso` en cada método y `flash` para "Guardada como borrador: falta …".
+7. `docs/proyecto/backend.md`: sección nueva al final.
 
-**dev-frontend**
-1. `templates/tiendaonline/listado.html` (criterios 6–8) y `templates/tiendaonline/form.html` (criterios 9–12 y 23), con `layout:decorate="~{admin/admin_layout}"`.
-2. Gestor de fotos en el formulario (criterios 13–17): JS en `static/js/tienda-online-fotos.js`, cabecera CSRF como `pedidoform.html`, miniaturas con la URL transformada, `textContent` para todo texto.
-3. Menú en `templates/admin/shared/left_side.html`: grupo "Tienda online" (`fa-store`) con la condición que corresponda según el orden de fusión con P-134.
-4. Formato de importes en español y validación en el navegador equivalente a la del servidor (sin sustituirla).
-5. Actualizar `docs/proyecto/frontend.md`.
+**dev-backend-integraciones** (Cloudinary y fotos; puede ir en paralelo al núcleo una vez estén las entidades)
+1. `models/service/CloudinaryService.java`: `subirImagen(InputStream, String carpeta, String publicId)` → `ImagenSubida` (`models/dto/tiendaonline/ImagenSubida.java`, `record` o clase con `url` y `publicId`), y `static String transformar(String url, String transformacion)`. Sin tocar el constructor ni los métodos existentes.
+2. Validación de formato: crear `util/ImagenValidacion.java` (`esImagenPermitida(contentType, nombre, Set<String> tipos)`) para la tienda. **No** cambiar `ArchivoSubidaService.validarTipoMime` en F1 (admite gif/bmp y su cambio no es necesario); se puede unificar más adelante.
+3. `models/service/tiendaonline/TiendaJoyaFotoService.java`: `subir(joyaId, MultipartFile[])` (comprueba total ≤ 6, formato y 10 MB **antes** de llamar a Cloudinary; carpeta `tienda/{empresaId}/{joyaId}`; UUID), `marcarPrincipal`, `reordenar`, `borrar` (criterios 14–18), `borrarTodas(joya)`. Al marcar principal, primero quitar la anterior y `flush()` (el índice parcial no admite dos `true` a la vez en PostgreSQL).
+4. `controllers/TiendaOnlineFotoController.java` (`@RestController`, `@RequestMapping("/tienda-online/joyas/{id}/fotos")`): `POST` multipart, `DELETE /{fotoId}`, `PUT /{fotoId}/principal`, `PUT /orden`; 400 con `{ "message": … }` en validación, 404 si la joya o la foto no son de la empresa, 502 si Cloudinary falla. `TiendaOnlineAcceso.exigirEditar` en cada método.
+
+**dev-frontend-listados**
+1. `src/main/resources/templates/tiendaonline/listado.html` (criterios 7–9), con `layout:decorate="~{admin/admin_layout}"`, filtros por GET y paginación (puede reutilizar `templates/paginator-nav.html` si encaja).
+2. `src/main/resources/templates/tiendaonline/form.html` (criterios 10–13 y 24) y `src/main/resources/templates/tiendaonline/eliminar.html` (confirmación).
+3. Gestor de fotos en la ficha (criterios 14–19): `src/main/resources/static/js/tienda-online-fotos.js`, CSRF con las `meta` `_csrf`/`_csrf_header` en la propia plantilla (como `pedido/pedidoform.html:10-11` y `:883-884`), miniaturas con la URL transformada que devuelve el servidor, `textContent` para todo texto.
+4. `src/main/resources/static/js/tienda-online-form.js`: medidas (añadir, quitar, subir/bajar, valores por defecto por categoría), "Admite dos metales" y contador de descripción. Formato de importes en español y validación equivalente a la del servidor (sin sustituirla).
+5. `docs/proyecto/frontend.md`: sección nueva al final.
 
 ## Pruebas F1 (JUnit 5, H2 en memoria, perfil de test)
-- **`models/service/tiendaonline/PrecioJoyaServiceTest`** (unitario): un metal; dos metales con la fórmula propuesta; segundo metal igual al principal o joya sin "admite dos metales" → excepción; `precioDesde` con el menor suplemento; redondeo a 2 decimales.
-- **`models/service/tiendaonline/TiendaJoyaServiceJpaTest`** (`@DataJpaTest`, patrón de `TenantIsolationJpaTest`, `@MockBean CloudinaryService`): crea joya en la empresa A; `obtener` desde la empresa B → no encontrada; referencia duplicada en A rechazada y la misma en B permitida; generación `AN-001`, `AN-002`; metal de B rechazado en una joya de A; "Publicada" sin foto → Borrador; borrar un metal la quita de la joya y la pasa a Borrador; borrar la joya borra metales, medidas y fotos.
-- **`models/service/tiendaonline/TiendaJoyaFotoServiceTest`** (Mockito): séptima foto rechazada sin llamar a Cloudinary; carpeta `tienda/{empresaId}/{joyaId}`; una sola principal; borrar la principal promueve la siguiente; `deleteImage` recibe el `public_id`; fallo de Cloudinary al borrar no impide quitar la foto.
-- **`controllers/TiendaOnlineControllerTest`** (MockMvc con la cadena de seguridad real): anónimo → `/login`; usuario sin permiso → 403; administrador → 200; joya de otra empresa → 404; POST sin CSRF → 403; formulario inválido muestra errores por campo; nombre con `<script>` sale escapado.
-- **`SecurityConfig`**: `/tienda-online/joyas` no es público y `/tienda/` no exige el permiso de la sección (cuando exista la regla de F3).
-- Si P-134 fase 2 ya está: `SeccionCoberturaTest` incluye las rutas nuevas sin fallar.
+Rutas relativas a `src/test/java/com/bolsadeideas/springboot/app/`. **Todas nuevas**; no se modifican `config/TestConfig.java` ni `models/service/TenantIsolationJpaTest.java`.
+- **`models/service/tiendaonline/PrecioJoyaServiceTest`** (unitario): un metal; dos metales con la fórmula de N1 (caso 400/150/120/60 → 610,00); segundo metal igual al principal, metal no admitido o joya sin "admite dos metales" → excepción; `precioDesde` con el menor suplemento y sin metales; redondeo a 2 decimales.
+- **`models/service/tiendaonline/TiendaJoyaServiceJpaTest`** (`@DataJpaTest`, patrón de `TenantIsolationJpaTest`, `@MockBean CloudinaryService`): joya en la empresa A; `obtener` desde B → no encontrada; referencia duplicada en A rechazada (sin distinguir mayúsculas) y la misma en B permitida; generación `AN-001`, `AN-002`; metal de B rechazado en una joya de A; "Publicada" sin foto → Borrador con la falta; borrar la joya borra metales, medidas y fotos.
+- **`models/service/tiendaonline/TiendaMetalLimpiezaJpaTest`** (`@DataJpaTest`): borrar por `MetalService.deleteById` un metal admitido no falla en H2, lo quita de la joya y la pasa a Borrador si se queda sin metales.
+- **`models/service/tiendaonline/TiendaJoyaFotoServiceTest`** (Mockito): séptima foto rechazada sin llamar a Cloudinary; formato o tamaño no válidos sin llamar a Cloudinary; carpeta `tienda/{empresaId}/{joyaId}`; una sola principal; borrar la principal promueve la siguiente; `deleteImage` recibe el `public_id`; fallo de Cloudinary al borrar no impide quitar la foto; joya publicada sin fotos pasa a Borrador.
+- **`models/service/CloudinaryServiceTransformarTest`** (unitario): `transformar` inserta tras `/upload/` y deja igual una URL ajena o nula.
+- **`controllers/TiendaOnlineSeguridadTest`** (`@WebMvcTest(controllers = {TiendaOnlineController.class, TiendaOnlineFotoController.class})` + `@Import({SecurityConfig.class, TwoFactorVerificationService.class})`, patrón de `MensajesConfiguracionSecurityTest`; servicios con `@MockBean`): anónimo → `/login`; `ROLE_USER` y `ROLE_TIENDA` → 403 en todas las rutas; `ROLE_ADMIN`+`ROLE_SUPER_ADMIN` → 403; `ROLE_ADMIN` → 200; `POST`/`DELETE` sin CSRF → 403; joya de otra empresa (servicio lanza `TiendaJoyaNoEncontradaException`) → 404.
+- **`controllers/TiendaOnlineTemplatesTest`** (renderizado Thymeleaf, como `PresupuestoTemplatesTest`): el listado y el formulario renderizan; un nombre con `<script>` sale escapado; aviso "Configura antes tus metales" sin metales; errores por campo.
 
-Iterar: `mvn test -Dtest=PrecioJoyaServiceTest,TiendaJoyaServiceJpaTest,TiendaJoyaFotoServiceTest,TiendaOnlineControllerTest`. Completo: `mvn -B -ntp test`.
+Iterar: `mvn test -Dtest='PrecioJoyaServiceTest,TiendaJoyaServiceJpaTest,TiendaMetalLimpiezaJpaTest,TiendaJoyaFotoServiceTest,CloudinaryServiceTransformarTest,TiendaOnlineSeguridadTest,TiendaOnlineTemplatesTest'`. Completo: `mvn -B -ntp test`.
+
+## Decisiones provisionales de F1 (sin respuesta de Juanma; se aplican salvo que diga otra cosa)
+- **P1 (provisional)**: referencias automáticas `AN-001`, `CO-001`, `PU-001`, `PE-001`, `OT-001` por empresa.
+- **P2 (provisional)**: medidas propuestas por categoría del criterio 10.
+- **P3 (provisional)**: solo JPEG, PNG y WebP, máximo 10 MB por foto.
+- **P4 (provisional)**: sin pantalla "Ver" aparte; la ficha de edición hace de ficha.
+- **P5 (provisional)**: hasta el PR del menú, la sección se abre con la URL `/tienda-online/joyas`.
+- **P6 (provisional)**: grupo propio "Tienda online" (`fa-store`) en el menú, entre Inventario y Administración.
 
 ---
 
@@ -235,7 +317,7 @@ Iterar: `mvn test -Dtest=PrecioJoyaServiceTest,TiendaJoyaServiceJpaTest,TiendaJo
 **Objetivo:** reutilizar el diseño y las fotos de un trabajo ya hecho para crear una joya de la tienda.
 
 **Alcance y comportamiento**
-- Botón **"Publicar en Tienda online"** (`fa-store`) en la botonera de `templates/pedido/pedidover.html` (líneas 602-627), visible solo con "Ver" en Trabajos y "Crear / modificar" en Tienda online (hoy: administrador).
+- Botón **"Publicar en Tienda online"** (`fa-store`) en la botonera de `templates/pedido/pedidover.html` (localizar las líneas al abrir F2; #131 y #153 ya fusionados la cambiaron), visible solo con "Ver" en Trabajos y "Crear / modificar" en Tienda online (hoy: administrador).
 - `GET /tienda-online/joyas/desde-pedido/{npedido}` abre el formulario de F1 **prellenado**: nombre = `pieza` del pedido; categoría deducida de `pieza` si coincide (anillo, collar, pulsera, pendientes) y si no `OTRO`; descripción = `observacion` (recortada a 2000); metal admitido = el metal configurado cuyo nombre coincide con `grupo`; precio base vacío; estado **Borrador**. Debajo, las fotos del pedido (`archivosAdjuntos` con `urlCloudinary`) con casillas **sin marcar** para elegir cuáles copiar (máximo 6).
 - Al guardar (`POST`), las fotos elegidas se **copian** en Cloudinary a `tienda/{empresaId}/{joyaId}` (subida desde la URL remota), no se enlazan: así borrar una foto del pedido no rompe la tienda. Se guarda `pedido_origen_id`.
 - La joya nunca hereda datos del cliente (nombre, teléfono, comentarios internos). Aviso fijo en la pantalla: "Comprueba que las fotos no muestran datos ni rostros del cliente".
@@ -243,7 +325,7 @@ Iterar: `mvn test -Dtest=PrecioJoyaServiceTest,TiendaJoyaServiceJpaTest,TiendaJo
 
 **Reparto F2**
 - dev-backend: `TiendaJoyaService.prellenarDesdePedido(npedido)` y `crearDesdePedido(form, fotosElegidas)`; `CloudinaryService.copiarDesdeUrl(url, carpeta, publicId)` (subida por URL remota); validar que cada URL elegida pertenece a un adjunto **de ese pedido** (no se acepta una URL cualquiera del navegador; se envían ids de `ArchivoAdjunto`); controlador en `TiendaOnlineController`.
-- dev-frontend: botón en `pedidover.html` (conflicto pequeño con #131: avisarlo en el PR) y bloque de selección de fotos en `templates/tiendaonline/form.html`.
+- dev-frontend: botón en `pedidover.html` (comprobar antes que ninguna rama abierta lo toque) y bloque de selección de fotos en `templates/tiendaonline/form.html`.
 - Sin script SQL.
 
 **Pruebas F2**: `TiendaJoyaDesdePedidoTest` — prellenado (pieza, observación, metal por nombre); solo se copian los adjuntos elegidos y del propio pedido (id de adjunto de otro pedido → 400); pedido de otra empresa → 404; `pedido_origen_id` guardado; la copia llama a Cloudinary con la carpeta de la tienda.
@@ -304,7 +386,7 @@ Se mantiene el diseño de la versión anterior (fase 2a), con estos ajustes:
 - Antispam (D15): Bean Validation con longitudes máximas, campo trampa, tiempo mínimo de 3 s, límite en memoria (Caffeine) de 5 por hora por IP y 50 al día por empresa (`TIENDA_LIMITE_IP_HORA`, `TIENDA_LIMITE_EMPRESA_DIA`), IP del último valor de `X-Forwarded-For`; CSRF ignorado solo en `POST /p/tienda/**` a cambio de exigir `Content-Type: application/json` y `Origin` propio. Captcha Turnstile preparado y **desactivado** salvo que existan `TIENDA_CAPTCHA_SITE_KEY` y `TIENDA_CAPTCHA_SECRET`.
 - RGPD (D8): casilla sin marcar con enlace a `tienda_privacidad_url`; se guardan fecha y versión; borrado a los 12 meses de las solicitudes que no pasan de "Pendiente" (tarea programada; plazo configurable).
 - La web (F3) cambia el último paso por el envío real y gestiona 400, 429 y 404 en el idioma elegido.
-- **No se abre hasta que el PR #131 esté en master.**
+- El PR #131 ya está en master: F4 solo depende de F3.
 
 **Reparto F4**: dev-bd (`V1015`, entidad `PedidoWeb`, `Pedido.origen`); dev-backend (`PedidoWebService`, endpoint, `IClienteDao.findFirstByEmpresaIdAndEmailIgnoreCase` y `findFirstByEmpresaIdAndTelefono`, `util/LimitadorEnviosPublicos` reutilizable por P-117 y P-122, filtro por origen, notificación, tarea de conservación); dev-frontend (envío en `index.html`, etiqueta y filtro "Web", bloque en `pedidover.html`).
 
@@ -331,15 +413,17 @@ Se mantiene el diseño de la versión anterior (fase 2a), con estos ajustes:
 - **Errores**: sin clave, 401/403, 429 o tiempo agotado → aviso "No se ha podido traducir; puedes escribirlo a mano" y los campos quedan como estaban. La web sigue mostrando el español si están vacíos.
 - **Privacidad**: solo se envían el nombre y la descripción de la joya (sin datos de clientes). Mencionarlo en `docs/proyecto/arquitectura.md` (proveedor externo).
 
-**Reparto F5**: dev-backend (interfaz, dos implementaciones, configuración, evento al guardar, endpoint `POST /api/tienda-online/joyas/{id}/traducir` que devuelve las propuestas sin guardar, documentación en `backend.md` y `arquitectura.md` con la variable `ANTHROPIC_API_KEY`); dev-frontend (botón, confirmación, estado "Traducido por IA" / "Corregido a mano" / "Puede estar desactualizada" en cada pestaña). Sin script SQL.
+**Reparto F5**: dev-backend (interfaz, dos implementaciones, configuración, evento al guardar, endpoint `POST /tienda-online/joyas/{id}/traducir` (fuera de `/api/` para conservar el CSRF, como las fotos de F1) que devuelve las propuestas sin guardar, documentación en `backend.md` y `arquitectura.md` con la variable `ANTHROPIC_API_KEY`); dev-frontend (botón, confirmación, estado "Traducido por IA" / "Corregido a mano" / "Puede estar desactualizada" en cada pestaña). Sin script SQL.
 
 **Pruebas F5**: `ClaudeTraduccionServiceTest` con el cliente del SDK envuelto en una interfaz propia y simulado con Mockito: la petición lleva el modelo `claude-haiku-5-5`, el esquema de salida y los textos esperados, y la clave no sale en el log; `stop_reason` `refusal` o `max_tokens` → `TraduccionException`; respuesta válida → 3 idiomas; JSON roto, idioma ausente o texto demasiado largo → `TraduccionException`; HTML eliminado. `TraduccionDesactivadaTest`: sin clave se carga la implementación desactivada y el formulario no muestra el botón. `TraduccionAlGuardarTest`: no pisa textos `MANUAL`; retraduce `IA` con `hash_es` distinto; un fallo de la IA no deshace el guardado; límite diario.
 
 ---
 
 ## Riesgos y dudas
-- **Permisos y orden de fusión con P-134**: si F1 entra antes, su regla `hasRole('ADMIN')` tiene que convertirse en la sección `TIENDA_ONLINE` en el PR de P-134 fase 2; si se olvida, el test de cobertura de rutas de P-134 lo detecta. Conviene anotarlo en el backlog en ambas tareas. P-134 menciona que "V1010 sigue reservado por P-133/P-118": con esta spec, P-118 ya no usa V1010.
-- **Credenciales de Cloudinary en el repositorio**: `application.properties` y `application-dev.properties` tienen **valores por defecto reales** para `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. No lo arregla esta spec, pero la tienda multiplica el uso de Cloudinary: **recomiendo una tarea aparte para quitar esos valores y rotar la clave**. La clave de IA de F5 **no** debe tener valor por defecto en ningún fichero.
+- **Permisos y orden de fusión con P-134**: F1 no toca `SecurityConfig`; el acceso va en `TiendaOnlineAcceso`. El PR de P-134 fase 2 debe añadir `TIENDA_ONLINE` a `SeccionApp` y cambiar el cuerpo de `TiendaOnlineAcceso` a las autoridades `SECCION_TIENDA_ONLINE_*`; si se olvida, el test de cobertura de rutas de P-134 lo detecta (las rutas `/tienda-online/**` quedarían sin sección). Anotarlo en el backlog en ambas tareas. P-134 menciona que "V1010 sigue reservado por P-133/P-118": P-118 ya no usa V1010.
+- **Menú diferido**: mientras no se fusione el PR del menú, la sección solo se abre por URL. Si #157 o p134 se retrasan mucho, el jefe de proyecto puede decidir añadir el bloque igualmente (conflicto pequeño en `left_side.html`, en un hueco que ninguno de los dos toca: líneas 189-191).
+- **CSRF en `/api/**`**: `SecurityConfig.java:31` lo desactiva para todo `/api/`. F1 lo evita usando `/tienda-online/...`; conviene revisar en otra tarea si otras API con escritura deberían exigirlo.
+- **Credenciales de Cloudinary**: resuelto por P-142 (los `.properties` ya no tienen valores por defecto; se leen de `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`). Si la clave antigua no se ha rotado todavía, sigue siendo recomendable hacerlo. La clave de IA de F5 **no** debe tener valor por defecto en ningún fichero.
 - **Ancho de banda de Cloudinary**: la web pública muestra fotos a visitantes anónimos. Se mitiga con miniaturas transformadas (`f_auto`, `q_auto`, tamaños reducidos). Revisar el plan de Cloudinary cuando la web tenga tráfico.
 - **Fotos de pedidos con datos del cliente** (F2): una foto puede mostrar la mano, el rostro o un grabado con nombre. Se mitiga con selección explícita (casillas sin marcar) y el aviso en pantalla.
 - **Calidad de las traducciones fijas**: los textos de la web en alemán y francés los prepara el equipo (con ayuda de IA) y conviene que los revise alguien con buen nivel antes de anunciar la web.
@@ -347,11 +431,11 @@ Se mantiene el diseño de la versión anterior (fase 2a), con estos ajustes:
 - **Coste de la IA**: Claude Haiku con ~1.000 tokens por joya cuesta céntimos; el límite diario y la traducción solo cuando cambia el español evitan sorpresas.
 - **Aislamiento en la parte pública** (F3, F4), **spam**, **XSS almacenado** y **RGPD**: igual que en la versión anterior; mitigados con consultas `...EmpresaId`, DTO sin ids, antispam, `textContent`/`th:text` y los tests indicados. El texto legal lo valida el asesor de Juanma.
 - **Tamaño de F1**: es el PR más grande. Si supera unas 1.000 líneas de cambio, se puede partir en F1a (joyas, metales, medidas, listado, permisos) y F1b (fotos), sin cambiar los criterios.
-- **Dependencia del PR #131**: F2 tiene un conflicto pequeño en `pedidover.html`; F4 no se abre hasta que #131 esté en master.
+- **PR #131**: ya fusionado; F2 y F4 ya no dependen de él.
 
 ## Bloqueos
 - **F1, F2 y F3: no bloqueadas.** F1 usa las propuestas de las preguntas N1 y N2; si Juanma cambia algo, solo cambian `PrecioJoyaService` y su test (N1) o una fila de permisos (N2).
-- **F4: bloqueada** hasta que el PR #131 esté en master.
+- **F4: no bloqueada** (el PR #131 ya está en master); depende de F3.
 - **F5: Bloqueado — necesita a Juanma** para la clave `ANTHROPIC_API_KEY` en Heroku (solo para activarlo; el desarrollo no se bloquea).
 
 ## Preguntas nuevas para Juanma
@@ -364,3 +448,26 @@ Se mantiene el diseño de la versión anterior (fase 2a), con estos ajustes:
 - **N1**: precio = base + el suplemento del metal más caro + un suplemento fijo por combinar dos metales, puesto por el taller en cada joya (0 por defecto). ✅
 - **N2**: al principio solo el Administrador gestiona la Tienda online, y después quien tenga el permiso de P-134. El botón "Publicar en Tienda online" del pedido sigue la misma regla y crea una joya en Borrador con los datos del diseño y las fotos elegidas, sin datos del cliente. ✅
 - **N3**: se escribe en español y la IA traduce a en/de/fr. Los textos fijos van en `messages_*.properties`; las traducciones de cada joya, en una tabla de la base de datos, editables y sin pisar lo corregido a mano. ✅
+
+---
+
+# Plan de hoy (F1)
+
+Rama `claude/p118-tienda-f1` (desde `origin/master` a6bb9c2). Un PR. Script `V1013__tienda_online.sql` (aplicar a mano en producción antes de desplegar; indicarlo en el PR). Rutas Java relativas a `src/main/java/com/bolsadeideas/springboot/app/`; tests relativos a `src/test/java/com/bolsadeideas/springboot/app/`.
+
+**Orden**: dev-bd primero (entidades y repositorios). Después, en paralelo, dev-backend, dev-backend-integraciones y dev-frontend-listados (el frontend puede empezar con las plantillas mientras se termina el backend; el contrato son las rutas y los DTO de esta spec).
+
+| Quién | Ficheros nuevos | Ficheros modificados |
+|---|---|---|
+| **dev-bd** | `src/main/resources/db/migration/V1013__tienda_online.sql`; `models/entity/tiendaonline/TiendaJoya.java`, `TiendaJoyaMetal.java`, `TiendaJoyaMedida.java`, `TiendaJoyaFoto.java`, `CategoriaJoya.java`; `models/dao/tiendaonline/TiendaJoyaRepository.java`, `TiendaJoyaMetalRepository.java`, `TiendaJoyaFotoRepository.java` | `docs/proyecto/bd.md` (sección nueva al final) |
+| **dev-backend** | `models/service/tiendaonline/TiendaOnlineAcceso.java`, `PrecioJoyaService.java`, `TiendaJoyaService.java`, `TiendaMetalLimpiezaService.java`, `TiendaJoyaNoEncontradaException.java`; `models/dto/tiendaonline/TiendaJoyaForm.java`, `MetalAdmitidoForm.java`, `FiltroTiendaJoya.java`; `controllers/TiendaOnlineController.java`; tests `models/service/tiendaonline/PrecioJoyaServiceTest.java`, `TiendaJoyaServiceJpaTest.java`, `TiendaMetalLimpiezaJpaTest.java`, `controllers/TiendaOnlineSeguridadTest.java` | `models/service/configuracion/MetalService.java` (`deleteById`); `docs/proyecto/backend.md` (sección nueva al final) |
+| **dev-backend-integraciones** | `models/dto/tiendaonline/ImagenSubida.java`, `FotoJoyaDto.java`; `util/ImagenValidacion.java`; `models/service/tiendaonline/TiendaJoyaFotoService.java`; `controllers/TiendaOnlineFotoController.java`; tests `models/service/tiendaonline/TiendaJoyaFotoServiceTest.java`, `models/service/CloudinaryServiceTransformarTest.java` | `models/service/CloudinaryService.java` (solo añade `subirImagen` y `transformar`) |
+| **dev-frontend-listados** | `src/main/resources/templates/tiendaonline/listado.html`, `form.html`, `eliminar.html`; `src/main/resources/static/js/tienda-online-form.js`, `tienda-online-fotos.js`; test `controllers/TiendaOnlineTemplatesTest.java` | `docs/proyecto/frontend.md` (sección nueva al final) |
+
+**Prohibido tocar en este PR**: `SecurityConfig.java`, `util/AccessModeFilter.java`, `templates/admin/shared/left_side.html`, `templates/admin/admin_layout.html`, `pom.xml`, `application*.properties`, `config/TestConfig.java`, `TenantIsolationJpaTest.java`, `ArchivoSubidaService.java`, y los ficheros de las ramas `claude/p134-roles-f1` y `claude/p145-correo-1b` listados en "Restricciones de convivencia". El criterio 6 lo comprueba en la revisión.
+
+**Pendiente para después (no hoy)**: PR pequeño del menú (bloque de "Menú (cambio diferido)") cuando #157 y `claude/p134-roles-f1` estén en master; ajuste de `TiendaOnlineAcceso` y fila `TIENDA_ONLINE` en el PR de P-134 fase 2.
+
+**Si el PR pasa de unas 1.000 líneas**: partir en F1a (dev-bd + dev-backend + listado/formulario) y F1b (dev-backend-integraciones + gestor de fotos), sin cambiar los criterios.
+
+**Bloqueos**: ninguno. Las decisiones P1–P6 son provisionales y no bloquean.

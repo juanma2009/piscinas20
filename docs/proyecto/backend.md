@@ -240,3 +240,62 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - Asignación a usuarios: el alta (`InvitacionUsuarioService.crearPendiente`, `/register`) y la ficha (`/user/profile`, `/user/updateProfile`) ofrecen `roleService.asignables()` (activos, sin superadmin) y validan con `validarAsignables`: superadmin, inactivo nuevo o inexistente se rechazan (400 en la API; `errorMessage` en la ficha, sin guardar nada). Un rol inactivo que el usuario ya tenía se puede conservar al editar su ficha. Solo un Administrador (rol `ROLE_ADMIN` activo) puede dar o quitar `ROLE_ADMIN` (respuesta 3 de Juanma).
 - Tests: RoleServiceTest, RoleControllerTest (standalone), RoleSecurityTest (`@WebMvcTest` + `SecurityConfig` real en modo `superadmin`: SUPER_ADMIN 200, ADMIN/USER 403, anónimo → login, `/admin/roles` 404; la vista se sustituye por un bean `roles/roles` para no depender de la plantilla), RoleSecurityEmpresasTest (modo `company`: 404), UserAuthoritiesTest, UserRolesAsignablesTest, AccessModeFilterTest y UserRegistrationRestControllerTest ampliados.
 - Pendiente (fase 2): permisos por sección. Entre fases, no asignar Tienda, Taller ni roles personalizados a usuarios reales.
+
+## P-118 F1: fotos de la Tienda online (integraciones)
+- `CloudinaryService.subirImagen(InputStream, carpeta, publicId)` devuelve `ImagenSubida(url, publicId)` (image, overwrite=false, sin Redis) y `transformar(url, transformacion)` inserta la transformacion tras `/upload/`.
+- `TiendaJoyaFotoService`: maximo 6 fotos por joya; valida tipo, extension, 10 MB y firma real (JPEG/PNG/WebP) antes de llamar a Cloudinary; carpeta `tienda/{empresaId}/{joyaId}`, `public_id` UUID; borrado por `public_id` (si falla, solo WARN).
+- `TiendaOnlineFotoController` en `/tienda-online/joyas/{id}/fotos` (fuera de `/api/**`, con CSRF). Respuestas `{ "fotos": [{id,url,miniatura,principal,orden}], "pasadaABorrador": bool }`; errores `{ "message": ... }` (400, 404, 502).
+- Tests: `TiendaJoyaFotoServiceTest`, `CloudinaryServiceTransformarTest` (sin Cloudinary real).
+
+## Tienda online: gestion de joyas (P-118 F1, nucleo)
+- `TiendaOnlineAcceso` (`models/service/tiendaonline/`): `exigirVer/exigirEditar/puedeEditar(request)`; solo `ADMIN` sin `SUPER_ADMIN`, si no `AccessDeniedException` (403). Sin tocar `SecurityConfig`.
+- `PrecioJoyaService`: `calcular(joya, metalPrincipalId, segundoMetalId)` (base + suplemento; dos metales: base + max + suplemento de combinar) y `precioDesde(joya)`. `BigDecimal`, HALF_UP a 2 decimales; combinaciones no validas -> `IllegalArgumentException`.
+- `TiendaJoyaService`: `listar`, `obtener` (404 `TiendaJoyaNoEncontradaException` si es de otra empresa), `guardar(form)` (`Guardado{joya,nueva,faltas}`; errores de campo via `TiendaJoyaValidacionException`; referencia automatica AN/CO/PU/PE/OT-001; "Publicada" sin nombre/precio/metal/foto pasa a Borrador), `eliminar` (borra fotos en Cloudinary con `TiendaJoyaFotoService.borrarTodas`), `ejemplosPrecio`, `preciosDesde`, `formularioNuevo/formularioDe/completarMetales`.
+- `TiendaMetalLimpiezaService.quitarMetal(metalId)`: llamado por `MetalService.deleteById` (ahora `@Transactional`); quita el metal de las joyas y pasa a Borrador las publicadas que se quedan sin metales.
+- `TiendaOnlineController` (`/tienda-online/joyas`): `GET ""`, `GET /nueva`, `GET /{id}/editar`, `POST ""`, `GET|POST /{id}/eliminar`. Vistas `tiendaonline/listado`, `form`, `eliminar`. Atributos: listado `joyas` (Page), `preciosDesde` (Map id->BigDecimal), `filtro` (categoria, estado PUBLICADA|BORRADOR, q, page), `categorias`, `sinMetales`; form `joya` (TiendaJoyaForm; `metales[i].metalId/nombre/admite/suplemento`, `medidas[]`), `categorias`, `sinMetales`, `joyaId`, `fotos` (FotoJoyaDto) y `ejemplosPrecio` (descripcion, precio) solo al editar; eliminar `joyaNombre`, `joyaId`. Flash: `success`, `warning` ("Guardada como borrador: falta ...").
+
+## P-145 paso 1b — Correo: registro de envíos, remitente por empresa y migración (dev-backend)
+
+**`CorreoService`** es ya el único punto de envío de correo (activación de usuario, alta de empresa, cita, gestor y código 2FA). Nunca lanza.
+- **Registro**: cada intento (ENVIADO, ERROR o SIN_CONFIGURAR, también sin destinatario) guarda una fila en `correo_envios` mediante `CorreoRegistroService.registrar` (`@Transactional(REQUIRES_NEW)`). La entidad enmascara el destino y limpia el error; además `CorreoService` solo guarda nombres de clase de la excepción (`MailSendException (causa ...)`), nunca el mensaje del servidor. Si guardar el registro falla → `log.warn` y el envío sigue.
+- **Remitente**: dirección siempre `MAIL_FROM`. Si el correo es de una empresa: nombre visible `"<nombre empresa> (vía <MAIL_FROM_NAME>)"` y `Reply-To` = `empresa.email` si es un email válido; si no, solo la plataforma. Envíos sin empresa (alta de empresa) → solo la plataforma.
+- **Motivos**: SIN_CONFIGURAR da "Usa «Copiar enlace de activación»…" solo en `ACTIVACION`; en el resto, "El correo de la plataforma no está configurado.".
+- `TipoCorreo`: `ACTIVACION`, `ALTA_EMPRESA`, `CITA`, `GESTOR`, `CODIGO_2FA` (con `getEtiqueta()` para mostrar). Se guarda por nombre: no renombrar.
+- Adjuntos: `enviar(tipo, empresaId, destino, asunto, cuerpo, html, Adjunto)`; `Adjunto(nombre, datos, tipoMime)`.
+
+**Envíos migrados**
+- Cita (`EmailService.enviarNotificacionCita`): devuelve `ResultadoEnvio` (null si el cliente no tiene email), empresa de la cita, nombre y observación escapados. `CitaController` sin `System.err`: si falla, flash `warning` "La cita se ha guardado, pero el email de confirmación no se pudo enviar. <motivo>" (la plantilla `citas/listar` aún no muestra flashes: frontend).
+- Gestor (`EmailService.enviarDocumentacionGestor(empresaId, …)`): si no sale lanza `IllegalStateException(motivo + " La documentación sigue pendiente de enviar.")`; `GestorService` ya no traduce excepciones de JavaMail (se quitó el texto "Gmail rechazó…") y no marca nada como enviado.
+- 2FA (`TwoFactorMessageService.sendVerificationCode(empresaId, email, code)`): por `CorreoService` (`CODIGO_2FA`); si no sale lanza `MessagingException(motivo)` (sin el código). En `TwoFactorVerificationService` solo cambia la llamada (pasa la empresa del usuario); la lógica de verificación no cambia.
+- Alta de empresa (decisión provisional **P4**): `AltaEmpresaService.crear(dto)` (`@Transactional`, ya no exige correo configurado) + `enviarInvitacion(alta)` después del commit (`ALTA_EMPRESA`, envío de plataforma). Si el email falla, la empresa y su admin PENDIENTE quedan creados y `SuperAdminController` muestra "Empresa creada. Su administrador queda pendiente de activación." + error "El email de invitación no se pudo enviar. <motivo>". `EmailService.enviarEmailActivacion` y `verificarConfiguracionInvitaciones` se han quitado.
+
+**Consulta de envíos (decisión provisional P5)**: `GET /api/correo/envios?page=N` (`CorreoEnvioRestController`). Seguridad: regla existente de `/api/**` (superadmin 403) y en el controlador ROLE_ADMIN (si no, 403 `{"message": …}`). Empresa de `TenantContext`. Página de 20, más recientes primero; `page` negativo → 0.
+```json
+{"contenido":[{"id":11,"fecha":"2026-12-11T09:30:00","tipo":"CITA","tipoTexto":"Confirmación de cita",
+  "destinatario":"l***@cliente.es","resultado":"ENVIADO|ERROR|SIN_CONFIGURAR","error":null}],
+ "pagina":0,"tamano":20,"totalElementos":1,"totalPaginas":1}
+```
+
+**Tests** (JavaMailSender simulado, sin SMTP): `CorreoServiceTest` (ampliado: registro en éxito/fallo/sin configurar, error sin mensaje del servidor, fallo del registro no rompe el envío, remitente y Reply-To por empresa, plataforma, adjunto), `CorreoRegistroIntegracionTest` (`@DataJpaTest` sin transacción de test, H2: filas reales, aislamiento por empresa, nada sensible), `CorreoEnvioRestControllerTest` (`@WebMvcTest` + `SecurityConfig`: ADMIN 200 solo su empresa, USER 403, superadmin 403), `EmailServiceTest`, `TwoFactorMessageServiceTest`, `AltaEmpresaServiceTest` (reescrito para P4); ajustados `GestorPdfExportTest`, `TwoFactorVerificationServiceTest`, `TwoFactorWebFlowTest` (firma nueva).
+
+**Pendiente**: pantalla "Envíos de correo" en Configuración (frontend); mostrar flash `warning` en `citas/listar`; botón de reenviar/copiar invitación del admin de una empresa nueva desde superadmin (hoy el admin de la empresa no existe aún para usarlo); confirmar P4/P5 con Juanma.
+
+## P-165 — Informe de SonarCloud en los PR y reparación del quality gate (dev-backend)
+
+**Workflow `.github/workflows/sonar-informe.yml`** (script `.github/scripts/sonar_informe.py`, solo librería estándar de Python):
+- Se lanza en `pull_request` (opened, synchronize, reopened, ready_for_review), en `push` a `master` y a mano (`workflow_dispatch`, input `pr`; vacío = master).
+- SonarCloud es una app de GitHub y no un workflow, así que no sirve `workflow_run`: el job espera (hasta 30 min, cada 30 s) a que el check «SonarCloud Code Analysis» del commit de cabeza termine.
+- Consulta la API pública: `api/qualitygates/project_status`, `api/issues/search` (`resolved=false&sinceLeakPeriod=true`, paginado de 500) y `api/hotspots/search` (`status=TO_REVIEW&inNewCodePeriod=true`), con `pullRequest=<n>` o `branch=master`.
+- Publica o actualiza **un único comentario** en el PR, localizado por el marcador oculto `<!-- sonar-informe:p165 -->`: estado del quality gate y condiciones fallidas, tabla de issues (tipo, severidad, regla, fichero:línea, mensaje; máx. 200 filas) y tabla de hotspots. En master solo escribe el resumen del job (`GITHUB_STEP_SUMMARY`) y el log.
+- Permisos: `contents: read`, `checks: read`, `pull-requests: write`, `issues: write`. Sin secretos: si el proyecto dejara de ser público, crear el secreto opcional `SONAR_TOKEN` (se envía como Bearer). PR de forks: no se ejecuta (token de solo lectura).
+- Leer el informe: `gh api repos/juanma2009/piscinas20/issues/<nº PR>/comments --jq '.[] | select(.body | contains("sonar-informe:p165")) | .body'`.
+
+**Reparaciones (bugs y vulnerabilidades de SonarCloud):**
+- `RoleSeeder` (PR #160, rama `claude/p134-roles-f1`): `@Transactional` pasa de `sembrar()` a `run()` (java:S2229, bloqueante).
+- `ClienteServiceImpl.saveAlbaran` y `GoogleOAuthService.getLinkedAccountInfo`: `@Transactional` para que la llamada interna a `findOne` / `getValidAccessTokenOrRefresh` sí sea transaccional (java:S2229, bloqueantes).
+- `CorreoService.Adjunto` (record con `byte[]`): `equals`/`hashCode` por contenido (java:S6218).
+- `CorreoEnvio.SECRETO`: flag `u` (`(?iu)`); antes «CONTRASEÑA=…» en mayúsculas no se ocultaba (java:S5866).
+- `DatosSolicitud`: ya no usa `getRequestedSessionId()` (id que envía el navegador, java:S2254). Al destruirse la sesión, `AuditoriaAccesosListener` guarda su id (del servidor) en un atributo de la petición y el evento LOGOUT lo usa para `sesion_ref`.
+- `AuditoriaService.registrarAcceso`: comprueba el posible `null` de `Cache.get` (javabugs:S2259).
+- Plantillas (solo atributos de accesibilidad, sin cambio visual): `tiendaonline/form.html` (#161) y `form.html` con `aria-label` en casillas e importes; `productos/materialForm.html` con `id` explícito igual al que genera `th:field`; `factura/detalle.html` con `lang="es"` (Web:InputWithoutLabelCheck, Web:S5254).
+- Pendiente en master (deuda anterior a #159/#161, ver `docs/proyecto/entregas/P-165.md`): ~95 campos sin etiqueta y 22 `<html>` sin `lang` en plantillas antiguas, ids duplicados y llamadas JS con argumentos de más en `pedido/pedidoform.html`, 4 vinculaciones de entidad en controladores (java:S4684), 1 hotspot de API traversal y 92 security hotspots sin revisar (la revisión se marca en SonarCloud, la tiene que hacer Juanma o un token con permiso).

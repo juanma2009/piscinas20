@@ -4,6 +4,7 @@ import com.bolsadeideas.springboot.app.models.dao.*;
 import com.bolsadeideas.springboot.app.models.entity.*;
 import com.bolsadeideas.springboot.app.models.dto.AltaEmpresaDTO;
 import com.bolsadeideas.springboot.app.models.service.AltaEmpresaService;
+import com.bolsadeideas.springboot.app.models.service.ResultadoEnvio;
 import com.bolsadeideas.springboot.app.models.service.VigenciaEmpresaService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -253,23 +254,23 @@ public class SuperAdminController {
             model.addAttribute("titulo", "Alta de empresa");
             return "superadmin/empresa_nueva";
         }
+        AltaEmpresaService.AltaCreada alta;
         try {
-            altaEmpresaService.crearEInvitar(altaEmpresa);
-            flash.addFlashAttribute("success", "Empresa creada. Se ha enviado la invitación al administrador indicado.");
-            return "redirect:/superadmin/empresas";
+            alta = altaEmpresaService.crear(altaEmpresa);
         } catch (IllegalArgumentException | IllegalStateException ex) {
             model.addAttribute("titulo", "Alta de empresa");
             model.addAttribute("error", ex.getMessage());
             return "superadmin/empresa_nueva";
-        } catch (org.springframework.mail.MailAuthenticationException ex) {
-            model.addAttribute("titulo", "Alta de empresa");
-            model.addAttribute("error", "El servidor de correo rechazó la autenticación. Revisa MAIL_USER y MAIL_PASS en el servidor.");
-            return "superadmin/empresa_nueva";
-        } catch (javax.mail.MessagingException | org.springframework.mail.MailException ex) {
-            model.addAttribute("titulo", "Alta de empresa");
-            model.addAttribute("error", "No se pudo enviar la activación. Revisa la configuración SMTP.");
-            return "superadmin/empresa_nueva";
         }
+        // P-145 1b (P4 provisional): el email va después del commit; si falla, la empresa y su admin quedan creados.
+        ResultadoEnvio envio = altaEmpresaService.enviarInvitacion(alta);
+        if (envio.enviado()) {
+            flash.addFlashAttribute("success", "Empresa creada. Se ha enviado la invitación al administrador indicado.");
+        } else {
+            flash.addFlashAttribute("success", "Empresa creada. Su administrador queda pendiente de activación.");
+            flash.addFlashAttribute("error", "El email de invitación no se pudo enviar. " + envio.motivo());
+        }
+        return "redirect:/superadmin/empresas";
     }
 
     @PostMapping("/empresas/toggle-status")

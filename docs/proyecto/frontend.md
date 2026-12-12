@@ -145,3 +145,30 @@ Spec: `docs/proyecto/specs/P-134-roles.md`. Endpoints y modelo: `backend.md`.
 ### Pruebas
 - `RolesTemplatesTest` (`@WebMvcTest` con la SecurityConfig real, layout, dialecto de seguridad y CSRF; modelo real del controlador): filas, badge Sistema, recuento, acciones según sistema/usuarios, formularios fuera de la tabla con `_csrf`, aviso de fase 2, enlace del menú y flash escapados.
 - `UserRolesTemplatesTest` (MockMvc standalone + Thymeleaf): selectores del alta y la ficha con nombre visible. `UserListTemplateTest.badgeDeRolConNombreVisible`.
+
+## Tienda online, gestión (P-118 F1)
+
+Spec: `docs/proyecto/specs/P-118-web-clientes.md`. Solo Administrador de empresa (lo exige `TiendaOnlineAcceso` en el controlador). **Sin enlace en el menú** (`left_side.html` no se toca; la sección se abre por `/tienda-online/joyas`).
+
+### Pantallas (`templates/tiendaonline/`)
+- **`listado.html`** (`joyas` Page, `preciosDesde`, `filtro`, `categorias`, `sinMetales`): aspecto del listado de pedidos con filtros plegables y FAB de `fragmentos/listado-plegable.html` (`botonFiltros`/`fab` con id `tiendaFiltros`; filtros: categoría, estado Publicada/Borrador, referencia o nombre). Tabla `datatable` (`data-dt-paging="false"`) con referencia, nombre, categoría, "Precio desde", estado y acciones Editar/Eliminar. Paginación propia del servidor (conserva los filtros). Aviso si no hay metales configurados.
+- **`form.html`** (`joya` TiendaJoyaForm, `categorias`, `sinMetales`, `joyaId`, `fotos`, `ejemplosPrecio`): datos, precio base, orden, publicada, una fila por metal (casilla + suplemento, que se deshabilita si no se admite), bicolor con su suplemento, nombre de la medida, obligatoriedad y medidas como etiquetas (`name="medidas"` repetido), errores por campo con `#fields`. Precios de ejemplo al editar. El bloque de fotos solo existe al editar.
+- **`eliminar.html`**: confirmación con `POST` (el nombre se pinta con `th:text`).
+- **`fragmentos.html`**: `accesoNueva` (acceso "Nueva joya" del FAB).
+
+### JavaScript
+- `static/js/tienda-joya-form.js` (`window.TiendaJoyaForm.init`, idempotente, se relanza en `ajaxComplete`): suplemento solo si el metal se admite, bloque bicolor visible según la casilla, medidas (Enter añade, sin duplicados, nunca envía el formulario) y validación previa con `mostrarMensaje`.
+- `static/js/tienda-fotos.js` (`window.TiendaFotos.init`): contenedor `#tiendaFotos` con `data-url`, `data-csrf-header`, `data-csrf-token`. Subida múltiple (`fotos[]`), borrar (con `mostrarConfirmacion`), hacer principal y reordenar con botones anterior/siguiente (sirven en móvil; sin arrastrar). Valida en cliente hasta 6 fotos, JPEG/PNG/WebP y 10 MB. Los errores del servidor (`{"message"}`) y la sesión caducada (respuesta que no es JSON) salen por `mostrarMensaje`; si `pasadaABorrador`, desmarca "Publicada" y avisa. Todo el DOM se construye con `textContent`.
+
+### Pruebas
+- `TiendaOnlineTemplatesTest` (`@WebMvcTest` con la `SecurityConfig` real y usuario ADMIN con `CustomUserDetails`): listado (filas, precio, escape de HTML, filtros, FAB, aviso sin metales), listado vacío, formulario nuevo (sin fotos) y de edición (gestor de fotos con CSRF) y confirmación de borrado.
+- Revisado con Playwright a 390 y 1600 px (sin desborde horizontal; subida, tipo no válido, borrado con confirmación y medidas con la API simulada).
+
+### P-145 paso 1b · Avisos de correo en citas y pantalla "Envíos de correo"
+- **Fragmento `fragmentos/avisos.html :: avisosFlash`** (nuevo, reutilizable): pinta los atributos flash/modelo `error` (rojo), `warning` (amarillo), `success` (verde) e `info` (azul) como `alert-dismissible` con icono, en ese orden, texto escapado (`th:text`) y sin cierre automático. Uso: `<div th:replace="fragmentos/avisos :: avisosFlash"></div>` al principio del `card-body`. Si no hay ningún aviso no pinta nada. Usarlo en las pantallas nuevas en lugar de copiar los `div.alert`.
+- **`citas/listar.html`**: incluye `avisosFlash`. Tras crear/editar una cita (`redirect:/citas/listar`) se ve el `success` y, si el correo de la cita falló, el `warning` que deja `CitaController` ("La cita se ha guardado, pero el email de confirmación no se pudo enviar. <motivo>"). También el `error` de "La cita no existe".
+- **`correo/envios.html`** (nueva, `GET /correo/envios`, `CorreoEnvioViewController`): solo ADMIN de la empresa (403 para el resto y para SUPER_ADMIN; la API repite la comprobación). Tarjeta común, barra con "Configuración" y "Actualizar" (en móvil, en el FAB dinámico). La tabla `table table-striped table-bordered datatable` (sin `data-dt="auto"`: la pinta el JS) se rellena con `GET /api/correo/envios?page=N`: Fecha, Tipo (`tipoTexto`), Destinatario (ya enmascarado) y Resultado con badge (Enviado verde, Error rojo, Sin configurar amarillo) y el `error` en pequeño debajo. Paginación propia del servidor, una sola, a la derecha (Primera/«/5 números/»/Última; en móvil sin Primera/Última y botones de 45 px). En móvil Fecha y Tipo se ocultan y van bajo el destinatario (sin scroll horizontal a 390 px).
+  - Datos del servidor siempre con `textContent` (nunca en `innerHTML`). 403 → aviso rojo con el `message`; respuesta no JSON o redirigida → "Sesión caducada, vuelve a iniciar sesión."; fallo de `fetch` → "Fallo de conexión…"; lista vacía → "Todavía no hay envíos de correo registrados."
+  - Eventos delegados en `document` con guarda `window.__correoEnviosInit` (navegación AJAX).
+  - **Sin enlace todavía** desde Configuración ni el menú (PR #153, #157 y P-134 abiertos): se accede por URL hasta que se añada.
+- Pruebas: `controllers/CorreoEnviosTemplateTest` (avisos en citas escapados y en orden; aspecto común y una sola paginación; el script usa la API, badges, mensajes y delegación, sin `alert`/`confirm`/`console`) y `controllers/CorreoEnvioViewControllerTest` (ADMIN 200 con el layout completo, USER y SUPER_ADMIN 403, sin sesión al login).

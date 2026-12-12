@@ -77,3 +77,4 @@ local.properties
 !docs/proyecto/**/*.md
 !.claude/agents/*.md
 !.claude/skills/**/*.md
+!docs/guias/**/*.md

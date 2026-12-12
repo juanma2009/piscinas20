@@ -52,6 +52,11 @@
                                 <i class="fas fa-sms mr-1"></i> Mensajes al cliente
                             </a>
                         </li>
+                        <li class="nav-item" sec:authorize="hasRole('ADMIN') and !hasRole('SUPER_ADMIN')">
+                            <a class="nav-link" id="enlaceEnviosCorreo" th:href="@{/correo/envios}">
+                                <i class="fas fa-envelope mr-1"></i> Envíos de correo
+                            </a>
+                        </li>
                     </ul>
 
                     <div class="tab-content border-0">
