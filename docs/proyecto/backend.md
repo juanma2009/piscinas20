@@ -229,3 +229,29 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - `AppSms` (ya `@Service`, ahora inyectado en `AvisoPedidoTerminadoService`): la credencial de Infobip y el remitente siguen escritos en el código (T-001, bloqueado: necesita a Juanma). Además usa `System.out`/`printStackTrace` en sus `catch` y tiene un campo `PedidoService` sin uso; no se ha tocado en P-126.
 - `Pedido.fechaEnvioSms` es `@Temporal(DATE)`: en BD se pierde la hora del envío (la ficha mostraría 00:00). Pasarlo a `TIMESTAMP` corresponde a dev-bd.
 - `POST /pedidos/form` responde `success: true` aunque falle `pedidoService.save` en una actualización (anterior a P-126).
+
+## P-145 paso 1b — Correo: registro de envíos, remitente por empresa y migración (dev-backend)
+
+**`CorreoService`** es ya el único punto de envío de correo (activación de usuario, alta de empresa, cita, gestor y código 2FA). Nunca lanza.
+- **Registro**: cada intento (ENVIADO, ERROR o SIN_CONFIGURAR, también sin destinatario) guarda una fila en `correo_envios` mediante `CorreoRegistroService.registrar` (`@Transactional(REQUIRES_NEW)`). La entidad enmascara el destino y limpia el error; además `CorreoService` solo guarda nombres de clase de la excepción (`MailSendException (causa ...)`), nunca el mensaje del servidor. Si guardar el registro falla → `log.warn` y el envío sigue.
+- **Remitente**: dirección siempre `MAIL_FROM`. Si el correo es de una empresa: nombre visible `"<nombre empresa> (vía <MAIL_FROM_NAME>)"` y `Reply-To` = `empresa.email` si es un email válido; si no, solo la plataforma. Envíos sin empresa (alta de empresa) → solo la plataforma.
+- **Motivos**: SIN_CONFIGURAR da "Usa «Copiar enlace de activación»…" solo en `ACTIVACION`; en el resto, "El correo de la plataforma no está configurado.".
+- `TipoCorreo`: `ACTIVACION`, `ALTA_EMPRESA`, `CITA`, `GESTOR`, `CODIGO_2FA` (con `getEtiqueta()` para mostrar). Se guarda por nombre: no renombrar.
+- Adjuntos: `enviar(tipo, empresaId, destino, asunto, cuerpo, html, Adjunto)`; `Adjunto(nombre, datos, tipoMime)`.
+
+**Envíos migrados**
+- Cita (`EmailService.enviarNotificacionCita`): devuelve `ResultadoEnvio` (null si el cliente no tiene email), empresa de la cita, nombre y observación escapados. `CitaController` sin `System.err`: si falla, flash `warning` "La cita se ha guardado, pero el email de confirmación no se pudo enviar. <motivo>" (la plantilla `citas/listar` aún no muestra flashes: frontend).
+- Gestor (`EmailService.enviarDocumentacionGestor(empresaId, …)`): si no sale lanza `IllegalStateException(motivo + " La documentación sigue pendiente de enviar.")`; `GestorService` ya no traduce excepciones de JavaMail (se quitó el texto "Gmail rechazó…") y no marca nada como enviado.
+- 2FA (`TwoFactorMessageService.sendVerificationCode(empresaId, email, code)`): por `CorreoService` (`CODIGO_2FA`); si no sale lanza `MessagingException(motivo)` (sin el código). En `TwoFactorVerificationService` solo cambia la llamada (pasa la empresa del usuario); la lógica de verificación no cambia.
+- Alta de empresa (decisión provisional **P4**): `AltaEmpresaService.crear(dto)` (`@Transactional`, ya no exige correo configurado) + `enviarInvitacion(alta)` después del commit (`ALTA_EMPRESA`, envío de plataforma). Si el email falla, la empresa y su admin PENDIENTE quedan creados y `SuperAdminController` muestra "Empresa creada. Su administrador queda pendiente de activación." + error "El email de invitación no se pudo enviar. <motivo>". `EmailService.enviarEmailActivacion` y `verificarConfiguracionInvitaciones` se han quitado.
+
+**Consulta de envíos (decisión provisional P5)**: `GET /api/correo/envios?page=N` (`CorreoEnvioRestController`). Seguridad: regla existente de `/api/**` (superadmin 403) y en el controlador ROLE_ADMIN (si no, 403 `{"message": …}`). Empresa de `TenantContext`. Página de 20, más recientes primero; `page` negativo → 0.
+```json
+{"contenido":[{"id":11,"fecha":"2026-12-11T09:30:00","tipo":"CITA","tipoTexto":"Confirmación de cita",
+  "destinatario":"l***@cliente.es","resultado":"ENVIADO|ERROR|SIN_CONFIGURAR","error":null}],
+ "pagina":0,"tamano":20,"totalElementos":1,"totalPaginas":1}
+```
+
+**Tests** (JavaMailSender simulado, sin SMTP): `CorreoServiceTest` (ampliado: registro en éxito/fallo/sin configurar, error sin mensaje del servidor, fallo del registro no rompe el envío, remitente y Reply-To por empresa, plataforma, adjunto), `CorreoRegistroIntegracionTest` (`@DataJpaTest` sin transacción de test, H2: filas reales, aislamiento por empresa, nada sensible), `CorreoEnvioRestControllerTest` (`@WebMvcTest` + `SecurityConfig`: ADMIN 200 solo su empresa, USER 403, superadmin 403), `EmailServiceTest`, `TwoFactorMessageServiceTest`, `AltaEmpresaServiceTest` (reescrito para P4); ajustados `GestorPdfExportTest`, `TwoFactorVerificationServiceTest`, `TwoFactorWebFlowTest` (firma nueva).
+
+**Pendiente**: pantalla "Envíos de correo" en Configuración (frontend); mostrar flash `warning` en `citas/listar`; botón de reenviar/copiar invitación del admin de una empresa nueva desde superadmin (hoy el admin de la empresa no existe aún para usarlo); confirmar P4/P5 con Juanma.

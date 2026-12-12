@@ -1,61 +1,46 @@
 package com.bolsadeideas.springboot.app.models.service;
 
 import com.bolsadeideas.springboot.app.models.entity.Cita;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
-import javax.mail.MessagingException;
-import javax.mail.internet.MimeMessage;
-import javax.mail.util.ByteArrayDataSource;
 import java.time.format.DateTimeFormatter;
 
+/**
+ * Correos de negocio (cita, gestor). P-145 1b: todo sale por {@link CorreoService} (remitente de la empresa,
+ * registro en BD y nunca lanza por el envío). La activación de usuarios y de empresas está en
+ * {@link InvitacionUsuarioService} y {@link AltaEmpresaService}.
+ */
 @Service
-public class EmailService { // Force recompile
+public class EmailService {
 
-    @Autowired
-    private JavaMailSender mailSender;
+    private final CorreoService correoService;
 
-    @Autowired
-    private CorreoService correoService;
+    public EmailService(CorreoService correoService) {
+        this.correoService = correoService;
+    }
 
-    @Value("${spring.mail.username:}")
-    private String fromEmail;
-
-    @Value("${app.base-url:http://localhost:8080}")
-    private String appBaseUrl;
-
-    public void enviarNotificacionCita(Cita cita) {
-        if (cita.getCliente() == null || cita.getCliente().getEmail() == null || cita.getCliente().getEmail().isEmpty()) {
-            return;
+    /**
+     * Envía la confirmación de cita al cliente desde la empresa de la cita. Nunca lanza.
+     *
+     * @return el resultado del envío, o {@code null} si el cliente no tiene email (no se intenta ni se registra)
+     */
+    public ResultadoEnvio enviarNotificacionCita(Cita cita) {
+        if (cita.getCliente() == null || cita.getCliente().getEmail() == null || cita.getCliente().getEmail().isBlank()) {
+            return null;
         }
-
-        try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-
-            helper.setFrom(fromEmail);
-            helper.setTo(cita.getCliente().getEmail());
-            helper.setSubject("Confirmación de Cita - Joyería");
-
-            String htmlContent = construirEmailHtml(cita);
-            helper.setText(htmlContent, true);
-
-            mailSender.send(message);
-        } catch (MessagingException e) {
-            System.err.println("Error al enviar email de notificación de cita: " + e.getMessage());
-        }
+        Long empresaId = cita.getEmpresa() != null ? cita.getEmpresa().getId() : null;
+        return correoService.enviar(TipoCorreo.CITA, empresaId, cita.getCliente().getEmail(),
+                "Confirmación de Cita - Joyería", construirEmailHtml(cita));
     }
 
     private String construirEmailHtml(Cita cita) {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
         String fecha = cita.getFechaCita().format(formatter);
-        String clienteNombre = cita.getCliente().getNombre() + " " + cita.getCliente().getApellido();
+        String clienteNombre = HtmlUtils.htmlEscape(cita.getCliente().getNombre() + " " + cita.getCliente().getApellido());
         String tipo = cita.getTipo() != null ? cita.getTipo().toString() : "No especificado";
         String estado = cita.getEstado() != null ? cita.getEstado().toString() : "PROGRAMADA";
-        String observacion = cita.getObservacion() != null ? cita.getObservacion() : "";
+        String observacion = cita.getObservacion() != null ? HtmlUtils.htmlEscape(cita.getObservacion()) : "";
         String pedidoRef = cita.getPedido() != null ? "#" + cita.getPedido().getNpedido() : "Sin pedido asociado";
 
         return "<!DOCTYPE html>" +
@@ -108,38 +93,15 @@ public class EmailService { // Force recompile
     }
 
     /**
-     * Alta de empresa (superadmin): delega en {@link CorreoService} y, si el email no sale, lanza
-     * {@link IllegalStateException} con el motivo para que {@code AltaEmpresaService} deshaga el alta (comportamiento
-     * de siempre; en P-145 1b pasara a dejar la empresa PENDIENTE como los usuarios).
+     * Envía la documentación al gestor desde la empresa (Reply-To con su email).
+     *
+     * @throws IllegalStateException con un motivo para el usuario si no se envió (la factura sigue pendiente)
      */
-    public void enviarEmailActivacion(String emailDestino, String nombre, String plainToken) throws MessagingException {
-        verificarConfiguracionInvitaciones();
-        String html = ActivacionEmail.html(nombre, ActivacionEmail.enlace(appBaseUrl, plainToken));
-        ResultadoEnvio resultado = correoService.enviar(TipoCorreo.ACTIVACION, null, emailDestino, ActivacionEmail.ASUNTO, html);
+    public void enviarDocumentacionGestor(Long empresaId, String destino, String asunto, String texto, byte[] zip, String nombreZip) {
+        ResultadoEnvio resultado = correoService.enviar(TipoCorreo.GESTOR, empresaId, destino, asunto, texto, false,
+                new CorreoService.Adjunto(nombreZip, zip, "application/zip"));
         if (!resultado.enviado()) {
-            throw new IllegalStateException(resultado.motivo());
+            throw new IllegalStateException(resultado.motivo() + " La documentación sigue pendiente de enviar.");
         }
-    }
-
-    public void verificarConfiguracionInvitaciones() {
-        if (!correoService.estaConfigurado()) {
-            throw new IllegalStateException("El correo de la plataforma no está configurado en el servidor. " +
-                    "Define MAIL_HOST, MAIL_USER, MAIL_PASS y MAIL_FROM en el entorno y reinicia la aplicación.");
-        }
-    }
-
-    /** Envía el archivo tributario solo cuando ya se ha construido correctamente. */
-    public void enviarDocumentacionGestor(String destino, String asunto, String texto, byte[] zip, String nombreZip) throws MessagingException {
-        if (fromEmail == null || fromEmail.isBlank() || !correoService.estaConfigurado()) {
-            throw new IllegalStateException("Configura MAIL_HOST, MAIL_USER, MAIL_PASS y MAIL_FROM antes de enviar al gestor; la factura sigue pendiente.");
-        }
-        MimeMessage mensaje = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
-        helper.setFrom(fromEmail);
-        helper.setTo(destino);
-        helper.setSubject(asunto);
-        helper.setText(texto, false);
-        helper.addAttachment(nombreZip, new ByteArrayDataSource(zip, "application/zip"));
-        mailSender.send(mensaje);
     }
 }

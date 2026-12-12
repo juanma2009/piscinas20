@@ -196,7 +196,7 @@ public class TwoFactorVerificationService {
 
     private boolean enviar(User user, String code) {
         try {
-            messageService.sendVerificationCode(user.getEmail(), code);
+            messageService.sendVerificationCode(user.getEmpresa() != null ? user.getEmpresa().getId() : null, user.getEmail(), code);
             return true;
         } catch (MessagingException | RuntimeException e) {
             log.error("No se pudo enviar el código de verificación al usuario {}: {}", user.getUsername(), e.getMessage());

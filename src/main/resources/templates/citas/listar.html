@@ -65,6 +65,7 @@
                     </div>
 
                     <div class="card-body">
+                        <div th:replace="fragmentos/avisos :: avisosFlash"></div>
                         <div id="formBusqueda" style="display:none; margin-bottom: 1.5rem;">
                             <form th:action="@{/citas/buscar}" method="post" class="row bg-light p-3 rounded shadow-sm">
                                 <div class="col-12 col-md-4 mb-2">
