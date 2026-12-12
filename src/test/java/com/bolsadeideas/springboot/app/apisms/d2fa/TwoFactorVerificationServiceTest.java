@@ -63,7 +63,7 @@ class TwoFactorVerificationServiceTest {
     @Test
     void codigoCorrectoVerificaYSoloSirveUnaVez() throws Exception {
         assertEquals(ResultadoEnvio.ENVIADO, servicio.emitir(sesion, usuario("ana", "ana@x.es")));
-        verify(mensajes).sendVerificationCode("ana@x.es", "111111");
+        verify(mensajes).sendVerificationCode(null, "ana@x.es", "111111");
 
         assertEquals(ResultadoVerificacion.OK, servicio.verificar(sesion, "ana", "111111"));
         assertTrue(servicio.estaVerificado(sesion, "ana"));
@@ -150,19 +150,19 @@ class TwoFactorVerificationServiceTest {
     @Test
     void reenvioSinRetoPrevioNoEnvia() throws Exception {
         assertEquals(ResultadoEnvio.SIN_RETO, servicio.reenviar(sesion, usuario("ana", "ana@x.es")));
-        verify(mensajes, never()).sendVerificationCode(anyString(), anyString());
+        verify(mensajes, never()).sendVerificationCode(any(), anyString(), anyString());
     }
 
     @Test
     void usuarioSinCorreoNoRecibeReto() throws Exception {
         assertEquals(ResultadoEnvio.SIN_EMAIL, servicio.emitir(sesion, usuario("ana", null)));
         assertFalse(servicio.tieneReto(sesion, "ana"));
-        verify(mensajes, never()).sendVerificationCode(any(), any());
+        verify(mensajes, never()).sendVerificationCode(any(), any(), any());
     }
 
     @Test
     void errorDeEnvioNoDejaRetoPendiente() throws Exception {
-        doThrow(new MessagingException("smtp")).when(mensajes).sendVerificationCode(anyString(), anyString());
+        doThrow(new MessagingException("smtp")).when(mensajes).sendVerificationCode(any(), anyString(), anyString());
         assertEquals(ResultadoEnvio.ERROR_ENVIO, servicio.emitir(sesion, usuario("ana", "ana@x.es")));
         assertFalse(servicio.tieneReto(sesion, "ana"));
     }

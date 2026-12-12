@@ -11,35 +11,52 @@ import com.bolsadeideas.springboot.app.models.entity.Role;
 import com.bolsadeideas.springboot.app.models.entity.User;
 import com.bolsadeideas.springboot.app.models.entity.UserStatus;
 import com.bolsadeideas.springboot.app.util.SecurityUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.mail.MessagingException;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+/**
+ * Alta de empresa desde superadmin. P-145 1b (decisión provisional P4): se guarda la empresa y su administrador
+ * PENDIENTE en una transacción ({@link #crear}) y el email de invitación se envía después del commit
+ * ({@link #enviarInvitacion}); si el email falla, la empresa y el administrador quedan creados y el controlador avisa.
+ */
 @Service
 public class AltaEmpresaService {
+
+    /** Datos de la empresa recién creada. Lleva el token en claro: no se registra en el log ni se guarda. */
+    public record AltaCreada(Long empresaId, Long adminId, String email, String nombre, String tokenPlano) {
+        @Override
+        public String toString() {
+            return "AltaCreada[empresaId=" + empresaId + ", adminId=" + adminId + "]";
+        }
+    }
+
     private final EmpresaRepository empresas;
     private final UserRepository usuarios;
     private final RoleRepository roles;
     private final ActivationTokenRepository tokens;
     private final PasswordEncoder passwords;
-    private final EmailService email;
+    private final CorreoService correo;
+    private final String baseUrl;
 
     public AltaEmpresaService(EmpresaRepository empresas, UserRepository usuarios, RoleRepository roles,
-                             ActivationTokenRepository tokens, PasswordEncoder passwords, EmailService email) {
+                             ActivationTokenRepository tokens, PasswordEncoder passwords, CorreoService correo,
+                             @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
         this.empresas = empresas;
         this.usuarios = usuarios;
         this.roles = roles;
         this.tokens = tokens;
         this.passwords = passwords;
-        this.email = email;
+        this.correo = correo;
+        this.baseUrl = baseUrl;
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void crearEInvitar(AltaEmpresaDTO dto) throws MessagingException {
+    public AltaCreada crear(AltaEmpresaDTO dto) {
         if (!("SUSCRIPCION".equals(dto.getTipoContrato()) || "COMPRA_TEMPORAL".equals(dto.getTipoContrato()))
                 || dto.getInicioContrato() == null || dto.getVencimientoContrato() == null
                 || dto.getVencimientoContrato().isBefore(dto.getInicioContrato())
@@ -50,7 +67,6 @@ public class AltaEmpresaService {
         if (usuarios.existsByUsername(dto.getAdministradorUsername().trim())) throw new IllegalArgumentException("El usuario de acceso ya existe.");
         Role admin = roles.findByNombre("ROLE_ADMIN");
         if (admin == null) throw new IllegalStateException("Falta configurar el rol ROLE_ADMIN.");
-        email.verificarConfiguracionInvitaciones();
 
         Empresa empresa = new Empresa();
         empresa.setNombre(dto.getNombre().trim());
@@ -83,6 +99,15 @@ public class AltaEmpresaService {
 
         String token = SecurityUtils.generateSecureToken();
         tokens.save(new ActivationToken(SecurityUtils.hashToken(token), usuario, LocalDateTime.now().plusHours(24)));
-        email.enviarEmailActivacion(usuario.getEmail(), usuario.getNombre(), token);
+        return new AltaCreada(empresa.getId(), usuario.getId(), usuario.getEmail(), usuario.getNombre(), token);
+    }
+
+    /**
+     * Envía la invitación al administrador de la empresa nueva. Llamar después del commit de {@link #crear}.
+     * Es un envío de plataforma (sin empresa en el registro ni remitente de empresa). Nunca lanza.
+     */
+    public ResultadoEnvio enviarInvitacion(AltaCreada alta) {
+        String html = ActivacionEmail.html(alta.nombre(), ActivacionEmail.enlace(baseUrl, alta.tokenPlano()));
+        return correo.enviar(TipoCorreo.ALTA_EMPRESA, null, alta.email(), ActivacionEmail.ASUNTO, html);
     }
 }

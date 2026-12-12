@@ -162,7 +162,7 @@ class TwoFactorWebFlowTest {
                 .andExpect(redirectedUrl("/listar"));
         mvc.perform(post("/verify_2fa").session(sesion).with(user("carla")).with(csrf()))
                 .andExpect(status().is3xxRedirection());
-        verify(twoFactorMessageService, never()).sendVerificationCode(any(), any());
+        verify(twoFactorMessageService, never()).sendVerificationCode(any(), any(), any());
     }
 
     @Test

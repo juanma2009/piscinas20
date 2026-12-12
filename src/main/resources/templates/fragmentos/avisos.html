@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Avisos flash</title>
+</head>
+<body>
+<!--
+  Avisos flash comunes (P-145 1b). Pinta los atributos flash/modelo "success", "info", "warning" y "error"
+  con el mismo aspecto en todas las pantallas. Uso:
+    <div th:replace="fragmentos/avisos :: avisosFlash"></div>
+  El texto se escapa (th:text). Se cierran con la X; no desaparecen solos (el warning debe poder leerse).
+-->
+<div th:fragment="avisosFlash" class="avisos-flash" th:if="${success != null or info != null or warning != null or error != null}">
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="fas fa-exclamation-circle mr-1" aria-hidden="true"></i> <span th:text="${error}"></span>
+        <button type="button" class="close" data-dismiss="alert" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+    </div>
+    <div th:if="${warning}" class="alert alert-warning alert-dismissible fade show" role="alert">
+        <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i> <span th:text="${warning}"></span>
+        <button type="button" class="close" data-dismiss="alert" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+    </div>
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="status">
+        <i class="fas fa-check-circle mr-1" aria-hidden="true"></i> <span th:text="${success}"></span>
+        <button type="button" class="close" data-dismiss="alert" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+    </div>
+    <div th:if="${info}" class="alert alert-info alert-dismissible fade show" role="status">
+        <i class="fas fa-info-circle mr-1" aria-hidden="true"></i> <span th:text="${info}"></span>
+        <button type="button" class="close" data-dismiss="alert" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+    </div>
+</div>
+</body>
+</html>

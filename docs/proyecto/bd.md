@@ -42,6 +42,8 @@ _Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115, P-145 pa
 - `UserStatus`
 - `configuracion/`: Estado Grupo Metal Servicio Subgrupo 
 - `workshop/`: ChecklistInstance ChecklistItemInstance ChecklistTemplate ChecklistTemplateItem ChecklistTemplateSection ContactPreference EnumTranslator FinishType InputType IntakeCondition OrderStone OrderType PlatingType Priority SettingType StoneFamily StoneOrigin StoneRiskFlag StoneShape 
+- `CorreoEnvio` → tabla `correo_envios` (P-145 1b): registro de cada intento de envío de correo. Columnas `id`, `empresa_id` (FK `fk_correo_envios_empresa` a `empresas`, **nullable**: nulo en envíos de plataforma como el alta de empresa desde superadmin), `fecha` TIMESTAMP, `tipo` VARCHAR(30) (`TipoCorreo`, `@Enumerated(STRING)`), `destinatario` VARCHAR(255) **enmascarado** (`j***@dominio.es`), `resultado` VARCHAR(20) (`ResultadoCorreo`), `error` VARCHAR(255). Índice `ix_correo_envios_empresa_fecha (empresa_id, fecha)`. `@Filter tenantFilter` (con el filtro activo no se ven los envíos de plataforma). Crear filas con `CorreoEnvio.registrar(empresa, tipo, destinatarioEnClaro, resultado, error)`: enmascara el destinatario y limpia el error (quita URLs y valores de `token`/`password`/`contraseña`/`secret`/`authorization`, recorta a 255). Nunca se guardan contraseñas, tokens ni enlaces.
+- `ResultadoCorreo` (enum, no es tabla, P-145 1b): `ENVIADO`, `ERROR`, `SIN_CONFIGURAR`.
 
 ## Repositorios (`models/dao/`)
 
@@ -52,6 +54,8 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 `ActivationTokenRepository.findByUserId(Long userId)` (P-145): `Optional<ActivationToken>` del usuario. `activation_tokens.user_id` es `@OneToOne`: el reenvío/copia de enlace **reutiliza la fila** (sobrescribe `token_hash`, `expiry_date` y `used=false`) en vez de insertar otra. Sin script SQL en P-145 1a (el registro de envíos en BD, `V1017__`, va en 1b).
 
 `PlantillaMensajeRepository`: `Optional<PlantillaMensaje> findByEmpresaIdAndTipo(Long empresaId, TipoMensaje tipo)` y `List<PlantillaMensaje> findByEmpresaId(Long empresaId)`. El `empresaId` sale de `TenantContext` o de la empresa del pedido, nunca de la petición.
+
+`CorreoEnvioRepository` (P-145 1b): `Page<CorreoEnvio> findByEmpresaId(Long empresaId, Pageable)` (`@Query` con `c.empresa.id = :empresaId` explícito, más recientes primero: `fecha desc, id desc`), `List<CorreoEnvio> findTop50ByEmpresaIdOrderByFechaDescIdDesc(Long empresaId)` (pantalla de Configuración) y `Page<CorreoEnvio> findDePlataforma(Pageable)` (envíos sin empresa, solo superadmin/soporte). El `empresaId` sale de `TenantContext`, nunca de la petición.
 
 ## Scripts SQL (`src/main/resources/db/migration/`)
 
@@ -73,6 +77,8 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 
 Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118). `V1016` ya está usado (P-115). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
 
+- V1017__registro_envios_correo.sql (P-145 1b: tabla `correo_envios`, FK a `empresas` solo si no existe ya otra FK de la tabla a `empresas` e índice `(empresa_id, fecha)`; sin migración de datos; idempotente, probado dos veces seguidas en PostgreSQL 16; se aplica a mano en producción). `V1017` usado.
+
 ## Tests de datos
 
 - EmpresaVigenciaJpaTest.java
@@ -84,6 +90,7 @@ Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados
 - TenantIsolationJpaTest.java
 - UserListadoJpaTest.java (P-145, `models/dao/`: `findListadoByEmpresa` devuelve activos y pendientes de la empresa indicada, no los de otra empresa ni los dados de baja; `findActiveUsersByEmpresa` sigue sin pendientes; `findByUserId` devuelve el token del usuario o vacío)
 - UserAsignablesJpaTest.java (P-115, `models/dao/`, lo escribe dev-backend con `UserRepository.findAsignablesByEmpresaId`: aislamiento por empresa, solo activos con status `ACTIVO` o nulo, y persistencia de `Pedido.empleadoUsuarioId` y del texto histórico `empleado`)
+- CorreoEnvioJpaTest.java (P-145 1b, `models/dao/`: paginación y orden por empresa sin ver otras empresas ni los envíos de plataforma, `tenantFilter` activo solo devuelve los de la empresa, `findDePlataforma`, destinatario enmascarado y error sin contraseña/token/enlace y recortado a 255)
 
 ## Pedido: joyero asignado (P-115)
 

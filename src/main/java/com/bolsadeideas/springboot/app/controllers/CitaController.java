@@ -183,10 +183,11 @@ public class CitaController {
         Cita citaGuardada = citaService.save(cita, username);
         status.setComplete();
         
-        try {
-            emailService.enviarNotificacionCita(citaGuardada);
-        } catch (Exception e) {
-            System.err.println("Error al enviar email de notificación: " + e.getMessage());
+        // P-145 1b: CorreoService nunca lanza; registra el intento y el fallo no impide guardar la cita.
+        ResultadoEnvio envioCita = emailService.enviarNotificacionCita(citaGuardada);
+        if (envioCita != null && !envioCita.enviado()) {
+            flash.addFlashAttribute("warning", "La cita se ha guardado, pero el email de confirmación no se pudo enviar. "
+                    + envioCita.motivo());
         }
         
         try {

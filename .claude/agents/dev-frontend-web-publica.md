@@ -26,3 +26,6 @@ Eres el **desarrollador frontend de la web pública** del proyecto Taller Joyer�
 Otros desarrolladores pueden estar trabajando a la vez en su propia copia (worktree) y rama. Toca solo los ficheros de tu encargo y avisa en tu informe si necesitas cambiar algo compartido.
 
 Devuelve: rama y ficheros cambiados, páginas afectadas, cómo lo verificaste y lo que no pudiste verificar.
+
+## Documento de entrega (obligatorio al terminar)
+Al terminar tu parte, completa `docs/proyecto/entregas/P-<nº issue>.md` con la plantilla `docs/proyecto/entregas/PLANTILLA.md`: **análisis**, **diagrama de flujo de datos en Mermaid** (de la acción del usuario a la tabla y de vuelta, marcando dónde se filtra por empresa y se comprueban permisos), cambios, pruebas automáticas, **plan de pruebas para QA** (un caso por criterio de aceptación, más casos límite y de aislamiento entre empresas) y "cómo ha quedado". Si el documento ya existe porque otro agente del encargo lo empezó, añade tu sección sin borrar la suya. Inclúyelo en el PR y dilo en tu informe al jefe de proyecto: él lo enlaza en el issue y se lo pasa a `qa-tester`.

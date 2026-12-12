@@ -3,8 +3,6 @@ package com.bolsadeideas.springboot.app.models.service;
 import com.bolsadeideas.springboot.app.models.dao.*;
 import com.bolsadeideas.springboot.app.models.entity.*;
 import org.junit.jupiter.api.Test;
-import org.springframework.mail.MailAuthenticationException;
-import javax.mail.MessagingException;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -56,17 +54,17 @@ class GestorPdfExportTest {
         when(facturas.findById(42L)).thenReturn(Optional.of(factura));
         doAnswer(invocacion -> {
             assertEquals("NO", factura.getEnviadoagestor());
-            byte[] adjunto = invocacion.getArgument(3);
+            byte[] adjunto = invocacion.getArgument(4);
             try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(adjunto))) {
                 assertEquals("ventas/factura-42.pdf", zip.getNextEntry().getName());
                 byte[] pdf = zip.readAllBytes();
                 assertTrue(pdf.length > 100);
                 assertEquals("%PDF-", new String(pdf, 0, 5, StandardCharsets.US_ASCII));
             }
-            if ("smtp".equals(fallo)) throw new MessagingException("Fallo SMTP simulado");
-            if ("auth".equals(fallo)) throw new MailAuthenticationException("534 WebLoginRequired");
+            if ("smtp".equals(fallo)) throw new IllegalStateException(CorreoService.MOTIVO_ENVIO + " La documentación sigue pendiente de enviar.");
+            if ("auth".equals(fallo)) throw new IllegalStateException(CorreoService.MOTIVO_AUTENTICACION + " La documentación sigue pendiente de enviar.");
             return null;
-        }).when(correo).enviarDocumentacionGestor(eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
+        }).when(correo).enviarDocumentacionGestor(eq(1L), eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
         GestorService servicio = new GestorService(gestores, mock(EmpresaRepository.class),
                 mock(EnvioGestorRepository.class), facturas, mock(GastoTallerRepository.class),
                 mock(CompraInventarioRepository.class), correo, new FacturaPdfService());
@@ -74,7 +72,7 @@ class GestorPdfExportTest {
         assertFalse(servicio.coincideDestinatario(1L, 2L, "Gestoría Azul", "otro@example.test"));
         if (!"ninguno".equals(fallo)) {
             IllegalStateException error = assertThrows(IllegalStateException.class, () -> servicio.enviarFacturas(1L, List.of(42L)));
-            if ("auth".equals(fallo)) assertTrue(error.getMessage().contains("MAIL_PASS"));
+            if ("auth".equals(fallo)) assertTrue(error.getMessage().startsWith(CorreoService.MOTIVO_AUTENTICACION));
             assertEquals("NO", factura.getEnviadoagestor());
             verify(facturas, never()).save(any());
         } else {
@@ -82,7 +80,7 @@ class GestorPdfExportTest {
             assertEquals("SI", factura.getEnviadoagestor());
             verify(facturas).save(factura);
         }
-        verify(correo).enviarDocumentacionGestor(eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
+        verify(correo).enviarDocumentacionGestor(eq(1L), eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
     }
 
     /** P-133 (F5, criterio 9): el ZIP del gestor lleva exactamente el PDF emitido y no se regenera. */
@@ -99,13 +97,13 @@ class GestorPdfExportTest {
         factura.setPdfEmitido(emitido);
         when(facturas.findById(42L)).thenReturn(Optional.of(factura));
         doAnswer(invocacion -> {
-            byte[] adjunto = invocacion.getArgument(3);
+            byte[] adjunto = invocacion.getArgument(4);
             try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(adjunto))) {
                 assertEquals("ventas/factura-42.pdf", zip.getNextEntry().getName());
                 assertArrayEquals(emitido, zip.readAllBytes());
             }
             return null;
-        }).when(correo).enviarDocumentacionGestor(eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
+        }).when(correo).enviarDocumentacionGestor(eq(1L), eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
         GestorService servicio = new GestorService(gestores, mock(EmpresaRepository.class),
                 mock(EnvioGestorRepository.class), facturas, mock(GastoTallerRepository.class),
                 mock(CompraInventarioRepository.class), correo, pdf);
@@ -113,7 +111,7 @@ class GestorPdfExportTest {
         servicio.enviarFacturas(1L, List.of(42L));
 
         verify(pdf, never()).generar(any());
-        verify(correo).enviarDocumentacionGestor(eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
+        verify(correo).enviarDocumentacionGestor(eq(1L), eq("gestor@example.test"), anyString(), anyString(), any(byte[].class), anyString());
         assertEquals("SI", factura.getEnviadoagestor());
     }
 
@@ -135,7 +133,7 @@ class GestorPdfExportTest {
 
         assertEquals("NO", deB.getEnviadoagestor());
         verify(facturas, never()).save(any());
-        verify(correo, never()).enviarDocumentacionGestor(anyString(), anyString(), anyString(), any(byte[].class), anyString());
+        verify(correo, never()).enviarDocumentacionGestor(any(), anyString(), anyString(), anyString(), any(byte[].class), anyString());
     }
 
     private static Empresa empresa(Long id) {
