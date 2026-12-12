@@ -59,25 +59,51 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 
 ## Scripts SQL (`src/main/resources/db/migration/`)
 
+### Migraciones automáticas al desplegar (P-166, desde diciembre 2026)
+Los scripts de `db/migration/` ya **no se aplican a mano**: los aplica Flyway en la **fase release de Heroku**, antes de activar cada versión nueva.
+
+- **Cómo funciona.** El `Procfile` tiene `release: java ... -Dloader.main=com.bolsadeideas.springboot.app.migracion.MigracionesRelease -cp target/<jar> org.springframework.boot.loader.PropertiesLauncher`. Es un programa Java sin Spring (no arranca Tomcat, Hibernate, Redis, tareas programadas ni correo) que conecta con la misma base de datos que la app (`SPRING_DATASOURCE_URL` → `JDBC_DATABASE_URL` → `DATABASE_URL`, como `application-prod.properties`; `DATABASE_URL` `postgres://...` se convierte a JDBC con `sslmode=require` en `ConexionBdHeroku`) y ejecuta los scripts pendientes. Nadie maneja credenciales y nunca se escriben en el log.
+- **Historial.** Tabla `flyway_schema_history` (la crea Flyway). Línea base **998**: en el primer despliegue con P-166 Flyway registra la versión 998 y ejecuta **todos** los scripts desde `V999`, que son idempotentes (los que ya se aplicaron a mano no cambian nada). `outOfOrder=true`: un script con número menor que el último aplicado (p. ej. `V1011` fusionado después de `V1020`) también se aplica.
+- **Si un script falla**, Flyway deshace ese script (cada uno va en su transacción de PostgreSQL), la fase release termina con error y **Heroku no activa la versión nueva** (sigue la anterior, sin caída). El motivo sale en el log de release (Heroku → Activity → «Release log», o `heroku releases:output`). Al arreglar la causa y volver a desplegar, se reintenta.
+- **Base de datos vacía** (sin tablas): no se migra nada ni se crea el historial; las tablas las crea Hibernate al arrancar y los scripts se aplican en el siguiente despliegue.
+- **La app web y los tests no ejecutan Flyway** (`spring.flyway.enabled=false` en `src/main/resources/application.properties` y `src/test/resources/application.properties`; lo comprueba `FlywayDesactivadoTest`).
+- **Emergencia**: la variable `MIGRACIONES_AUTO_DESACTIVADAS=true` hace que la fase release no migre nada (solo la pone Juanma en Heroku y crea una release nueva).
+- Versión de Flyway: la de Spring Boot 2.5.6 (7.7.3). Con PostgreSQL 16 avisa «Flyway upgrade recommended … newer than this version» pero funciona (probado en PostgreSQL 16.15).
+
+### Cómo añadir un script a partir de ahora
+1. Fichero `src/main/resources/db/migration/V<número>__<descripcion_con_guiones_bajos>.sql`, con el siguiente número libre (ver abajo). Cualquier otro nombre hace fallar el CI (`MigracionesReleaseTest`) y el despliegue.
+2. **Idempotente**: `CREATE TABLE/INDEX IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `DO $$ ... IF NOT EXISTS (SELECT 1 FROM pg_constraint ...)`, `UPDATE ... WHERE <aún no hecho>`, `INSERT ... WHERE NOT EXISTS` / `ON CONFLICT DO NOTHING`.
+3. **Se ejecuta antes que Hibernate**: en la fase release la app nueva aún no ha arrancado, así que `ddl-auto=update` todavía no ha creado las tablas o columnas de las entidades nuevas. El script debe crear lo que necesite (con los mismos nombres y tipos que la entidad) o comprobar que existe.
+4. **Sin control de transacciones**: Flyway mete cada script en una transacción. No usar `BEGIN;`/`COMMIT;`, `CREATE INDEX CONCURRENTLY` ni `VACUUM`.
+5. **Si hay que parar** (datos que necesitan una decisión humana, p. ej. duplicados), `RAISE EXCEPTION` con un mensaje claro dentro de un `DO $$`: el script no cambia nada y el despliegue se detiene. Solo esos casos son «pasos manuales en producción» en el PR.
+6. **No editar un script ya desplegado**: Flyway guarda su checksum y el siguiente despliegue fallaría la validación. Para corregirlo, script nuevo.
+7. Probarlo dos veces seguidas en un PostgreSQL 16 temporal y anotarlo aquí.
+
+### Scripts
+Todos idempotentes (revisados uno a uno en P-166 y ejecutados dos veces sobre PostgreSQL 16).
+- V999__update_checklist_to_spanish.sql (opciones y valores del checklist en español; las opciones coinciden con las que siembra `WorkshopServiceImpl`)
 - V1000__add_readonly_to_checklist_item_instance.sql
-- V1001__create_cita_historial_table.sql
+- V1001__create_cita_historial_table.sql (P-166: índices con `IF NOT EXISTS`; antes fallaba al repetirlo)
 - V1002__gestor_trimestral.sql
 - V1003__factura_snapshot.sql
-- V1004__numeracion_registros_empresa.sql
+- V1004__numeracion_registros_empresa.sql (P-166: solo numera filas con `numero_empresa` NULL, a continuación del máximo de su empresa; mismo resultado en la primera ejecución y sin chocar con el índice único al repetirlo)
 - V1005__configuracion_por_empresa.sql
 - V1006__notificaciones_por_empresa.sql
 - V1007__plantillas_mensaje.sql (P-126: tabla `plantillas_mensaje`, única `(empresa_id, tipo)` e índice por `empresa_id`; sin migración de datos)
+- V1008__cliente_no_recibir_sms.sql
 - V1009__presupuestos.sql
-- V1016__pedido_empleado_usuario.sql (P-115: columna `pedido.empleado_usuario_id`, FK `fk_pedido_empleado_usuario` a `users(id)` ON DELETE SET NULL, índice `idx_pedido_empresa_empleado` y relleno de pedidos existentes; preparado para #121)
-- V999__update_checklist_to_spanish.sql
-- add_sort_order_to_checklist_item_instance.sql
-- cleanup_checklist_duplicates.sql
-- translate_checklist_items_to_spanish.sql
-- V1020__invalidar_codigos_2fa.sql (S-2FA: reforzar la verificación en dos pasos; deja a NULL `users.secret`, no toca `clientes`; idempotente, se aplica a mano en producción). `V1020` usado.
+- V1013__tienda_online.sql (P-118 F1)
+- V1016__pedido_empleado_usuario.sql (P-115: columna `pedido.empleado_usuario_id`, FK `fk_pedido_empleado_usuario` a `users(id)` ON DELETE SET NULL, índice `idx_pedido_empresa_empleado` y relleno de pedidos existentes; al repetirlo solo rellena pedidos sin joyero cuyo texto coincide con un único usuario)
+- V1017__registro_envios_correo.sql (P-145 1b: tabla `correo_envios`, FK a `empresas` solo si no existe ya otra FK de la tabla a `empresas` e índice `(empresa_id, fecha)`; sin migración de datos)
+- V1019__auditoria_eventos.sql (P-120 F1)
+- V1020__invalidar_codigos_2fa.sql (S-2FA: deja a NULL `users.secret`, no toca `clientes`; la app ya no escribe esa columna, así que repetirlo no cambia nada)
 
-Siguiente número libre: `V1010__` (y `V1017__` tras los reservados). Reservados: `V1008__cliente_no_recibir_sms.sql` (P-126 fase 2), `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134), `V1013`–`V1015` (P-118). `V1016` ya está usado (P-115). Sin Flyway: se aplican a mano en producción y hay que indicarlo en el PR.
+Siguiente número libre: `V1021__`. Reservados: `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134; `V1011` en el PR #160), `V1014`–`V1015` (P-118). Gracias a `outOfOrder` se pueden fusionar en cualquier orden.
 
-- V1017__registro_envios_correo.sql (P-145 1b: tabla `correo_envios`, FK a `empresas` solo si no existe ya otra FK de la tabla a `empresas` e índice `(empresa_id, fecha)`; sin migración de datos; idempotente, probado dos veces seguidas en PostgreSQL 16; se aplica a mano en producción). `V1017` usado.
+### Scripts manuales (`src/main/resources/db/manual/`, fuera de Flyway)
+- `add_sort_order_to_checklist_item_instance.sql`: columna `sort_order` y relleno desde la plantilla (histórico; Hibernate ya crea la columna).
+- `cleanup_checklist_duplicates.sql`: borra instancias de checklist duplicadas y añade la única `uk_checklist_pedido_template`. Borra datos: solo a mano y tras revisar el diagnóstico que trae.
+- `translate_checklist_items_to_spanish.sql` se ha eliminado (estaba vacío: «ARCHIVO ELIMINADO»).
 
 ## Tests de datos
 
