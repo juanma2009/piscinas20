@@ -1,0 +1,98 @@
+# Informe de SonarCloud en el PR (P-165).
+#
+# SonarCloud es una app de GitHub (no un workflow), así que no se puede
+# encadenar con workflow_run. Se usa el evento pull_request y se espera a que
+# el check "SonarCloud Code Analysis" del commit de cabeza termine; entonces se
+# consulta la API pública de SonarCloud y se crea o actualiza UN comentario en
+# el PR (marcador oculto <!-- sonar-informe:p165 -->) con las issues abiertas
+# del código nuevo y los security hotspots por revisar.
+# Así los agentes lo leen con `gh api` sin acceso a sonarcloud.io.
+#
+# En push a master solo deja el informe en el resumen del job.
+# A mano: Actions > "Informe SonarCloud" > Run workflow (número de PR, o vacío
+# para master).
+#
+# Sin secretos: el proyecto es público. Si dejara de serlo, crear el secreto
+# opcional SONAR_TOKEN (token de usuario de SonarCloud con permiso de lectura).
+name: Informe SonarCloud
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Número de PR (vacío = rama master)"
+        required: false
+        default: ""
+
+concurrency:
+  group: sonar-informe-${{ github.event.pull_request.number || github.event.inputs.pr || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  informe:
+    name: Informe SonarCloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # En PR desde forks el token es de solo lectura: no se intenta comentar.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Descargar scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Calcular PR y commit
+        id: datos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          PR_EVENTO: ${{ github.event.pull_request.number }}
+          SHA_EVENTO: ${{ github.event.pull_request.head.sha }}
+          PR_INPUT: ${{ github.event.inputs.pr }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENTO" = "pull_request" ]; then
+            PR="$PR_EVENTO"; SHA="$SHA_EVENTO"
+          elif [ "$EVENTO" = "workflow_dispatch" ] && [ -n "$PR_INPUT" ]; then
+            case "$PR_INPUT" in (*[!0-9]*) echo "::error::PR no numérico"; exit 1;; esac
+            PR="$PR_INPUT"
+            SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          else
+            PR=""; SHA="$GITHUB_SHA"
+          fi
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Esperar al análisis de SonarCloud
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.datos.outputs.sha }}
+        run: |
+          set -uo pipefail
+          # Hasta 30 minutos, consultando cada 30 s.
+          for i in $(seq 1 60); do
+            ESTADO=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.name == "SonarCloud Code Analysis")][0] | "\(.status) \(.conclusion)"' 2>/dev/null || echo "")
+            echo "Intento $i: ${ESTADO:-sin check todavía}"
+            case "$ESTADO" in completed*) exit 0;; esac
+            sleep 30
+          done
+          echo "::warning::SonarCloud no terminó en 30 minutos; se publica el estado actual."
+
+      - name: Publicar informe
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.datos.outputs.pr }}
+          SONAR_PROJECT: juanma2009_piscinas20
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: python3 .github/scripts/sonar_informe.py
