@@ -14,12 +14,17 @@ Aplicación SaaS multiempresa para la gestión de talleres de joyería (pedidos,
 | Dev frontend | `.claude/agents/dev-frontend.md` | Frontend generalista: Thymeleaf, Bootstrap 4, jQuery, JS/CSS. |
 | Dev frontend listados | `.claude/agents/dev-frontend-listados.md` | Listados, filtros plegables, accesos directos, configuración, aspecto uniforme. |
 | Dev frontend web pública | `.claude/agents/dev-frontend-web-publica.md` | Páginas para clientes finales: catálogo, pedidos web, seguimiento. |
+| QA tester | `.claude/agents/qa-tester.md` | Prueba cada encargo, busca fallos y emite el informe de QA. |
+| Consultor funcional | `.claude/agents/consultor-funcional.md` | Configuración según el negocio del taller, flujos reales y guías de uso. |
+| Customer Success | `.claude/agents/customer-success.md` | Acompañamiento tras la entrega, preguntas frecuentes, onboarding y demostraciones. |
+
+Cada encargo terminado deja su **documento de entrega** en `entregas/` (análisis, diagrama de flujo de datos, pruebas y plan de QA). Flujo: analista → desarrolladores → **QA** → PR → (fusión de Juanma) → **consultor funcional** y **customer success**.
 
 El jefe de proyecto trabaja **hasta 3 encargos en paralelo por daily**, cada uno en su propia copia del repositorio (worktree), su rama y su PR, siguiendo el orden de prioridad de Juanma. Si hay 4 o más PR esperando revisión, no abre más hasta que se revisen.
 
 El jefe de proyecto se ejecuta como sesión principal (no como subagente) porque es quien lanza a los demás.
 
-**Dueño del producto: Juanma.** Revisa y fusiona los pull requests, decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
+**Dueño del producto: Juanma.** Revisa y **aprueba** los pull requests (comenta `aprobado` en el PR; si tiene pasos manuales en producción, `aprobado, script aplicado`) y Marta los fusiona de uno en uno vigilando cada despliegue; decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
 
 ## Cómo pedirle cosas al jefe de proyecto
 El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslada al analista y a los desarrolladores.
@@ -29,8 +34,11 @@ El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslad
 
 Si no hay encargos, la daily solo verifica, documenta y te propone qué hacer después.
 
+## Sala del equipo
+Página «Sala del equipo» en claude.ai: cada agente en su mesa, la pizarra con las tareas y un chat con el jefe de proyecto. Lee el estado del tablero de Trello «Taller Joyería (piscinas20)» (botón **Actualizar la sala**) y los encargos que envíes desde el chat se crean en la lista **📥 Encargos nuevos**, que la daily convierte en issues de GitHub.
+
 ## Daily
-- Automática de **lunes a viernes, a las 15:41 (Europe/Madrid)**, para que el informe esté listo a las 16:00. Corre en una sesión nueva de Claude Code en la nube.
+- Automática de **lunes a viernes, a las 7:20 (Europe/Madrid)**. Corre en una sesión nueva de Claude Code en la nube, con acceso al Trello de Juanma para recoger los encargos de la sala y dejarla al día.
 - Manual: en Claude Code, `/jefe-proyecto` (o "haz la daily").
 - Resultado: `dailies/AAAA-MM-DD.md`, backlog y estado actualizados, comentarios en los issues de tus peticiones y un pull request a `master` con el trabajo del día.
 
@@ -48,6 +56,8 @@ Petición de Juanma → `Pendiente` → (analista) spec en `specs/` → `En curs
 | `frontend.md` | Pantallas, plantillas, JS | dev-frontend |
 | `specs/` | Especificaciones de tareas | Analista |
 | `dailies/` | Una acta por día laborable | Jefe de proyecto |
+| `entregas/` | Documento de entrega de cada encargo, con el informe de QA | Desarrolladores y QA |
+| `../guias/` | Guías de uso, novedades, preguntas frecuentes y guiones de demostración | Consultor funcional y Customer Success |
 
 ## Variables de entorno (local y Heroku)
 Ninguna credencial se escribe en el repositorio (P-142, P-145): los `.properties` solo llevan `${VARIABLE:}` sin valor por defecto.

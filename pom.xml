@@ -18,7 +18,9 @@
 
 	<properties>
 		<java.version>17</java.version>
-		<tests.skip>false</tests.skip>
+		<!-- -DskipTests (Heroku, empaquetado) salta los tests; -Dtests.skip=true se mantiene por compatibilidad -->
+		<skipTests>false</skipTests>
+		<tests.skip>${skipTests}</tests.skip>
 	</properties>
 	<repositories>
 		<repository>

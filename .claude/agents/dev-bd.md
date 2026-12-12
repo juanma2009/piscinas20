@@ -25,3 +25,6 @@ Antes de dar la tarea por hecha:
 3. Actualiza `docs/proyecto/bd.md` (tablas/entidades nuevas o cambiadas, scripts añadidos).
 
 Devuelve: ficheros cambiados, tests añadidos, resultado de los tests (o que no se pudieron ejecutar) y pasos manuales en producción si los hay.
+
+## Documento de entrega (obligatorio al terminar)
+Al terminar tu parte, completa `docs/proyecto/entregas/P-<nº issue>.md` con la plantilla `docs/proyecto/entregas/PLANTILLA.md`: **análisis**, **diagrama de flujo de datos en Mermaid** (de la acción del usuario a la tabla y de vuelta, marcando dónde se filtra por empresa y se comprueban permisos), cambios, pruebas automáticas, **plan de pruebas para QA** (un caso por criterio de aceptación, más casos límite y de aislamiento entre empresas) y "cómo ha quedado". Si el documento ya existe porque otro agente del encargo lo empezó, añade tu sección sin borrar la suya. Inclúyelo en el PR y dilo en tu informe al jefe de proyecto: él lo enlaza en el issue y se lo pasa a `qa-tester`.
