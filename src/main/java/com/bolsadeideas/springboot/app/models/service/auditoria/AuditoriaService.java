@@ -114,8 +114,10 @@ public class AuditoriaService {
         try {
             DatosSolicitud datos = solicitud == null ? DatosSolicitud.vacia() : solicitud;
             if (tipo == TipoEventoAuditoria.LOGIN_FALLIDO) {
-                int n = fallosPorIp.get(datos.getIp() == null ? SIN_IP : datos.getIp(), k -> new AtomicInteger())
-                        .incrementAndGet();
+                AtomicInteger contador = fallosPorIp.get(datos.getIp() == null ? SIN_IP : datos.getIp(),
+                        k -> new AtomicInteger());
+                // Cache.get puede devolver null según su contrato (SonarCloud javabugs:S2259)
+                int n = contador == null ? 1 : contador.incrementAndGet();
                 if (n == MAX_FALLOS_POR_IP_MINUTO + 1) {
                     encolar(TipoEventoAuditoria.LOGIN_FALLIDO_LIMITADO, datos, Actor.NADIE, null,
                             null, null, null, null);

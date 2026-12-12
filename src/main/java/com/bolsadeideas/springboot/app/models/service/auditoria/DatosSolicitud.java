@@ -29,6 +29,20 @@ public final class DatosSolicitud {
         this.sesionRef = sesionRef;
     }
 
+    /** Atributo de la petición con el id (del servidor) de la sesión invalidada en esa misma petición. */
+    static final String ATRIBUTO_SESION_INVALIDADA = DatosSolicitud.class.getName() + ".sesionInvalidada";
+
+    /**
+     * Guarda en la petición actual (si la hay) el id de la sesión que se está invalidando, para que el evento de
+     * logout posterior conserve su {@code sesion_ref}. Lo llama {@link AuditoriaAccesosListener} al destruirse la sesión.
+     */
+    static void recordarSesionInvalidada(String sessionId) {
+        HttpServletRequest request = peticionActual();
+        if (request != null && sessionId != null) {
+            request.setAttribute(ATRIBUTO_SESION_INVALIDADA, sessionId);
+        }
+    }
+
     public static DatosSolicitud vacia() {
         return VACIA;
     }
@@ -52,8 +66,10 @@ public final class DatosSolicitud {
             }
         }
         if (sessionId == null) {
-            // Tras el logout la sesión ya está invalidada: se usa el id que envió el navegador (solo su hash).
-            sessionId = request.getRequestedSessionId();
+            // Tras el logout la sesión ya está invalidada: se usa el id que guardó el servidor al invalidarla
+            // (recordarSesionInvalidada), nunca el que envía el navegador (SonarCloud java:S2254).
+            Object guardado = request.getAttribute(ATRIBUTO_SESION_INVALIDADA);
+            sessionId = guardado instanceof String id ? id : null;
         }
         String metodo = request.getMethod();
         return new DatosSolicitud(

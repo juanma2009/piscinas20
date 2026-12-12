@@ -102,6 +102,7 @@
                             <div class="col-12 col-md-6">
                                 <div class="custom-control custom-checkbox">
                                     <input type="checkbox" class="custom-control-input js-metal-admite" th:id="${'metalAdmite' + i.index}"
+                                           aria-label="Metal admitido" th:aria-label="${'Admite ' + m.nombre}"
                                            th:field="*{metales[__${i.index}__].admite}"/>
                                     <label class="custom-control-label" th:for="${'metalAdmite' + i.index}" th:text="${m.nombre}">Oro</label>
                                 </div>
@@ -109,6 +110,7 @@
                             <div class="col-12 col-md-6 mt-2 mt-md-0">
                                 <label class="small mb-0" th:for="${'metalSuplemento' + i.index}">Suplemento (€)</label>
                                 <input type="number" class="form-control form-control-sm js-metal-suplemento" th:id="${'metalSuplemento' + i.index}"
+                                       aria-label="Suplemento (€)" th:aria-label="${'Suplemento (€) de ' + m.nombre}"
                                        th:field="*{metales[__${i.index}__].suplemento}" step="0.01" min="0" inputmode="decimal"/>
                             </div>
                         </div>
