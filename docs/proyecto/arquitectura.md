@@ -11,7 +11,7 @@
 ## Base de datos
 - PostgreSQL (Heroku Postgres) en producción, `ddl-auto=update`.
 - H2 en memoria (`MODE=PostgreSQL`) en tests.
-- Scripts SQL de referencia en `src/main/resources/db/migration/` (sin Flyway; se aplican a mano).
+- Scripts SQL versionados en `src/main/resources/db/migration/` (`V<número>__<descripcion>.sql`), aplicados **automáticamente** por Flyway en la fase release de Heroku (P-166, clase `migracion.MigracionesRelease`, tabla `flyway_schema_history`, línea base 998). La app web y los tests no ejecutan Flyway. Reglas para escribir un script: `bd.md` → «Cómo añadir un script». Scripts que solo se ejecutan a mano: `src/main/resources/db/manual/`.
 
 ## Frontend
 - Thymeleaf + `thymeleaf-layout-dialect` + `thymeleaf-extras-springsecurity5`.
@@ -28,7 +28,18 @@
 ## Despliegue y calidad
 - GitHub Actions `.github/workflows/ci.yml`: compila, tests (H2) y JAR en cada push/PR.
 - SonarCloud en los pull requests.
-- Heroku app `taller`: auto-deploy desde `master` esperando al CI. Arranque definido en `Procfile` (proceso `web`, JAR `target/spring-boot-data-jpa-0.0.1-SNAPSHOT.jar`, puerto `$PORT`, opciones `$JAVA_OPTS`).
+- Heroku app `taller`: auto-deploy desde `master` esperando al CI. `Procfile` con dos procesos:
+  - `release` (P-166): antes de activar cada versión aplica los scripts SQL pendientes con el mismo JAR (`PropertiesLauncher` con `-Dloader.main=...migracion.MigracionesRelease`). Si falla, Heroku no activa la versión y sigue la anterior. Log en Heroku → Activity → «Release log».
+  - `web`: JAR `target/spring-boot-data-jpa-0.0.1-SNAPSHOT.jar`, puerto `$PORT`, opciones `$JAVA_OPTS`.
+
+```mermaid
+flowchart LR
+  M[Fusión en master] --> CI[CI verde] --> B[Build Heroku<br/>mvn -DskipTests]
+  B --> R[release: MigracionesRelease<br/>Flyway sobre DATABASE_URL]
+  R -->|OK| W[Se activa la versión nueva<br/>web arranca, Hibernate ddl-auto=update]
+  R -->|error| X[No se activa<br/>sigue la versión anterior]
+```
+
 - `render.yaml` y `Dockerfile` (Render) existen pero su uso está pendiente de decisión (T-005).
 
 ## Estructura de paquetes (`com.bolsadeideas.springboot.app`)

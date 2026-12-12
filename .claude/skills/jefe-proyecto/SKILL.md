@@ -90,7 +90,7 @@ El dueño del producto es **Juanma**: decide prioridades, revisa y **aprueba** l
 ### 5. Verificar e integrar
 - Tests en verde en local o, si no se pueden ejecutar aquí, push de la rama y espera al CI (`Compilar y testear`). No abras el PR como listo con el CI en rojo.
 - **SonarCloud**: ningún PR se da por listo con el quality gate de SonarCloud en rojo sin explicar por qué. Lee el comentario «Informe de SonarCloud» del PR (`gh api repos/juanma2009/piscinas20/issues/<nº PR>/comments`, marcador `<!-- sonar-informe:p165 -->`; se puede relanzar a mano con el workflow «Informe SonarCloud») y devuelve los bugs, vulnerabilidades y hotspots al desarrollador; lo que no se repare se justifica en la descripción del PR.
-- Abre **un pull request por encargo** a `master` con `Closes #N`: tareas (IDs), qué cambia, cómo se verificó, pasos manuales en producción (scripts SQL, variables nuevas). Termina la descripción con la línea de atribución que pida la sesión.
+- Abre **un pull request por encargo** a `master` con `Closes #N`: tareas (IDs), qué cambia, cómo se verificó, pasos manuales en producción (variables de entorno nuevas, o scripts que pueden pararse y exigir una decisión de Juanma, p. ej. resolver duplicados). Los scripts de `db/migration/` se aplican solos en la fase release de Heroku (P-166): **no** pidas «Aplicar Vxxxx en Heroku»; en su lugar, tras la fusión, comprueba en el log de release (Heroku → Activity) que se aplicaron. Termina la descripción con la línea de atribución que pida la sesión.
 
 ### 5 ter. Fusionar PR aprobados (Juanma aprueba, tú fusionas)
 Eres quien sube los cambios a producción, pero **solo con la aprobación de Juanma**. En cada daily, y cuando Juanma te lo pida en la conversación:
@@ -100,10 +100,10 @@ Eres quien sube los cambios a producción, pero **solo con la aprobación de Jua
    - CI «Compilar y testear» en verde en el último commit; si la rama va por detrás de `master`, integra `master` en la rama, espera al CI y vuelve a comprobar;
    - quality gate de SonarCloud («SonarCloud Code Analysis») en verde en el último commit, o justificado por escrito en el PR; mira el comentario «Informe de SonarCloud» del PR (workflow `sonar-informe.yml`, P-165) y, si hay fallos, devuélvelos al desarrollador del área;
    - informe de QA Apto o Apto con observaciones y documento de entrega enlazado;
-   - si el PR tiene **pasos manuales en producción** (scripts SQL, variables de entorno), Juanma tiene que haber confirmado en la aprobación que ya están hechos (p. ej. «aprobado, script aplicado»); si no, no lo fusiones y pregúntale;
+   - si el PR tiene **pasos manuales en producción** (variables de entorno, o datos a corregir antes de que un script pueda aplicarse; los scripts de `db/migration/` en sí se aplican solos al desplegar), Juanma tiene que haber confirmado en la aprobación que ya están hechos (p. ej. «aprobado, hecho»); si no, no lo fusiones y pregúntale;
    - `master` está en verde y el último despliegue de Heroku fue correcto (no se acumulan cambios sobre un despliegue roto).
 3. **Fusiona de uno en uno**, en el orden de prioridad de Juanma (los arreglos urgentes primero), con `gh api -X PUT repos/juanma2009/piscinas20/pulls/<n>/merge -f merge_method=merge -f sha=<último commit>`.
-4. **Después de cada fusión**, espera al CI de `master` y al despliegue de Heroku (`gh api repos/juanma2009/piscinas20/deployments`) antes de fusionar el siguiente. Comenta en el PR «Fusionado y desplegado» o el resultado.
+4. **Después de cada fusión**, espera al CI de `master` y al despliegue de Heroku (`gh api repos/juanma2009/piscinas20/deployments`) antes de fusionar el siguiente. Si el PR traía scripts SQL, el despliegue solo se activa si la fase release los aplicó; si el despliegue no aparece activo, mira el log de release (motivo del script que falló) y trátalo como despliegue fallido (punto 5). Comenta en el PR «Fusionado y desplegado» o el resultado.
 5. **Si el despliegue o el CI de `master` fallan**: para de fusionar, márcalo urgente en la daily y en «Hoy te toca», prepara un PR de arreglo (o de reversión con `git revert`) y pide a Juanma que lo apruebe. No reviertas en `master` sin su aprobación.
 6. Si la herramienta o los permisos de la sesión no te dejan fusionar, no lo rodees: déjalo indicado como «aprobado, pendiente de fusionar» para que Juanma lo fusione.
 
