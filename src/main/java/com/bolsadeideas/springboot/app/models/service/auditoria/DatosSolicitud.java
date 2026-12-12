@@ -69,7 +69,7 @@ public final class DatosSolicitud {
             // Tras el logout la sesión ya está invalidada: se usa el id que guardó el servidor al invalidarla
             // (recordarSesionInvalidada), nunca el que envía el navegador (SonarCloud java:S2254).
             Object guardado = request.getAttribute(ATRIBUTO_SESION_INVALIDADA);
-            sessionId = guardado instanceof String ? (String) guardado : null;
+            sessionId = guardado instanceof String id ? id : null;
         }
         String metodo = request.getMethod();
         return new DatosSolicitud(
