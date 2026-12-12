@@ -80,9 +80,9 @@ jobs:
           # el script lanza el CI con workflow_dispatch tras fusionar.
           USA_FUSION_TOKEN: ${{ secrets.FUSION_TOKEN != '' }}
           ACTIONS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Mientras el encargo #166 (migraciones SQL automáticas) no esté en
-          # master, un PR con pasos manuales en producción solo se fusiona con
-          # «aprobado, script aplicado». Para relajarlo, crea la variable de
+          # Los scripts SQL se aplican solos al desplegar (P-166). Un PR con
+          # otros pasos manuales en producción solo se fusiona con
+          # «aprobado, hecho». Para no exigirlo, crea la variable de
           # repositorio FUSION_EXIGIR_PASOS_MANUALES con el valor false.
           EXIGIR_CONFIRMACION_PASOS_MANUALES: ${{ vars.FUSION_EXIGIR_PASOS_MANUALES || 'true' }}
           # Trello es opcional: sin estos secretos/variable se omite sin error.

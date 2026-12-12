@@ -21,7 +21,7 @@ Explica en 2-4 líneas el recorrido de los datos y dónde se aplica el aislamien
 | Fichero | Qué cambia |
 |---|---|
 
-Pasos manuales en producción (scripts SQL, variables de entorno): <ninguno / lista>.
+Pasos manuales en producción (variables de entorno, datos a corregir antes de que un script pueda aplicarse): <ninguno / lista>. Los scripts de `db/migration/` se aplican solos en la fase release de Heroku (P-166); no son un paso manual.
 
 ## 4. Pruebas automáticas
 Tests añadidos o cambiados y resultado (local o CI).

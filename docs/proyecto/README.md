@@ -24,7 +24,7 @@ El jefe de proyecto trabaja **hasta 3 encargos en paralelo por daily**, cada uno
 
 El jefe de proyecto se ejecuta como sesión principal (no como subagente) porque es quien lanza a los demás.
 
-**Dueño del producto: Juanma.** Revisa y **aprueba** los pull requests (comenta `aprobado` en el PR o pulsa «✔ Aprobar» en la Sala del equipo; si tiene pasos manuales en producción, `aprobado, script aplicado`) y el workflow «Fusión automática» los fusiona de uno en uno; Marta vigila cada despliegue (ver «Flujo de aprobación»). Juanma decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
+**Dueño del producto: Juanma.** Revisa y **aprueba** los pull requests (comenta `aprobado` en el PR o pulsa «✔ Aprobar» en la Sala del equipo; si tiene pasos manuales en producción, `aprobado, hecho`; los scripts SQL ya no son paso manual: se aplican solos al desplegar, P-166) y el workflow «Fusión automática» los fusiona de uno en uno; Marta vigila cada despliegue (ver «Flujo de aprobación»). Juanma decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
 
 ## Cómo pedirle cosas al jefe de proyecto
 El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslada al analista y a los desarrolladores.
@@ -47,7 +47,7 @@ Petición de Juanma → `Pendiente` → (analista) spec en `specs/` → `En curs
 
 ## Flujo de aprobación y fusión (P-167)
 1. El PR está en «🔍 En revisión» con CI «Compilar y testear» en verde y QA hecho.
-2. Juanma aprueba: comentario que empieza por `aprobado` en el PR, revisión APPROVED o botón «✔ Aprobar» de la Sala (comentario en la tarjeta de Trello). Con pasos manuales en producción: `aprobado, script aplicado`.
+2. Juanma aprueba: comentario que empieza por `aprobado` en el PR, revisión APPROVED o botón «✔ Aprobar» de la Sala (comentario en la tarjeta de Trello). Con pasos manuales en producción: `aprobado, hecho`.
 3. `.github/workflows/fusion-automatica.yml` (al comentar, al revisar y cada 10 min) comprueba la aprobación (de `juanma2009`, sin el pie de Claude, posterior al último commit de código), conflictos, rama al día con `master` (la pone al día si hace falta), CI verde del PR y de `master`, y fusiona con `merge` de uno en uno. Si algo lo impide, lo comenta una vez en el PR.
 4. Tras fusionar: comentario en el PR, CI de `master` (lanzado por el workflow si no hay `FUSION_TOKEN`), despliegue de Heroku y tarjeta a «✅ Hecho» (si hay secretos de Trello).
 5. Marta vigila el CI de `master` y el despliegue; si fallan, prepara el arreglo o la reversión para que Juanma lo apruebe.

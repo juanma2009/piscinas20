@@ -120,9 +120,12 @@ test('pasos manuales en el cuerpo del PR', () => {
   assert.equal(pasosManuales('## Pasos manuales en producción (Juanma)\n1. Aplicar `V1017.sql`.', []).hay, true);
   assert.equal(pasosManuales('- Aprobación: si el PR tiene pasos manuales en producción: script aplicado', []).hay, false,
     'una mención dentro de una frase no es la sección');
-  assert.equal(pasosManuales('Sin sección', [{ filename: 'src/main/resources/db/migration/V1.sql', status: 'added' }]).hay, true);
+  assert.equal(pasosManuales('Sin sección', [{ filename: 'src/main/resources/db/migration/V1.sql', status: 'added' }]).hay, false,
+    'desde P-166 los scripts se aplican solos al desplegar');
   assert.equal(pasosManuales('Sin sección', [{ filename: 'viejo.sql', status: 'removed' }]).hay, false);
   assert.ok(confirmaPasosManuales('aprobado, script aplicado'));
+  assert.ok(confirmaPasosManuales('Aprobado, hecho'));
+  assert.ok(!confirmaPasosManuales('aprobado, hechizo'));
   assert.ok(!confirmaPasosManuales('aprobado'));
 });
 
