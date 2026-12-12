@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head><meta charset="utf-8"/><title>Fragmentos de Tienda online</title></head>
+<body>
+<!-- Acceso "Nueva joya" del FAB de móvil del listado -->
+<div th:fragment="accesoNueva" class="fab-item-container">
+    <span class="fab-label">Nueva joya</span>
+    <a th:href="@{/tienda-online/joyas/nueva}" class="fab-item bg-success text-white" title="Nueva joya" aria-label="Nueva joya">
+        <i class="fas fa-plus" aria-hidden="true"></i>
+    </a>
+</div>
+</body>
+</html>

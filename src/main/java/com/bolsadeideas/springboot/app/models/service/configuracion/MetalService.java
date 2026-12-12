@@ -16,6 +16,9 @@ public class MetalService implements MetalRepository {
     @Autowired
     private MetalDao repository;
 
+    @Autowired
+    private com.bolsadeideas.springboot.app.models.service.tiendaonline.TiendaMetalLimpiezaService tiendaLimpieza;
+
 
     @Override
     public Optional<Metal> findById(Long id) {
@@ -25,10 +28,15 @@ public class MetalService implements MetalRepository {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public void deleteById(Long id) {
         // This method should delete the Metal entity by its ID
         // You can use the repository to delete the entity
-        findById(id).ifPresent(repository::delete);
+        findById(id).ifPresent(metal -> {
+            // P-118: quitar el metal de las joyas de la Tienda online antes de borrarlo
+            tiendaLimpieza.quitarMetal(metal.getId());
+            repository.delete(metal);
+        });
         // No need to return anything as the method is void
 
     }

@@ -211,3 +211,13 @@ where i.precio_emitido is null group by f.empresa_id;
 -- 4. Productos con descuento a NULL (Producto.descuento es int: fallaría al cargarlos)
 select empresa_id, count(*) from productos where descuento is null group by empresa_id;
 ```
+
+## Tienda online (P-118 F1)
+
+`V1013__tienda_online.sql` (PostgreSQL, idempotente, a mano antes de desplegar). `V1013` usado; `V1014`/`V1015` siguen reservados para F3/F4. Entidades en `models/entity/tiendaonline/`, repositorios en `models/dao/tiendaonline/`. Ningún cambio en tablas existentes. `ddl-auto=update` no crea los `ON DELETE`, los `CHECK` ni el índice parcial: el servicio no depende de ellos.
+
+- `tienda_joyas` (`TiendaJoya`, `@Filter tenantFilter`): `empresa_id`, `referencia` (única por empresa), `nombre`, `descripcion`, `categoria` (`CategoriaJoya`: ANILLO, COLLAR, PULSERA, PENDIENTES, OTRO), `precio_base`, `admite_dos_metales`, `suplemento_dos_metales`, `medida_etiqueta`, `medida_obligatoria`, `publicada`, `orden`, `pedido_origen_id` (FK `pedido(npedido)` ON DELETE SET NULL, lo usa F2), `created_at`, `updated_at`. Índice `(empresa_id, publicada, orden)`.
+- `tienda_joya_metales` (`TiendaJoyaMetal`): `joya_id` (CASCADE), `metal_id` -> `metal` (CASCADE en PostgreSQL; sin cascada en H2), `suplemento`; única `(joya_id, metal_id)`.
+- `tienda_joya_medidas` (`TiendaJoyaMedida`): `joya_id` (CASCADE), `valor`, `orden`; única `(joya_id, valor)`.
+- `tienda_joya_fotos` (`TiendaJoyaFoto`, `@Filter tenantFilter`): `joya_id` (CASCADE), `empresa_id`, `url`, `public_id`, `principal`, `orden`; índice único parcial `ux_tienda_joya_foto_principal` (una principal por joya).
+- Repositorios: `TiendaJoyaRepository` (`findByIdAndEmpresaId`, `existsByEmpresaIdAndReferenciaIgnoreCase[AndIdNot]`, `buscar(empresaId, categoria, publicada, q, pageable)`, `findReferenciasByEmpresaIdAndPrefijo`), `TiendaJoyaFotoRepository`, `TiendaJoyaMetalRepository` (`findByMetalId`, `deleteByMetalId`). Test: `TiendaJoyaRepositoryJpaTest`.

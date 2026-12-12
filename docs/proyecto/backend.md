@@ -230,6 +230,19 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - `Pedido.fechaEnvioSms` es `@Temporal(DATE)`: en BD se pierde la hora del envío (la ficha mostraría 00:00). Pasarlo a `TIMESTAMP` corresponde a dev-bd.
 - `POST /pedidos/form` responde `success: true` aunque falle `pedidoService.save` en una actualización (anterior a P-126).
 
+## P-118 F1: fotos de la Tienda online (integraciones)
+- `CloudinaryService.subirImagen(InputStream, carpeta, publicId)` devuelve `ImagenSubida(url, publicId)` (image, overwrite=false, sin Redis) y `transformar(url, transformacion)` inserta la transformacion tras `/upload/`.
+- `TiendaJoyaFotoService`: maximo 6 fotos por joya; valida tipo, extension, 10 MB y firma real (JPEG/PNG/WebP) antes de llamar a Cloudinary; carpeta `tienda/{empresaId}/{joyaId}`, `public_id` UUID; borrado por `public_id` (si falla, solo WARN).
+- `TiendaOnlineFotoController` en `/tienda-online/joyas/{id}/fotos` (fuera de `/api/**`, con CSRF). Respuestas `{ "fotos": [{id,url,miniatura,principal,orden}], "pasadaABorrador": bool }`; errores `{ "message": ... }` (400, 404, 502).
+- Tests: `TiendaJoyaFotoServiceTest`, `CloudinaryServiceTransformarTest` (sin Cloudinary real).
+
+## Tienda online: gestion de joyas (P-118 F1, nucleo)
+- `TiendaOnlineAcceso` (`models/service/tiendaonline/`): `exigirVer/exigirEditar/puedeEditar(request)`; solo `ADMIN` sin `SUPER_ADMIN`, si no `AccessDeniedException` (403). Sin tocar `SecurityConfig`.
+- `PrecioJoyaService`: `calcular(joya, metalPrincipalId, segundoMetalId)` (base + suplemento; dos metales: base + max + suplemento de combinar) y `precioDesde(joya)`. `BigDecimal`, HALF_UP a 2 decimales; combinaciones no validas -> `IllegalArgumentException`.
+- `TiendaJoyaService`: `listar`, `obtener` (404 `TiendaJoyaNoEncontradaException` si es de otra empresa), `guardar(form)` (`Guardado{joya,nueva,faltas}`; errores de campo via `TiendaJoyaValidacionException`; referencia automatica AN/CO/PU/PE/OT-001; "Publicada" sin nombre/precio/metal/foto pasa a Borrador), `eliminar` (borra fotos en Cloudinary con `TiendaJoyaFotoService.borrarTodas`), `ejemplosPrecio`, `preciosDesde`, `formularioNuevo/formularioDe/completarMetales`.
+- `TiendaMetalLimpiezaService.quitarMetal(metalId)`: llamado por `MetalService.deleteById` (ahora `@Transactional`); quita el metal de las joyas y pasa a Borrador las publicadas que se quedan sin metales.
+- `TiendaOnlineController` (`/tienda-online/joyas`): `GET ""`, `GET /nueva`, `GET /{id}/editar`, `POST ""`, `GET|POST /{id}/eliminar`. Vistas `tiendaonline/listado`, `form`, `eliminar`. Atributos: listado `joyas` (Page), `preciosDesde` (Map id->BigDecimal), `filtro` (categoria, estado PUBLICADA|BORRADOR, q, page), `categorias`, `sinMetales`; form `joya` (TiendaJoyaForm; `metales[i].metalId/nombre/admite/suplemento`, `medidas[]`), `categorias`, `sinMetales`, `joyaId`, `fotos` (FotoJoyaDto) y `ejemplosPrecio` (descripcion, precio) solo al editar; eliminar `joyaNombre`, `joyaId`. Flash: `success`, `warning` ("Guardada como borrador: falta ...").
+
 ## P-145 paso 1b — Correo: registro de envíos, remitente por empresa y migración (dev-backend)
 
 **`CorreoService`** es ya el único punto de envío de correo (activación de usuario, alta de empresa, cita, gestor y código 2FA). Nunca lanza.
