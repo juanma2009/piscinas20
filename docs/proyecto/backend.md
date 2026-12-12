@@ -268,3 +268,23 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 **Tests** (JavaMailSender simulado, sin SMTP): `CorreoServiceTest` (ampliado: registro en éxito/fallo/sin configurar, error sin mensaje del servidor, fallo del registro no rompe el envío, remitente y Reply-To por empresa, plataforma, adjunto), `CorreoRegistroIntegracionTest` (`@DataJpaTest` sin transacción de test, H2: filas reales, aislamiento por empresa, nada sensible), `CorreoEnvioRestControllerTest` (`@WebMvcTest` + `SecurityConfig`: ADMIN 200 solo su empresa, USER 403, superadmin 403), `EmailServiceTest`, `TwoFactorMessageServiceTest`, `AltaEmpresaServiceTest` (reescrito para P4); ajustados `GestorPdfExportTest`, `TwoFactorVerificationServiceTest`, `TwoFactorWebFlowTest` (firma nueva).
 
 **Pendiente**: pantalla "Envíos de correo" en Configuración (frontend); mostrar flash `warning` en `citas/listar`; botón de reenviar/copiar invitación del admin de una empresa nueva desde superadmin (hoy el admin de la empresa no existe aún para usarlo); confirmar P4/P5 con Juanma.
+
+## P-165 — Informe de SonarCloud en los PR y reparación del quality gate (dev-backend)
+
+**Workflow `.github/workflows/sonar-informe.yml`** (script `.github/scripts/sonar_informe.py`, solo librería estándar de Python):
+- Se lanza en `pull_request` (opened, synchronize, reopened, ready_for_review), en `push` a `master` y a mano (`workflow_dispatch`, input `pr`; vacío = master).
+- SonarCloud es una app de GitHub y no un workflow, así que no sirve `workflow_run`: el job espera (hasta 30 min, cada 30 s) a que el check «SonarCloud Code Analysis» del commit de cabeza termine.
+- Consulta la API pública: `api/qualitygates/project_status`, `api/issues/search` (`resolved=false&sinceLeakPeriod=true`, paginado de 500) y `api/hotspots/search` (`status=TO_REVIEW&inNewCodePeriod=true`), con `pullRequest=<n>` o `branch=master`.
+- Publica o actualiza **un único comentario** en el PR, localizado por el marcador oculto `<!-- sonar-informe:p165 -->`: estado del quality gate y condiciones fallidas, tabla de issues (tipo, severidad, regla, fichero:línea, mensaje; máx. 200 filas) y tabla de hotspots. En master solo escribe el resumen del job (`GITHUB_STEP_SUMMARY`) y el log.
+- Permisos: `contents: read`, `checks: read`, `pull-requests: write`, `issues: write`. Sin secretos: si el proyecto dejara de ser público, crear el secreto opcional `SONAR_TOKEN` (se envía como Bearer). PR de forks: no se ejecuta (token de solo lectura).
+- Leer el informe: `gh api repos/juanma2009/piscinas20/issues/<nº PR>/comments --jq '.[] | select(.body | contains("sonar-informe:p165")) | .body'`.
+
+**Reparaciones (bugs y vulnerabilidades de SonarCloud):**
+- `RoleSeeder` (PR #160, rama `claude/p134-roles-f1`): `@Transactional` pasa de `sembrar()` a `run()` (java:S2229, bloqueante).
+- `ClienteServiceImpl.saveAlbaran` y `GoogleOAuthService.getLinkedAccountInfo`: `@Transactional` para que la llamada interna a `findOne` / `getValidAccessTokenOrRefresh` sí sea transaccional (java:S2229, bloqueantes).
+- `CorreoService.Adjunto` (record con `byte[]`): `equals`/`hashCode` por contenido (java:S6218).
+- `CorreoEnvio.SECRETO`: flag `u` (`(?iu)`); antes «CONTRASEÑA=…» en mayúsculas no se ocultaba (java:S5866).
+- `DatosSolicitud`: ya no usa `getRequestedSessionId()` (id que envía el navegador, java:S2254). Al destruirse la sesión, `AuditoriaAccesosListener` guarda su id (del servidor) en un atributo de la petición y el evento LOGOUT lo usa para `sesion_ref`.
+- `AuditoriaService.registrarAcceso`: comprueba el posible `null` de `Cache.get` (javabugs:S2259).
+- Plantillas (solo atributos de accesibilidad, sin cambio visual): `tiendaonline/form.html` (#161) y `form.html` con `aria-label` en casillas e importes; `productos/materialForm.html` con `id` explícito igual al que genera `th:field`; `factura/detalle.html` con `lang="es"` (Web:InputWithoutLabelCheck, Web:S5254).
+- Pendiente en master (deuda anterior a #159/#161, ver `docs/proyecto/entregas/P-165.md`): ~95 campos sin etiqueta y 22 `<html>` sin `lang` en plantillas antiguas, ids duplicados y llamadas JS con argumentos de más en `pedido/pedidoform.html`, 4 vinculaciones de entidad en controladores (java:S4684), 1 hotspot de API traversal y 92 security hotspots sin revisar (la revisión se marca en SonarCloud, la tiene que hacer Juanma o un token con permiso).
