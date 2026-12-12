@@ -66,7 +66,7 @@
                                 <td>
                                     <span th:each="role : ${user.roles}"
                                           class="badge badge-info mr-1"
-                                          th:text="${role.nombre}"></span>
+                                          th:text="${role.nombreVisible}" th:title="${role.nombre}"></span>
                                 </td>
 
                                 <td>

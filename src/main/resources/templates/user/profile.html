@@ -90,7 +90,7 @@
                                     <div class="form-group col-md-6">
                                         <label class="font-weight-bold"><i class="fas fa-user-shield mr-1 text-primary"></i> Roles</label>
                                         <select multiple="true" th:field="*{roles}" class="form-control">
-                                            <option th:each="role : ${rolesList}" th:value="${role.id}" th:text="${role.nombre}"></option>
+                                            <option th:each="role : ${rolesList}" th:value="${role.id}" th:text="${role.nombreVisible}"></option>
                                         </select>
                                     </div>
                                     <div class="form-group col-md-6 d-flex align-items-center mt-md-4">

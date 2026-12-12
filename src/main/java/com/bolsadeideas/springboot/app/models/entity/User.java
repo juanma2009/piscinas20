@@ -86,12 +86,12 @@ public class User {
     }
 
     /**
-     * Método para codificar la contraseña
-     *
-     * @return
+     * Autoridades del usuario: solo los roles activos (P-134, criterio 10). Se leen al iniciar sesión
+     * (CustomUserDetailsService), así que desactivar un rol se nota en el siguiente login (D6).
      */
     public List<GrantedAuthority> getGrantedAuthorities() {
-        return roles.stream().map(role -> new SimpleGrantedAuthority(role.getNombre())).collect(Collectors.toList());
+        return roles.stream().filter(Role::isEstado)
+                .map(role -> new SimpleGrantedAuthority(role.getNombre())).collect(Collectors.toList());
     }
 
 

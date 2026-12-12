@@ -1,7 +1,6 @@
 package com.bolsadeideas.springboot.app.models.service;
 
 import com.bolsadeideas.springboot.app.models.dao.ActivationTokenRepository;
-import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.dto.UserCreationDTO;
 import com.bolsadeideas.springboot.app.models.entity.ActivationToken;
@@ -18,8 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -37,17 +35,17 @@ public class InvitacionUsuarioService {
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final UserRepository usuarios;
-    private final RoleRepository roles;
     private final ActivationTokenRepository tokens;
     private final PasswordEncoder passwords;
     private final CorreoService correo;
+    private final IRoleService roleService;
     private final String baseUrl;
 
-    public InvitacionUsuarioService(UserRepository usuarios, RoleRepository roles, ActivationTokenRepository tokens,
-                                    PasswordEncoder passwords, CorreoService correo,
+    public InvitacionUsuarioService(UserRepository usuarios, ActivationTokenRepository tokens,
+                                    PasswordEncoder passwords, CorreoService correo, IRoleService roleService,
                                     @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
         this.usuarios = usuarios;
-        this.roles = roles;
+        this.roleService = roleService;
         this.tokens = tokens;
         this.passwords = passwords;
         this.correo = correo;
@@ -91,15 +89,9 @@ public class InvitacionUsuarioService {
         if (email.isEmpty() || !EMAIL.matcher(email).matches()) {
             throw new IllegalArgumentException("Indica un email válido: se usa para enviar el enlace de activación.");
         }
-        List<Role> rolesElegidos = new ArrayList<>();
-        if (dto.getRoles() != null && !dto.getRoles().isEmpty()) {
-            for (Role role : roles.findAllById(dto.getRoles())) {
-                if (!"ROLE_USER".equals(role.getNombre()) && !"ROLE_ADMIN".equals(role.getNombre())) {
-                    throw new IllegalArgumentException("Rol no permitido para un usuario de empresa.");
-                }
-                rolesElegidos.add(role);
-            }
-        }
+        // P-134: cualquier rol activo salvo ROLE_SUPER_ADMIN (RoleValidacionException es IllegalArgumentException).
+        Set<Role> rolesElegidos = roleService.validarAsignables(dto.getRoles());
+        roleService.comprobarCambioAdministrador(Set.of(), rolesElegidos, esAdministrador(admin));
 
         User nuevo = new User();
         nuevo.setUsername(username);
@@ -159,6 +151,12 @@ public class InvitacionUsuarioService {
         token.setUsed(false);
         tokens.save(token);
         return new Invitacion(usuario.getId(), empresaId, usuario.getEmail(), usuario.getNombre(), tokenPlano, caduca);
+    }
+
+    /** Administrador activo (para la regla "solo un Administrador da o quita Administrador"). */
+    private static boolean esAdministrador(User user) {
+        return user.getRoles() != null
+                && user.getRoles().stream().anyMatch(r -> Role.ADMIN.equals(r.getNombre()) && r.isEstado());
     }
 
     public String enlace(String tokenPlano) {

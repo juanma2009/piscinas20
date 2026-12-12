@@ -2,8 +2,9 @@ package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.models.entity.Role;
 import com.bolsadeideas.springboot.app.models.entity.User;
-import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
+import com.bolsadeideas.springboot.app.models.service.IRoleService;
+import com.bolsadeideas.springboot.app.models.service.RoleValidacionException;
 import com.bolsadeideas.springboot.app.models.service.UserService;
 import com.bolsadeideas.springboot.app.util.paginator.PageRender;
 import org.apache.commons.compress.archivers.ar.ArArchiveInputStream;
@@ -40,10 +41,11 @@ public class UserController {
     private UserRepository userRepository;
 
     @Autowired
-    private RoleRepository roleRepository;
-
-    @Autowired
     private UserService userService;
+
+    /** P-134: roles asignables (activos, sin ROLE_SUPER_ADMIN) y validación de la asignación. */
+    @Autowired
+    private IRoleService roleService;
 
     @Autowired
     private PasswordEncoder passwordEncoder; // Define un bean en tu config de seguridad
@@ -56,12 +58,9 @@ public class UserController {
     @GetMapping("/users/new")
     public String createUserForm(Model model) {
         User user = new User();
-        Set<Role> rolesSet = new HashSet<>(roleRepository.findAll());
-        rolesSet.removeIf(role -> "ROLE_SUPER_ADMIN".equals(role.getNombre()));
-        log.info("Roles: " + rolesSet);
         model.addAttribute("titulo", "Crear Usuarios");
         model.addAttribute("user", user);
-        model.addAttribute("rolesList", rolesSet);
+        model.addAttribute("rolesList", roleService.asignables());
         return "user/create_user_with_role";
     }
 
@@ -82,7 +81,7 @@ public class UserController {
         if (userService.userExists(user.getUsername())) {
             log.info("El usuario ya existe.");
             model.addAttribute("errorMessage", "El usuario ya existe.");
-            model.addAttribute("rolesList", roleRepository.findAll());
+            model.addAttribute("rolesList", roleService.asignables());
             return "user/create_user_with_role";
         }
 
@@ -91,11 +90,13 @@ public class UserController {
             user.setEmpresa(admin.getEmpresa());
         }
 
-        Set<Role> userRoles = new HashSet<>(roleRepository.findAllById(roles));
-        if (userRoles.stream().anyMatch(role -> "ROLE_SUPER_ADMIN".equals(role.getNombre()))) {
-            model.addAttribute("errorMessage", "No se puede asignar el rol de superadministrador desde una empresa.");
-            model.addAttribute("rolesList", roleRepository.findAll().stream()
-                    .filter(role -> !"ROLE_SUPER_ADMIN".equals(role.getNombre())).collect(java.util.stream.Collectors.toList()));
+        Set<Role> userRoles;
+        try {
+            userRoles = roleService.validarAsignables(roles);
+            roleService.comprobarCambioAdministrador(Set.of(), userRoles, esAdministrador(admin));
+        } catch (RoleValidacionException e) {
+            model.addAttribute("errorMessage", e.getMessage());
+            model.addAttribute("rolesList", roleService.asignables());
             return "user/create_user_with_role";
         }
         user.setRoles(userRoles); 
@@ -177,9 +178,8 @@ public class UserController {
             userToEdit = currentUser;
         }
 
-        Set<Role> rolesSet = new HashSet<>(roleRepository.findAll());
         model.addAttribute("user", userToEdit);
-        model.addAttribute("rolesList", rolesSet);
+        model.addAttribute("rolesList", roleService.asignables());
         model.addAttribute("titulo", userId != null ? "Editar Usuario" : "Perfil del Usuario");
         model.addAttribute("isAdmin", isAdmin);
         model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
@@ -211,9 +211,8 @@ public class UserController {
         // Check if username is being changed and if it already exists (only if different user)
         if (!userToEdit.getUsername().equals(updatedUser.getUsername()) && userService.userExists(updatedUser.getUsername())) {
             model.addAttribute("errorMessage", "El username ya existe.");
-            Set<Role> rolesSet = new HashSet<>(roleRepository.findAll());
             model.addAttribute("user", userToEdit);
-            model.addAttribute("rolesList", rolesSet);
+            model.addAttribute("rolesList", roleService.asignables());
             model.addAttribute("isAdmin", isAdmin);
             model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
             return "user/profile";
@@ -222,12 +221,31 @@ public class UserController {
         // Check if email is being changed and if it already exists
         if (!userToEdit.getEmail().equals(updatedUser.getEmail()) && userRepository.existsByEmail(updatedUser.getEmail())) {
             model.addAttribute("errorMessage", "El email ya existe.");
-            Set<Role> rolesSet = new HashSet<>(roleRepository.findAll());
             model.addAttribute("user", userToEdit);
-            model.addAttribute("rolesList", rolesSet);
+            model.addAttribute("rolesList", roleService.asignables());
             model.addAttribute("isAdmin", isAdmin);
             model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
             return "user/profile";
+        }
+
+        // P-134: validar los roles antes de tocar el usuario
+        Set<Role> rolesSolicitados = null;
+        if (isAdmin) {
+            try {
+                rolesSolicitados = roleService.validarAsignables(updatedUser.getRoles() == null ? Set.of()
+                        : updatedUser.getRoles().stream().map(Role::getId)
+                        .collect(java.util.stream.Collectors.toList()), userToEdit.getRoles());
+                roleService.comprobarCambioAdministrador(userToEdit.getRoles(), rolesSolicitados,
+                        esAdministrador(currentUser));
+            } catch (RoleValidacionException e) {
+                model.addAttribute("errorMessage", e.getMessage());
+                model.addAttribute("user", userToEdit);
+                model.addAttribute("rolesList", roleService.asignables());
+                model.addAttribute("titulo", userId != null ? "Editar Usuario" : "Perfil del Usuario");
+                model.addAttribute("isAdmin", isAdmin);
+                model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
+                return "user/profile";
+            }
         }
 
         // Update fields
@@ -236,11 +254,6 @@ public class UserController {
         userToEdit.setNombre(updatedUser.getNombre());
         userToEdit.setApellido(updatedUser.getApellido());
         if (isAdmin) {
-            Set<Role> rolesSolicitados = updatedUser.getRoles() == null ? Set.of()
-                    : new HashSet<>(roleRepository.findAllById(updatedUser.getRoles().stream()
-                    .map(Role::getId).collect(java.util.stream.Collectors.toSet())));
-            if (rolesSolicitados.stream().anyMatch(role -> "ROLE_SUPER_ADMIN".equals(role.getNombre())))
-                throw new org.springframework.security.access.AccessDeniedException("Rol no permitido");
             userToEdit.setRoles(rolesSolicitados);
             userToEdit.setTwoFactorEnabled(updatedUser.isTwoFactorEnabled());
         }
@@ -252,9 +265,8 @@ public class UserController {
             userRepository.save(userToEdit);
         }
 
-        Set<Role> rolesSet = new HashSet<>(roleRepository.findAll());
         model.addAttribute("user", userToEdit);
-        model.addAttribute("rolesList", rolesSet);
+        model.addAttribute("rolesList", roleService.asignables());
         model.addAttribute("titulo", userId != null ? "Editar Usuario" : "Perfil del Usuario");
         model.addAttribute("isAdmin", isAdmin);
         model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
@@ -330,12 +342,11 @@ public class UserController {
     }
 
     private void prepareProfileModel(Model model, User user) {
-        Set<Role> rolesSet = new HashSet<>(roleRepository.findAll());
         boolean isAdmin = user.getRoles().stream()
                 .anyMatch(r -> "ADMIN".equals(r.getNombre()) || "ROLE_ADMIN".equals(r.getNombre()));
 
         model.addAttribute("user", user);
-        model.addAttribute("rolesList", rolesSet);
+        model.addAttribute("rolesList", roleService.asignables());
         model.addAttribute("isAdmin", isAdmin);
         model.addAttribute("editingOwnProfile", true);
         model.addAttribute("titulo", "Perfil del Usuario");
@@ -386,6 +397,12 @@ public class UserController {
         userService.updateUser(userToChange);
 
         return "redirect:/users"; // o redirigir al perfil según prefieras
+    }
+
+    /** P-134: Administrador activo (solo un Administrador puede dar o quitar el rol Administrador). */
+    private static boolean esAdministrador(User user) {
+        return user != null && user.getRoles() != null
+                && user.getRoles().stream().anyMatch(r -> Role.ADMIN.equals(r.getNombre()) && r.isEstado());
     }
 
     private User usuarioDeEmpresa(Long id) {
