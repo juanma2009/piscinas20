@@ -44,6 +44,21 @@ public class CorreoService {
 
     /** Fichero adjunto opcional (p. ej. el ZIP del gestor). */
     public record Adjunto(String nombre, byte[] datos, String tipoMime) {
+        /** Compara el contenido del array, no su referencia (SonarCloud java:S6218). */
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Adjunto)) return false;
+            Adjunto otro = (Adjunto) o;
+            return java.util.Objects.equals(nombre, otro.nombre) && java.util.Arrays.equals(datos, otro.datos)
+                    && java.util.Objects.equals(tipoMime, otro.tipoMime);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * java.util.Objects.hash(nombre, tipoMime) + java.util.Arrays.hashCode(datos);
+        }
+
         @Override
         public String toString() {
             return "Adjunto[" + nombre + "]";

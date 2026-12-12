@@ -144,6 +144,7 @@
                                 <!-- P-126 fase 2: el cliente no quiere el SMS de pedido terminado -->
                                 <div class="custom-control custom-checkbox">
                                     <input type="checkbox" class="custom-control-input" th:field="*{noRecibirSms}"
+                                           aria-label="No enviar SMS a este cliente"
                                            aria-describedby="noRecibirSmsAyuda"/>
                                     <label class="custom-control-label font-weight-bold" th:for="${#ids.prev('noRecibirSms')}">
                                         <i class="fas fa-sms mr-1"></i> No enviar SMS a este cliente

@@ -115,6 +115,7 @@ public class GoogleOAuthService {
     /**
      * Obtiene información de la cuenta de Google vinculada.
      */
+    @Transactional // P-165: la renovación del token (getValidAccessTokenOrRefresh) guarda en BD; Sonar java:S2229
     public Map<String, Object> getLinkedAccountInfo(String userId) {
         if (repo.findByUserId(userId).isEmpty()) {
             return null; // El usuario no tiene NADA vinculado en BD

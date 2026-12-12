@@ -97,10 +97,3 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: python3 .github/scripts/sonar_informe.py
 
-      - name: TEMPORAL diagnóstico (se quitará)
-        env:
-          SONAR_PROJECT: juanma2009_piscinas20
-          SOLO_LOG: "1"
-        run: |
-          PR_NUMBER=160 python3 .github/scripts/sonar_informe.py || true
-          PR_NUMBER= python3 .github/scripts/sonar_informe.py || true

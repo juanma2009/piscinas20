@@ -78,6 +78,9 @@ public class AuditoriaAccesosListener {
     public void alDestruirSesion(HttpSessionDestroyedEvent event) {
         try {
             HttpSession session = event.getSession();
+            if (session != null) {
+                recordarSesion(session);
+            }
             if (session == null || !esCaducidad(session, DatosSolicitud.peticionActual() != null,
                     System.currentTimeMillis())) {
                 return;
@@ -90,6 +93,15 @@ public class AuditoriaAccesosListener {
                     auth, null);
         } catch (RuntimeException e) {
             log.error("Auditoría: no se pudo registrar el evento {} de la empresa {}", TipoEventoAuditoria.SESION_CADUCADA, null, e);
+        }
+    }
+
+    /** Para el sesion_ref del evento LOGOUT que llega después en la misma petición (P-165, java:S2254). */
+    private static void recordarSesion(HttpSession session) {
+        try {
+            DatosSolicitud.recordarSesionInvalidada(session.getId());
+        } catch (IllegalStateException e) {
+            log.debug("Auditoría: sesión sin id al destruirse ({})", e.getMessage());
         }
     }
 

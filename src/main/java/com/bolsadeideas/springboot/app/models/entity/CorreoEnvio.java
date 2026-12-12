@@ -39,7 +39,7 @@ public class CorreoEnvio implements Serializable {
     private static final Pattern URL = Pattern.compile("(?i)\\b(?:https?|ftp)://\\S+");
     /** Pares clave=valor o clave: valor sensibles (token=..., password: ..., etc.). */
     private static final Pattern SECRETO = Pattern.compile(
-            "(?i)\\b(token|password|passwd|pwd|contrase(?:ñ|n)a|secret|apikey|api[-_]key|authorization)\\b\\s*[=:]\\s*\\S+");
+            "(?iu)\\b(token|password|passwd|pwd|contrase(?:ñ|n)a|secret|apikey|api[-_]key|authorization)\\b\\s*[=:]\\s*\\S+");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
