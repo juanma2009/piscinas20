@@ -1,12 +1,13 @@
 -- P-134 fase 1: catálogo de roles (página /superadmin/roles).
 --
--- Sin Flyway: se aplica A MANO en producción (PostgreSQL) ANTES de desplegar la fase 1.
--- Orden: consultas de diagnóstico -> este script -> despliegue -> comprobar el login de un administrador.
+-- Lo aplica Flyway en la fase release de Heroku (P-166) antes de activar la versión nueva.
+-- Si se para (roles sin nombre o duplicados), Heroku no activa el despliegue y el motivo sale en el
+-- log de release: corregir los datos a mano y volver a desplegar. Después, comprobar el login de un administrador.
 -- Motivo: tras el despliegue, un rol con estado = false deja de conceder su autoridad, y es
 -- probable que ROLE_ADMIN se creara con estado = false (UserService). Este script lo deja activo.
 --
--- Idempotente: se puede ejecutar varias veces. Va en una transacción: si se para por nombres
--- duplicados no cambia nada. NO toca user_roles.
+-- Idempotente: se puede ejecutar varias veces. Flyway lo ejecuta en una transacción (por eso no lleva
+-- BEGIN/COMMIT): si se para por nombres duplicados no cambia nada. A mano, ejecutarlo entre BEGIN y COMMIT. NO toca user_roles.
 -- RoleSeeder hace lo mismo al arrancar (salvo el renombrado del paso 3).
 
 -- =====================================================================
@@ -24,8 +25,6 @@
 -- Usuarios por rol:
 -- SELECT r.id, r.nombre, count(ur.user_id) FROM roles r LEFT JOIN user_roles ur ON ur.role_id = r.id
 --  GROUP BY r.id, r.nombre ORDER BY r.id;
-
-BEGIN;
 
 -- =====================================================================
 -- 1. Columnas nuevas
@@ -108,7 +107,6 @@ BEGIN
     END IF;
 END $$;
 
-COMMIT;
 
 -- =====================================================================
 -- 7. Comprobación (solo lectura): cinco filas, todas con estado = true y sistema = true
