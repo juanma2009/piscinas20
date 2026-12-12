@@ -71,5 +71,5 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Pruebas de la lógica de fusión (sin red)
-        run: node --test .github/scripts/fusion-automatica.test.js
+      - name: Pruebas de la fusión automática y de urgentes de la Sala (sin red)
+        run: node --test .github/scripts/fusion-automatica.test.js .github/scripts/urgentes-sala.test.js

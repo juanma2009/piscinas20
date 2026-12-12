@@ -35,7 +35,7 @@ El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslad
 Si no hay encargos, la daily solo verifica, documenta y te propone qué hacer después.
 
 ## Sala del equipo
-Página «Sala del equipo» en claude.ai: cada agente en su mesa, la pizarra con las tareas y un chat con el jefe de proyecto. Lee el estado del tablero de Trello «Taller Joyería (piscinas20)» (botón **Actualizar la sala**) y los encargos que envíes desde el chat se crean en la lista **📥 Encargos nuevos**, que la daily convierte en issues de GitHub.
+Página «Sala del equipo» en claude.ai: cada agente en su mesa, la pizarra con las tareas y un chat con el jefe de proyecto. Lee el estado del tablero de Trello «Taller Joyería (piscinas20)» (botón **Actualizar la sala**) y los encargos que envíes desde el chat se crean en la lista **📥 Encargos nuevos**, que la daily convierte en issues de GitHub. Las **urgentes** (p. ej. una decisión de una reunión de urgencia, con `urgente: sí`) no esperan a la daily: el workflow «Urgentes de la Sala» las convierte en issue (`jefe-proyecto`, `urgente`, `desde-sala`) en 10 minutos y la rutina horaria del jefe de proyecto lanza al agente responsable ([guía](../guias/urgentes-sala.md)).
 
 ## Daily
 - Automática de **lunes a viernes, a las 7:20 (Europe/Madrid)**. Corre en una sesión nueva de Claude Code en la nube, con acceso al Trello de Juanma para recoger los encargos de la sala y dejarla al día.
