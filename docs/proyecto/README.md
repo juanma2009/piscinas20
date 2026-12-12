@@ -24,7 +24,7 @@ El jefe de proyecto trabaja **hasta 3 encargos en paralelo por daily**, cada uno
 
 El jefe de proyecto se ejecuta como sesión principal (no como subagente) porque es quien lanza a los demás.
 
-**Dueño del producto: Juanma.** Revisa y fusiona los pull requests, decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
+**Dueño del producto: Juanma.** Revisa y **aprueba** los pull requests (comenta `aprobado` en el PR; si tiene pasos manuales en producción, `aprobado, script aplicado`) y Marta los fusiona de uno en uno vigilando cada despliegue; decide prioridades y es el único que cambia Heroku, claves y pagos. El jefe de proyecto puede consultar Heroku en solo lectura (ver el skill `jefe-proyecto`).
 
 ## Cómo pedirle cosas al jefe de proyecto
 El jefe de proyecto **solo trabaja en lo que Juanma le encarga**; él lo traslada al analista y a los desarrolladores.
