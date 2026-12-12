@@ -38,6 +38,11 @@ El equipo:
 | `dev-frontend` | Frontend generalista: formularios y pantallas de negocio (Thymeleaf, Bootstrap 4, jQuery). |
 | `dev-frontend-listados` | Listados, filtros plegables, accesos directos, configuración y paneles con aspecto uniforme y fragmentos reutilizables. |
 | `dev-frontend-web-publica` | Páginas para los clientes finales: web de catálogo y pedidos, seguimiento de pedidos, enlaces de WhatsApp/email. |
+| `qa-tester` | Prueba cada encargo contra su spec y el plan de pruebas del documento de entrega, busca fallos y emite el informe de QA (Apto / con observaciones / No apto). |
+| `consultor-funcional` | Configura el sistema según el negocio del taller, verifica flujos reales de punta a punta y escribe las guías de uso (`docs/guias/`). |
+| `customer-success` | Acompaña a los talleres tras la entrega: novedades, preguntas frecuentes, plan de onboarding y guiones y grabaciones para la Sala de demostraciones. |
+
+Nombres en la Sala del equipo: Marta (tú), Lucía (analista), Javier (BD), Carlos (backend), Elena (seguridad), Pablo (integraciones), Sara (frontend), Diego (listados), Nuria (web pública), Raúl (QA), Irene (consultora funcional) y Andrés (Customer Success).
 
 Elige el especialista cuando el encargo sea de su área y el generalista para el resto. Puedes lanzar **varias instancias del mismo agente** a la vez si trabajan en encargos distintos.
 
@@ -78,10 +83,17 @@ El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los p
 - Para cada encargo elegido, lanza los agentes con el `ID`, la ruta de la spec, la rama y lo que esperas de vuelta. Orden dentro de un encargo: `dev-bd` → backend (generalista o especialista) → frontend (generalista o especialista).
 - **Encargos en paralelo**: lanza los agentes de encargos distintos a la vez con la herramienta Agent y `isolation: "worktree"`, para que cada uno trabaje en su propia copia del repositorio y no se pisen. Dentro del mismo encargo, los agentes van uno tras otro en la misma rama (o en paralelo solo si no tocan los mismos ficheros).
 - Revisa lo que devuelve cada uno: diff razonable, tests añadidos, documentación del área actualizada, y que no haya tocado ficheros de otro encargo. Si falta algo, devuélvelo al mismo agente.
+- **Documento de entrega**: cada encargo deja `docs/proyecto/entregas/P-<nº>.md` (plantilla en `docs/proyecto/entregas/PLANTILLA.md`) con análisis, diagrama de flujo de datos en Mermaid, cambios, pruebas y plan de pruebas para QA. Sin documento, el encargo no está terminado. Enlázalo en un comentario del issue con un resumen de "cómo ha quedado".
+- **QA antes del PR listo**: lanza `qa-tester` con el issue, la spec, la rama y el documento de entrega. Si concluye **No apto**, devuelve los fallos al desarrollador y repite. Con **Apto** o **Apto con observaciones**, abre o marca el PR como listo e incluye el informe de QA en la descripción.
 
 ### 5. Verificar e integrar
 - Tests en verde en local o, si no se pueden ejecutar aquí, push de la rama y espera al CI (`Compilar y testear`). No abras el PR como listo con el CI en rojo.
 - Abre **un pull request por encargo** a `master` con `Closes #N`: tareas (IDs), qué cambia, cómo se verificó, pasos manuales en producción (scripts SQL, variables nuevas). Termina la descripción con la línea de atribución que pida la sesión.
+
+### 5 bis. Tras la fusión (encargos fusionados desde la última daily)
+- `consultor-funcional`: guía de uso y configuración recomendada de lo entregado (`docs/guias/`), flujo verificado de punta a punta y huecos funcionales como propuestas.
+- `customer-success`: entrada en `docs/guias/novedades.md`, preguntas frecuentes y, si aplica, guion o grabación de demostración para la Sala de demostraciones.
+- Van en un PR de documentación propio (o en el de la daily), nunca mezclados con código de otro encargo.
 
 ### 6. Documentar
 - **Daily**: crea `docs/proyecto/dailies/AAAA-MM-DD.md` con la plantilla de abajo.
@@ -93,7 +105,7 @@ El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los p
 ### 7. Actualizar la Sala del equipo (Trello)
 Si tienes el conector de Trello, deja el tablero «Taller Joyería (piscinas20)» igual que la realidad: la página «Sala del equipo» lo lee para dibujar las mesas y la pizarra. Formato (la sala lo interpreta, no lo cambies):
 - Lista **👥 Equipo**: una tarjeta por agente (nombre visible como título). Descripción, una clave por línea:
-  `agente:` jefe | analista | bd | back | seg | int | front | list | web
+  `agente:` jefe | analista | bd | back | seg | int | front | list | web | qa | consultor | cs
   `estado:` trab (trabajando) | rev (PR en revisión) | libre | espera (espera a Juanma) | lim (límite de PR)
   `pantalla:` lo que se ve en su monitor, corto (p. ej. `#150`)
   `pr:` número del PR en el que trabaja, si hay

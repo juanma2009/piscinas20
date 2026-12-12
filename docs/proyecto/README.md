@@ -14,6 +14,11 @@ Aplicación SaaS multiempresa para la gestión de talleres de joyería (pedidos,
 | Dev frontend | `.claude/agents/dev-frontend.md` | Frontend generalista: Thymeleaf, Bootstrap 4, jQuery, JS/CSS. |
 | Dev frontend listados | `.claude/agents/dev-frontend-listados.md` | Listados, filtros plegables, accesos directos, configuración, aspecto uniforme. |
 | Dev frontend web pública | `.claude/agents/dev-frontend-web-publica.md` | Páginas para clientes finales: catálogo, pedidos web, seguimiento. |
+| QA tester | `.claude/agents/qa-tester.md` | Prueba cada encargo, busca fallos y emite el informe de QA. |
+| Consultor funcional | `.claude/agents/consultor-funcional.md` | Configuración según el negocio del taller, flujos reales y guías de uso. |
+| Customer Success | `.claude/agents/customer-success.md` | Acompañamiento tras la entrega, preguntas frecuentes, onboarding y demostraciones. |
+
+Cada encargo terminado deja su **documento de entrega** en `entregas/` (análisis, diagrama de flujo de datos, pruebas y plan de QA). Flujo: analista → desarrolladores → **QA** → PR → (fusión de Juanma) → **consultor funcional** y **customer success**.
 
 El jefe de proyecto trabaja **hasta 3 encargos en paralelo por daily**, cada uno en su propia copia del repositorio (worktree), su rama y su PR, siguiendo el orden de prioridad de Juanma. Si hay 4 o más PR esperando revisión, no abre más hasta que se revisen.
 
@@ -51,6 +56,8 @@ Petición de Juanma → `Pendiente` → (analista) spec en `specs/` → `En curs
 | `frontend.md` | Pantallas, plantillas, JS | dev-frontend |
 | `specs/` | Especificaciones de tareas | Analista |
 | `dailies/` | Una acta por día laborable | Jefe de proyecto |
+| `entregas/` | Documento de entrega de cada encargo, con el informe de QA | Desarrolladores y QA |
+| `../guias/` | Guías de uso, novedades, preguntas frecuentes y guiones de demostración | Consultor funcional y Customer Success |
 
 ## Variables de entorno (local y Heroku)
 Ninguna credencial se escribe en el repositorio (P-142, P-145): los `.properties` solo llevan `${VARIABLE:}` sin valor por defecto.
