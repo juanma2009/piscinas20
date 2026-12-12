@@ -2,6 +2,7 @@
 -- P-166 (idempotente): solo numera filas con numero_empresa NULL, a continuación del máximo de su
 -- empresa. En la primera ejecución (todo NULL) da los mismos números que la versión original;
 -- al repetirla no choca con los números ya asignados.
+-- facturas.npedido es bigint en unas bases y texto en otras: se comparan los dos lados como texto.
 ALTER TABLE clientes ADD COLUMN IF NOT EXISTS numero_empresa bigint;
 ALTER TABLE pedido ADD COLUMN IF NOT EXISTS numero_empresa bigint;
 ALTER TABLE proveedor ADD COLUMN IF NOT EXISTS numero_empresa bigint;
@@ -26,7 +27,7 @@ UPDATE pedido p SET numero_empresa = n.numero FROM numerados n
 WHERE p.npedido = n.npedido AND p.numero_empresa IS NULL;
 
 UPDATE facturas f SET numero_pedido_emitido = p.numero_empresa
-FROM pedido p WHERE f.npedido = p.npedido::text AND f.empresa_id = p.empresa_id
+FROM pedido p WHERE f.npedido::text = p.npedido::text AND f.empresa_id = p.empresa_id
 AND f.numero_pedido_emitido IS NULL;
 
 WITH numerados AS (
