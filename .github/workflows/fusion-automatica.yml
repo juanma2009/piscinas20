@@ -42,6 +42,7 @@ permissions:
   issues: write          # comentar en el PR
   actions: write         # lanzar el CI con workflow_dispatch
   checks: read           # leer el resultado de «Compilar y testear»
+  deployments: read      # leer el último despliegue de Heroku (entorno taller)
 
 jobs:
   fusionar:
@@ -75,6 +76,11 @@ jobs:
           CHECK_CI: Compilar y testear
           WORKFLOW_CI: ci.yml
           RAMA_BASE: master
+          # Antes de fusionar, el último despliegue de Heroku del commit de master
+          # en este entorno tiene que estar en success.
+          ENTORNO_DESPLIEGUE: taller
+          # PR de la cola que se ponen al día / con CI a la vez.
+          MAX_PARALELO: "2"
           # Si existe FUSION_TOKEN, se fusiona con él y el push a master lanza
           # el CI y el despliegue de Heroku solos. Si no, se usa GITHUB_TOKEN y
           # el script lanza el CI con workflow_dispatch tras fusionar.

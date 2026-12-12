@@ -17,7 +17,11 @@
 //    conflictos, al día con master (si no, update-branch y se espera), CI
 //    «Compilar y testear» en verde en el último commit, CI de master terminado
 //    y en verde, y pasos manuales en producción confirmados.
-//  - Fusiona como mucho un PR por ejecución, con merge_method=merge.
+//  - Cola de fusión ordenada (urgentes, dependencias «Depende de #N»,
+//    infraestructura, scripts de BD por versión, número de encargo); fusiona
+//    como mucho un PR por ejecución, con merge_method=merge, solo con el CI de
+//    master en verde y el último despliegue de Heroku correcto. Pone al día
+//    como mucho MAX_PARALELO ramas a la vez y publica la posición en cada PR.
 //  - Si algo lo impide, comenta UNA vez el motivo (marcador HTML oculto).
 
 'use strict';
@@ -47,6 +51,13 @@ function config(env) {
     // Para no exigirlo: variable de repositorio FUSION_EXIGIR_PASOS_MANUALES=false.
     exigirPasosManuales: (env.EXIGIR_CONFIRMACION_PASOS_MANUALES || 'true') !== 'false',
     prSolo: env.PR_NUMERO ? Number(env.PR_NUMERO) : null,
+    // Entorno de Heroku cuyo último despliegue tiene que estar sano antes de fusionar.
+    entornoDespliegue: env.ENTORNO_DESPLIEGUE || 'taller',
+    // Si Heroku no crea el despliegue del commit de master en este tiempo
+    // (minutos desde que terminó su CI), no se bloquea la cola por ello.
+    esperaDespliegueMin: Number(env.ESPERA_DESPLIEGUE_MIN || 30),
+    // PR de la cola que pueden estar a la vez poniéndose al día / con CI en marcha.
+    maxParalelo: Number(env.MAX_PARALELO || 2),
     trello: env.TRELLO_KEY && env.TRELLO_TOKEN && env.TRELLO_BOARD_ID
       ? { key: env.TRELLO_KEY, token: env.TRELLO_TOKEN, board: env.TRELLO_BOARD_ID }
       : null,
@@ -101,6 +112,60 @@ function fechaLegible(d) {
 function ultimoCheck(checkRuns) {
   if (!checkRuns || checkRuns.length === 0) return null;
   return [...checkRuns].sort((a, b) => new Date(b.started_at || 0) - new Date(a.started_at || 0))[0];
+}
+
+// ------------------------------------------------------ orden de la cola
+
+const RE_DEPENDENCIA = /(?:depende\s+de|despu[eé]s\s+de|requiere)\s+(?:(?:el|la|del|los|las|PR|issue|encargo|P-\d+)\s+)*#(\d+)/gi;
+const RE_CIERRA = /(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|cierra)\s*:?\s+#(\d+)/gi;
+const RE_INFRA = [/^\.github\/workflows\//, /^Procfile$/, /^pom\.xml$/, /^system\.properties$/, /^src\/main\/java\/.*\/migracion\//];
+const RE_MIGRACION = /(?:^|\/)db\/migration\/V(\d+)__[^/]*\.sql$/i;
+
+function numeros(re, texto) {
+  const r = [];
+  for (const m of (texto || '').matchAll(re)) r.push(Number(m[1]));
+  return [...new Set(r)];
+}
+
+/** Números (PR o issue) de los que el cuerpo dice que depende. */
+function referenciasDependencia(cuerpo) { return numeros(RE_DEPENDENCIA, cuerpo); }
+
+/** Issues que cierra el PR (Closes #N y similares). */
+function issuesQueCierra(cuerpo) { return numeros(RE_CIERRA, cuerpo); }
+
+/**
+ * Datos para ordenar un PR en la cola: urgente, infraestructura, versión del
+ * primer script de BD que añade y número secuencial (issue enlazado o PR).
+ */
+function datosOrden(pr, ficheros, aprobaciones) {
+  const nombres = (ficheros || []).filter((f) => f.status !== 'removed').map((f) => f.filename);
+  const infra = nombres.filter((f) => RE_INFRA.some((re) => re.test(f)));
+  const versiones = (ficheros || [])
+    .filter((f) => f.status === 'added' || f.status === 'renamed')
+    .map((f) => RE_MIGRACION.exec(f.filename)).filter(Boolean).map((m) => Number(m[1]));
+  const cierra = issuesQueCierra(pr.body);
+  const p = /\bP-(\d+)\b/.exec(pr.title || '');
+  const issue = cierra.length ? Math.min(...cierra) : (p ? Number(p[1]) : null);
+  const urgente = (pr.labels || []).some((l) => /^urgente$/i.test(l.name))
+    || (aprobaciones || []).some((a) => RE_URGENTE.test(a.texto || ''));
+  const version = versiones.length ? Math.min(...versiones) : null;
+  const motivos = [];
+  if (urgente) motivos.push('urgente');
+  if (infra.length) motivos.push(`infraestructura (${infra.slice(0, 3).join(', ')}${infra.length > 3 ? '…' : ''})`);
+  if (version !== null) motivos.push(`script de BD V${version}`);
+  motivos.push(issue !== null ? `orden del encargo #${issue}` : `orden del PR #${pr.number}`);
+  return { urgente, infra: infra.length > 0, version, issue, secuencia: issue !== null ? issue : pr.number, motivos };
+}
+
+/** Orden de la cola: urgente, infraestructura, scripts de BD por versión, issue/PR ascendente. */
+function compararCola(a, b) {
+  const va = a.orden.version === null ? Infinity : a.orden.version;
+  const vb = b.orden.version === null ? Infinity : b.orden.version;
+  return (Number(!a.orden.urgente) - Number(!b.orden.urgente))
+    || (Number(!a.orden.infra) - Number(!b.orden.infra))
+    || (va === vb ? 0 : (va < vb ? -1 : 1))
+    || (a.orden.secuencia - b.orden.secuencia)
+    || (a.n - b.n);
 }
 
 // --------------------------------------------------------------- el proceso
@@ -322,11 +387,20 @@ class Fusion {
   // ------------------------------------------------------------ un PR
 
   /**
-   * Evalúa un PR. Devuelve { accion, aprobacion? } donde accion es:
-   * 'nada' (sin aprobación o no aplica), 'esperar', 'bloqueado', 'actualizada', 'listo'.
+   * Evalúa un PR sin tocar nada (salvo avisos de bloqueo, una vez). Devuelve
+   * una entrada { n, pr, estado, ... } donde estado es:
+   *  'nada'       sin aprobación válida o no aplica (no entra en la cola);
+   *  'bloqueado'  algo que no se arregla solo (conflicto, CI rojo, pasos manuales, aprobación antigua, borrador);
+   *  'manual'     cambia .github/workflows sin FUSION_TOKEN: lo fusiona Juanma a mano;
+   *  'esperar'    GitHub aún calcula si se puede fusionar;
+   *  'detras'     va por detrás de master (hay que hacer update-branch);
+   *  'sin_ci'     el último commit no tiene CI (hay que lanzarlo);
+   *  'ci_en_curso';
+   *  'listo'      se puede fusionar si le toca y master/despliegue están sanos.
    */
-  async evaluar(prResumen, trello, estadoBase) {
+  async evaluar(prResumen, trello) {
     const n = prResumen.number;
+    const nada = { n, estado: 'nada' };
     const pr = (await this.req('GET /repos/{owner}/{repo}/pulls/{pull_number}', { pull_number: n })).data;
     const comentarios = await this.pag('GET /repos/{owner}/{repo}/issues/{issue_number}/comments', { issue_number: n });
     const revisiones = await this.pag('GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews', { pull_number: n });
@@ -335,27 +409,31 @@ class Fusion {
     let aprobaciones = this.aprobacionesGithub(comentarios, revisiones);
     // Dependabot: solo aprobación explícita en GitHub (comentario o revisión).
     if (!esDependabot) aprobaciones = aprobaciones.concat(trello.porPr.get(n) || []);
-    if (aprobaciones.length === 0) return { accion: 'nada' };
+    if (aprobaciones.length === 0) return nada;
 
     // --- seguridad
-    if (pr.state !== 'open' || pr.merged) return { accion: 'nada' };
+    if (pr.state !== 'open' || pr.merged) return nada;
     if (!pr.head.repo || pr.head.repo.full_name !== `${this.owner}/${this.repo}`) {
       this.log(`#${n}: viene de un fork; no se fusiona solo.`);
-      return { accion: 'nada' };
+      return nada;
     }
-    if (pr.base.ref !== this.cfg.ramaBase) { this.log(`#${n}: no va contra ${this.cfg.ramaBase}.`); return { accion: 'nada' }; }
+    if (pr.base.ref !== this.cfg.ramaBase) { this.log(`#${n}: no va contra ${this.cfg.ramaBase}.`); return nada; }
     if (!esDependabot && pr.user.login !== this.cfg.aprobador) {
       this.log(`#${n}: autor ${pr.user.login} no permitido para la fusión automática.`);
-      return { accion: 'nada' };
+      return nada;
     }
-    if ((pr.labels || []).some((l) => /no[- ]fusionar/i.test(l.name))) { this.log(`#${n}: etiqueta «no fusionar».`); return { accion: 'nada' }; }
+    if ((pr.labels || []).some((l) => /no[- ]fusionar/i.test(l.name))) { this.log(`#${n}: etiqueta «no fusionar».`); return nada; }
 
     const sha = pr.head.sha;
     const corto = sha.slice(0, 7);
+    const entrada = { n, pr, comentarios, sha };
+    const bloqueado = async (clave, texto, motivo) => {
+      await this.comentarUnaVez(pr, comentarios, `${clave}:${corto}`, texto);
+      return { ...entrada, estado: 'bloqueado', motivo };
+    };
 
     if (pr.draft) {
-      await this.comentarUnaVez(pr, comentarios, `borrador:${corto}`, 'No lo fusiono automáticamente: el PR está en borrador. Márcalo como listo para revisar y vuelve a aprobarlo.');
-      return { accion: 'bloqueado' };
+      return bloqueado('borrador', 'No lo fusiono automáticamente: el PR está en borrador. Márcalo como listo para revisar y vuelve a aprobarlo.', 'borrador');
     }
 
     // --- vigencia de la aprobación
@@ -366,78 +444,142 @@ class Fusion {
       ? (indice.has(a.commitId) && indice.get(a.commitId) >= idx)
       : a.fecha > momento));
     if (validas.length === 0) {
-      await this.comentarUnaVez(pr, comentarios, `aprobacion-antigua:${corto}`,
-        `No lo fusiono automáticamente: la aprobación de Juanma es anterior al último cambio de código (${fechaLegible(momento)}). Hace falta aprobarlo de nuevo.`);
-      return { accion: 'bloqueado' };
+      return bloqueado('aprobacion-antigua',
+        `No lo fusiono automáticamente: la aprobación de Juanma es anterior al último cambio de código (${fechaLegible(momento)}). Hace falta aprobarlo de nuevo.`,
+        'aprobación anterior al último commit');
     }
     validas.sort((a, b) => b.fecha - a.fecha);
-    const aprobacion = validas[0];
+    entrada.aprobacion = validas[0];
+    entrada.validas = validas;
+    entrada.urgenteAprobado = validas.some((a) => RE_URGENTE.test(a.texto || ''));
 
     const cambiosPedidos = revisiones.some((r) => r.user && r.user.login === this.cfg.aprobador
-      && r.state === 'CHANGES_REQUESTED' && new Date(r.submitted_at) > aprobacion.fecha);
-    if (cambiosPedidos) { this.log(`#${n}: Juanma pidió cambios después de aprobar.`); return { accion: 'nada' }; }
+      && r.state === 'CHANGES_REQUESTED' && new Date(r.submitted_at) > entrada.aprobacion.fecha);
+    if (cambiosPedidos) { this.log(`#${n}: Juanma pidió cambios después de aprobar.`); return nada; }
+
+    const ficheros = await this.pag('GET /repos/{owner}/{repo}/pulls/{pull_number}/files', { pull_number: n });
+    entrada.orden = datosOrden(pr, ficheros, validas);
 
     // --- pasos manuales en producción
     if (this.cfg.exigirPasosManuales) {
-      const ficheros = await this.pag('GET /repos/{owner}/{repo}/pulls/{pull_number}/files', { pull_number: n });
       const pasos = pasosManuales(pr.body, ficheros);
       if (pasos.hay && !validas.some((a) => confirmaPasosManuales(a.texto))) {
-        await this.comentarUnaVez(pr, comentarios, `pasos-manuales:${corto}`,
-          `No lo fusiono automáticamente: ${pasos.motivo}. Espera a Juanma: cuando estén hechos, aprueba con «aprobado, hecho» (o fusiona a mano).`);
-        return { accion: 'bloqueado' };
+        return bloqueado('pasos-manuales',
+          `No lo fusiono automáticamente: ${pasos.motivo}. Espera a Juanma: cuando estén hechos, aprueba con «aprobado, hecho» (o fusiona a mano).`,
+          'pasos manuales sin confirmar');
       }
     }
 
+    // --- workflows sin FUSION_TOKEN: no bloquea la cola, lo fusiona Juanma
+    if (!this.cfg.usaPat && ficheros.some((f) => /^\.github\/workflows\//.test(f.filename))) {
+      await this.comentarUnaVez(pr, comentarios, `manual-workflows:${corto}`,
+        'Este PR cambia ficheros de `.github/workflows` y, sin el secreto FUSION_TOKEN, el token de Actions no puede fusionarlo: **lo fusiona Juanma a mano**. La cola de fusión sigue con los demás PR.');
+      return { ...entrada, estado: 'manual', motivo: 'cambia .github/workflows (fusión a mano)' };
+    }
+
     // --- conflictos
-    if (pr.mergeable === null || pr.mergeable === undefined) { this.log(`#${n}: GitHub aún calcula si se puede fusionar.`); return { accion: 'esperar' }; }
+    if (pr.mergeable === null || pr.mergeable === undefined) { this.log(`#${n}: GitHub aún calcula si se puede fusionar.`); return { ...entrada, estado: 'esperar' }; }
     if (pr.mergeable === false || pr.mergeable_state === 'dirty') {
-      await this.comentarUnaVez(pr, comentarios, `conflicto:${corto}`,
-        `No lo fusiono automáticamente: tiene conflictos con \`${this.cfg.ramaBase}\`. Hay que resolverlos en la rama (y, si cambia código, volver a aprobar).`);
-      return { accion: 'bloqueado' };
+      return bloqueado('conflicto',
+        `No lo fusiono automáticamente: tiene conflictos con \`${this.cfg.ramaBase}\`. Hay que resolverlos en la rama (y, si cambia código, volver a aprobar).`,
+        'conflictos');
     }
 
     // --- al día con master
     const cmp = (await this.req('GET /repos/{owner}/{repo}/compare/{basehead}', { basehead: `${this.cfg.ramaBase}...${sha}`, per_page: 1 })).data;
-    if (cmp.behind_by > 0) {
-      this.log(`#${n}: va ${cmp.behind_by} commit(s) por detrás de ${this.cfg.ramaBase}; se pone al día.`);
-      if (this.cfg.simulacro) return { accion: 'actualizada' };
-      try {
-        await this.req('PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch', { pull_number: n, expected_head_sha: sha });
-      } catch (e) {
-        await this.comentarUnaVez(pr, comentarios, `actualizar:${corto}`,
-          `No lo fusiono automáticamente: no he podido poner la rama al día con \`${this.cfg.ramaBase}\` (${e.message}). Hay que integrar \`${this.cfg.ramaBase}\` a mano.`);
-        return { accion: 'bloqueado' };
-      }
-      // Con GITHUB_TOKEN el push de update-branch no lanza el CI: en la siguiente
-      // ejecución, si el nuevo commit no tiene CI, se lanza con workflow_dispatch.
-      return { accion: 'actualizada' };
-    }
+    if (cmp.behind_by > 0) return { ...entrada, estado: 'detras', detras: cmp.behind_by };
 
     // --- CI del PR
     const ci = await this.estadoCi(sha);
-    if (ci.estado === 'falta') {
-      await this.lanzarCi(pr.head.ref, sha);
-      return { accion: 'esperar' };
-    }
-    if (ci.estado === 'en_curso') { this.log(`#${n}: CI en curso en ${corto}.`); return { accion: 'esperar' }; }
+    if (ci.estado === 'falta') return { ...entrada, estado: 'sin_ci' };
+    if (ci.estado === 'en_curso') return { ...entrada, estado: 'ci_en_curso' };
     if (ci.estado === 'rojo') {
-      await this.comentarUnaVez(pr, comentarios, `ci-rojo:${corto}`,
-        `No lo fusiono automáticamente: el CI «${this.cfg.checkCi}» no está en verde en el último commit (${corto}, resultado: ${ci.run.conclusion}).`);
-      return { accion: 'bloqueado' };
+      return bloqueado('ci-rojo',
+        `No lo fusiono automáticamente: el CI «${this.cfg.checkCi}» no está en verde en el último commit (${corto}, resultado: ${ci.run.conclusion}).`,
+        'CI en rojo');
     }
+    return { ...entrada, estado: 'listo' };
+  }
 
-    // --- CI de master
-    if (estadoBase.estado === 'en_curso' || estadoBase.estado === 'falta') {
-      this.log(`#${n}: listo, pero el CI de ${this.cfg.ramaBase} no ha terminado; se espera.`);
-      return { accion: 'esperar' };
-    }
-    if (estadoBase.estado === 'rojo' && !validas.some((a) => RE_URGENTE.test(a.texto))) {
-      await this.comentarUnaVez(pr, comentarios, `base-rojo:${estadoBase.sha.slice(0, 7)}`,
-        `No lo fusiono automáticamente: el CI de \`${this.cfg.ramaBase}\` está en rojo y no se acumulan cambios encima. Si este PR es el arreglo, apruébalo con «aprobado, urgente».`);
-      return { accion: 'bloqueado' };
-    }
+  // ------------------------------------------------------------ dependencias
 
-    return { accion: 'listo', pr, aprobacion };
+  /** Devuelve la lista de dependencias abiertas («#N» o «#PR (issue #N)»). */
+  async dependenciasAbiertas(e, abiertos) {
+    const propias = new Set([e.n, ...issuesQueCierra(e.pr.body)]);
+    const pendientes = [];
+    for (const num of referenciasDependencia(e.pr.body)) {
+      if (propias.has(num)) continue;
+      if (abiertos.some((p) => p.number === num)) { pendientes.push({ pr: num, texto: `#${num}` }); continue; }
+      const cierra = abiertos.find((p) => p.number !== e.n && issuesQueCierra(p.body).includes(num));
+      if (cierra) { pendientes.push({ pr: cierra.number, texto: `#${cierra.number} (issue #${num})` }); continue; }
+      try {
+        const { data } = await this.req('GET /repos/{owner}/{repo}/issues/{issue_number}', { issue_number: num });
+        if (data.state === 'open') pendientes.push({ pr: null, texto: `#${num}` });
+      } catch (err) { /* número inexistente: se ignora */ }
+    }
+    return pendientes;
+  }
+
+  // ------------------------------------------------------------ master y Heroku
+
+  async estadoBase() {
+    const { data } = await this.req('GET /repos/{owner}/{repo}/commits/{ref}', { ref: this.cfg.ramaBase });
+    const sha = data.sha;
+    const ci = await this.estadoCi(sha);
+    return { ...ci, sha };
+  }
+
+  /** Estado del último despliegue de Heroku del commit de master: ok | pendiente | fallo | sin_despliegue. */
+  async estadoDespliegue(base) {
+    try {
+      const { data } = await this.req('GET /repos/{owner}/{repo}/deployments', { environment: this.cfg.entornoDespliegue, per_page: 10 });
+      const dep = (data || []).find((d) => d.sha === base.sha);
+      if (!dep) {
+        const fin = base.run && base.run.completed_at;
+        if (base.estado === 'verde' && fin && (Date.now() - new Date(fin).getTime()) > this.cfg.esperaDespliegueMin * 60000) {
+          return { estado: 'sin_despliegue' };
+        }
+        return { estado: 'pendiente', detalle: 'Heroku aún no ha empezado a desplegar el commit de master' };
+      }
+      const st = (await this.req('GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses', { deployment_id: dep.id, per_page: 1 })).data;
+      const estado = st && st[0] ? st[0].state : 'pending';
+      if (estado === 'success' || estado === 'inactive') return { estado: 'ok' };
+      if (estado === 'failure' || estado === 'error') return { estado: 'fallo', detalle: estado };
+      return { estado: 'pendiente', detalle: `despliegue ${estado}` };
+    } catch (e) {
+      this.core.warning(`No se pudo leer el despliegue de Heroku (${e.message}); no se bloquea por ello.`);
+      return { estado: 'sin_despliegue' };
+    }
+  }
+
+  async avisarDespliegueFallido(base) {
+    try {
+      const { data } = await this.req('GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls', { commit_sha: base.sha });
+      const ultimo = (data || []).find((p) => p.merged_at);
+      if (!ultimo) return;
+      const comentarios = await this.pag('GET /repos/{owner}/{repo}/issues/{issue_number}/comments', { issue_number: ultimo.number });
+      await this.comentarUnaVez(ultimo, comentarios, `despliegue-fallido:${base.sha.slice(0, 7)}`,
+        `El despliegue en Heroku (\`${this.cfg.entornoDespliegue}\`) del commit ${base.sha.slice(0, 7)} de \`${this.cfg.ramaBase}\` ha fallado. La fusión automática no fusiona nada más hasta que haya un despliegue correcto; el PR de arreglo o reversión se fusiona con «aprobado, urgente».`);
+    } catch (e) {
+      this.core.warning(`No se pudo avisar del despliegue fallido: ${e.message}`);
+    }
+  }
+
+  // ------------------------------------------------------------ escritura en la cola
+
+  /** Comentario de posición en la cola: uno por PR, se edita (no se repite). */
+  async comentarioCola(e, texto, { crear = true } = {}) {
+    const m = marcador('cola');
+    const cuerpo = `${m}\n${texto}${PIE_CLAUDE}`;
+    const existente = e.comentarios.find((c) => (c.body || '').includes(m));
+    if (existente && existente.body === cuerpo) return;
+    if (!existente && !crear) return;
+    if (this.cfg.simulacro) { this.log(`[simulacro] #${e.n}: ${texto.split('\n')[0]}`); return; }
+    if (existente) {
+      await this.req('PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}', { comment_id: existente.id, body: cuerpo });
+    } else {
+      await this.req('POST /repos/{owner}/{repo}/issues/{issue_number}/comments', { issue_number: e.n, body: cuerpo });
+    }
   }
 
   async fusionar(pr, aprobacion, comentarios, trello) {
@@ -468,50 +610,160 @@ class Fusion {
     return true;
   }
 
-  async estadoBase() {
-    const { data } = await this.req('GET /repos/{owner}/{repo}/commits/{ref}', { ref: this.cfg.ramaBase });
-    const sha = data.sha;
-    const ci = await this.estadoCi(sha);
-    return { ...ci, sha };
+  /** ¿Se puede fusionar ahora la cabeza de la cola? */
+  async puerta(e, base, despliegue) {
+    if (base.estado === 'en_curso' || base.estado === 'falta') return { ok: false, motivo: `esperando al CI de ${this.cfg.ramaBase}` };
+    if (base.estado === 'rojo' && !e.urgenteAprobado) {
+      await this.comentarUnaVez(e.pr, e.comentarios, `base-rojo:${base.sha.slice(0, 7)}`,
+        `No lo fusiono automáticamente: el CI de \`${this.cfg.ramaBase}\` está en rojo y no se acumulan cambios encima. Si este PR es el arreglo, apruébalo con «aprobado, urgente».`);
+      return { ok: false, motivo: `CI de ${this.cfg.ramaBase} en rojo` };
+    }
+    if (despliegue.estado === 'pendiente') return { ok: false, motivo: `esperando al despliegue de Heroku (${despliegue.detalle})` };
+    if (despliegue.estado === 'fallo' && !e.urgenteAprobado) {
+      await this.avisarDespliegueFallido(base);
+      return { ok: false, motivo: 'el último despliegue de Heroku falló' };
+    }
+    return { ok: true };
   }
+
+  // ------------------------------------------------------------ la ejecución
 
   async ejecutar() {
     const trello = await this.leerTrello();
-    let base = await this.estadoBase();
+    const base = await this.estadoBase();
     if (base.estado === 'falta') {
       // Red de seguridad: un commit de master sin CI (p. ej. fusión con GITHUB_TOKEN).
       try { await this.lanzarCi(this.cfg.ramaBase, base.sha); } catch (e) { this.core.warning(`No se pudo lanzar el CI de ${this.cfg.ramaBase}: ${e.message}`); }
     }
-    this.log(`CI de ${this.cfg.ramaBase} (${base.sha.slice(0, 7)}): ${base.estado}.`);
+    const despliegue = await this.estadoDespliegue(base);
+    this.log(`${this.cfg.ramaBase} (${base.sha.slice(0, 7)}): CI ${base.estado}, despliegue en ${this.cfg.entornoDespliegue} ${despliegue.estado}.`);
 
-    let abiertos = await this.pag('GET /repos/{owner}/{repo}/pulls', { state: 'open', base: this.cfg.ramaBase });
-    if (this.cfg.prSolo) abiertos = abiertos.filter((p) => p.number === this.cfg.prSolo);
+    const abiertos = await this.pag('GET /repos/{owner}/{repo}/pulls', { state: 'open', base: this.cfg.ramaBase });
+    const aEvaluar = this.cfg.prSolo ? abiertos.filter((p) => p.number === this.cfg.prSolo) : abiertos;
 
-    const listos = [];
-    for (const p of abiertos) {
+    const entradas = [];
+    for (const p of aEvaluar) {
       try {
-        const r = await this.evaluar(p, trello, base);
-        if (r.accion !== 'nada') this.log(`#${p.number}: ${r.accion}`);
-        if (r.accion === 'listo') listos.push(r);
-      } catch (e) {
-        this.core.warning(`#${p.number}: error al evaluar (${e.message})`);
+        const e = await this.evaluar(p, trello);
+        if (e.estado !== 'nada') { this.log(`#${p.number}: ${e.estado}${e.motivo ? ` (${e.motivo})` : ''}`); entradas.push(e); }
+      } catch (err) {
+        this.core.warning(`#${p.number}: error al evaluar (${err.message})`);
       }
     }
-    // De uno en uno: se fusiona como mucho uno por ejecución, el aprobado antes.
-    listos.sort((a, b) => a.aprobacion.fecha - b.aprobacion.fecha);
-    for (const r of listos) {
-      const comentarios = await this.pag('GET /repos/{owner}/{repo}/issues/{issue_number}/comments', { issue_number: r.pr.number });
-      if (await this.fusionar(r.pr, r.aprobacion, comentarios, trello)) break;
+
+    // --- la cola: aprobados que no están bloqueados, en orden
+    const cola = entradas.filter((e) => !['bloqueado', 'manual'].includes(e.estado)).sort(compararCola);
+    for (const e of cola) e.dependencias = await this.dependenciasAbiertas(e, abiertos);
+    this.cola = cola;
+    this.fuera = entradas.filter((e) => ['bloqueado', 'manual'].includes(e.estado));
+
+    // --- fusionar como mucho uno: el primero sin dependencias abiertas que esté listo.
+    // Si el primero está esperando algo pasajero (CI, ponerse al día), se le espera;
+    // si un intento de fusión falla, se pasa al siguiente.
+    let fusionado = null;
+    for (const e of cola) {
+      if (e.dependencias.length) continue;
+      if (e.estado !== 'listo') { e.nota = 'primero de la cola; esperando a que esté listo'; break; }
+      const p = await this.puerta(e, base, despliegue);
+      if (!p.ok) { e.nota = p.motivo; break; }
+      if (await this.fusionar(e.pr, e.aprobacion, e.comentarios, trello)) { fusionado = e; e.nota = 'fusionado en esta ejecución'; break; }
+      e.estado = 'bloqueado';
+      e.motivo = 'la fusión falló';
     }
+
+    // --- poner al día / lanzar CI, en orden y como mucho maxParalelo a la vez.
+    // Tras una fusión se deja para la siguiente ejecución (master acaba de cambiar).
+    if (!fusionado) {
+      let activos = cola.filter((e) => e.estado === 'ci_en_curso').length;
+      for (const e of cola) {
+        if (activos >= this.cfg.maxParalelo) break;
+        if (e.dependencias.length) continue;
+        if (e.estado === 'detras') {
+          this.log(`#${e.n}: va ${e.detras} commit(s) por detrás de ${this.cfg.ramaBase}; se pone al día.`);
+          activos++;
+          if (this.cfg.simulacro) continue;
+          try {
+            await this.req('PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch', { pull_number: e.n, expected_head_sha: e.sha });
+            e.nota = 'puesta al día con master; esperando al CI';
+            // Con GITHUB_TOKEN el push de update-branch no lanza el CI: en la siguiente
+            // ejecución, si el nuevo commit no tiene CI, se lanza con workflow_dispatch.
+          } catch (err) {
+            activos--;
+            e.estado = 'bloqueado';
+            e.motivo = 'no se pudo poner al día';
+            await this.comentarUnaVez(e.pr, e.comentarios, `actualizar:${e.sha.slice(0, 7)}`,
+              `No lo fusiono automáticamente: no he podido poner la rama al día con \`${this.cfg.ramaBase}\` (${err.message}). Hay que integrar \`${this.cfg.ramaBase}\` a mano.`);
+          }
+        } else if (e.estado === 'sin_ci') {
+          activos++;
+          await this.lanzarCi(e.pr.head.ref, e.sha);
+          e.nota = 'CI lanzado';
+        }
+      }
+    }
+
+    // --- visibilidad: comentario de posición (se edita) y avisos de dependencias
+    const enCola = cola.filter((e) => !['bloqueado', 'manual'].includes(e.estado));
+    for (let i = 0; i < enCola.length; i++) {
+      const e = enCola[i];
+      if (e === fusionado) continue;
+      if (e.dependencias.length) {
+        const deps = e.dependencias.map((d) => d.texto).join(', ');
+        await this.comentarUnaVez(e.pr, e.comentarios, `depende:${e.dependencias.map((d) => d.texto.split(' ')[0]).join('-')}`,
+          `En espera: depende de ${deps}. Se fusionará cuando ${e.dependencias.length > 1 ? 'estén cerrados' : 'esté cerrado'}.`);
+        e.nota = `depende de ${deps}`;
+      }
+      const antes = enCola.slice(0, i).filter((x) => x !== fusionado).map((x) => `#${x.n}`);
+      const pos = antes.length + 1;
+      const total = enCola.filter((x) => x !== fusionado).length;
+      const texto = `**Cola de fusión:** posición ${pos} de ${total}${antes.length ? ` — antes van ${antes.join(', ')}` : ''}.\n`
+        + `Motivo del orden: ${e.orden.motivos.join(' · ')}.\n`
+        + `Estado: ${ESTADOS[e.estado] || e.estado}${e.nota ? ` (${e.nota})` : ''}.\n\n`
+        + '_Orden: urgentes → dependencias («Depende de #N») → infraestructura → scripts de BD por versión → número de encargo. Este comentario se actualiza solo._';
+      await this.comentarioCola(e, texto);
+    }
+    for (const e of entradas.filter((x) => ['bloqueado', 'manual'].includes(x.estado))) {
+      if (!e.comentarios) continue;
+      await this.comentarioCola(e, `**Fuera de la cola de fusión**: ${e.motivo || e.estado}. Volverá a entrar cuando se resuelva (ver el aviso de arriba).`, { crear: false });
+    }
+    this.cola = enCola;
+    this.fuera = entradas.filter((x) => ['bloqueado', 'manual'].includes(x.estado));
+    this.fusionado = fusionado;
     return this.resumen;
   }
+
+  /** Filas para el resumen del job. */
+  filasResumen() {
+    const filas = [[
+      { data: 'Posición', header: true }, { data: 'PR', header: true }, { data: 'Estado', header: true }, { data: 'Motivo del orden', header: true },
+    ]];
+    (this.cola || []).forEach((e, i) => filas.push([String(i + 1), `#${e.n}`, `${ESTADOS[e.estado] || e.estado}${e.nota ? ` (${e.nota})` : ''}`, e.orden.motivos.join(' · ')]));
+    (this.fuera || []).forEach((e) => filas.push(['fuera', `#${e.n}`, e.motivo || e.estado, e.orden ? e.orden.motivos.join(' · ') : '']));
+    return filas;
+  }
 }
+
+const ESTADOS = {
+  esperar: 'GitHub calcula si se puede fusionar',
+  detras: 'por detrás de master',
+  sin_ci: 'sin CI en el último commit',
+  ci_en_curso: 'CI en curso',
+  listo: 'listo para fusionar',
+  bloqueado: 'bloqueado',
+  manual: 'fusión a mano',
+};
 
 async function main({ github, context, core, getOctokit }) {
   const f = new Fusion({ github, context, core, getOctokit, env: process.env });
   const resumen = await f.ejecutar();
   if (core.summary) {
-    await core.summary.addHeading('Fusión automática').addList(resumen.length ? resumen : ['Sin cambios.']).write();
+    core.summary.addHeading('Fusión automática');
+    if ((f.cola || []).length || (f.fuera || []).length) {
+      core.summary.addHeading('Cola de fusión', 3).addTable(f.filasResumen());
+    } else {
+      core.summary.addRaw('No hay PR aprobados en la cola.', true);
+    }
+    await core.summary.addHeading('Registro', 3).addList(resumen.length ? resumen : ['Sin cambios.']).write();
   }
 }
 
@@ -520,4 +772,8 @@ module.exports.Fusion = Fusion;
 module.exports.esTextoAprobacion = esTextoAprobacion;
 module.exports.confirmaPasosManuales = confirmaPasosManuales;
 module.exports.pasosManuales = pasosManuales;
+module.exports.referenciasDependencia = referenciasDependencia;
+module.exports.issuesQueCierra = issuesQueCierra;
+module.exports.datosOrden = datosOrden;
+module.exports.compararCola = compararCola;
 module.exports.config = config;
