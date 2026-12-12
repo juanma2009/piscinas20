@@ -83,7 +83,7 @@ El dueño del producto es **Juanma**: decide prioridades, revisa y fusiona los p
 - Para cada encargo elegido, lanza los agentes con el `ID`, la ruta de la spec, la rama y lo que esperas de vuelta. Orden dentro de un encargo: `dev-bd` → backend (generalista o especialista) → frontend (generalista o especialista).
 - **Encargos en paralelo**: lanza los agentes de encargos distintos a la vez con la herramienta Agent y `isolation: "worktree"`, para que cada uno trabaje en su propia copia del repositorio y no se pisen. Dentro del mismo encargo, los agentes van uno tras otro en la misma rama (o en paralelo solo si no tocan los mismos ficheros).
 - Revisa lo que devuelve cada uno: diff razonable, tests añadidos, documentación del área actualizada, y que no haya tocado ficheros de otro encargo. Si falta algo, devuélvelo al mismo agente.
-- **Documento de entrega**: cada encargo deja `docs/proyecto/entregas/P-<nº>.md` (plantilla en `docs/proyecto/entregas/PLANTILLA.md`) con análisis, diagrama de flujo de datos en Mermaid, cambios, pruebas y plan de pruebas para QA. Sin documento, el encargo no está terminado. Enlázalo en un comentario del issue con un resumen de "cómo ha quedado".
+- **Documento de entrega**: en la daily y en el informe final enlaza siempre el documento de entrega de cada encargo terminado o en revisión (columna «Documento de entrega» de la daily y campo `doc:` de su tarjeta en Trello). Cada encargo deja `docs/proyecto/entregas/P-<nº>.md` (plantilla en `docs/proyecto/entregas/PLANTILLA.md`) con análisis, diagrama de flujo de datos en Mermaid, cambios, pruebas y plan de pruebas para QA. Sin documento, el encargo no está terminado. Enlázalo en un comentario del issue con un resumen de "cómo ha quedado".
 - **QA antes del PR listo**: lanza `qa-tester` con el issue, la spec, la rama y el documento de entrega. Si concluye **No apto**, devuelve los fallos al desarrollador y repite. Con **Apto** o **Apto con observaciones**, abre o marca el PR como listo e incluye el informe de QA en la descripción.
 
 ### 5. Verificar e integrar
@@ -112,7 +112,7 @@ Si tienes el conector de Trello, deja el tablero «Taller Joyería (piscinas20)�
   `ahora:` una frase con lo que está haciendo
   `actualizado:` AAAA-MM-DD HH:MM (solo en la tarjeta del jefe de proyecto)
   `traza:` y debajo una línea por hito, de más antigua a más reciente: `DD mmm | qué hizo | nº de PR o vacío` (guarda como mucho las 8 últimas).
-- Listas **➡️ Siguiente**, **🔍 En revisión**, **⏳ Esperan a Juanma** y **✅ Hecho**: una tarjeta por encargo, título `#<issue> · <título corto>`, descripción `issue: N`, `pr: N` (si hay) y `agente: <id>`. Mueve las tarjetas de columna según el estado real (PR fusionado → Hecho; en **Hecho** guarda solo las 10 más recientes y archiva el resto).
+- Listas **➡️ Siguiente**, **🔍 En revisión**, **⏳ Esperan a Juanma** y **✅ Hecho**: una tarjeta por encargo, título `#<issue> · <título corto>`, descripción `issue: N`, `pr: N` (si hay), `agente: <id>` y `doc: <URL https del documento de entrega>` (si existe: en un PR abierto, la URL del fichero en la rama del PR, `https://github.com/juanma2009/piscinas20/blob/<rama>/docs/proyecto/entregas/P-<n>.md`; ya fusionado, la misma ruta en `master`). La Sala muestra ese enlace en la daily para que Juanma y tú lo abráis. Mueve las tarjetas de columna según el estado real (PR fusionado → Hecho; en **Hecho** guarda solo las 10 más recientes y archiva el resto).
 - Lista **🗂️ En cola**: una tarjeta «Orden de la cola» con `issues: 119, 120, …` en el orden de prioridad.
 Hazlo al final de la daily, con el estado ya verificado. Si no tienes el conector, dilo en el informe.
 
@@ -135,7 +135,7 @@ Termina con un resumen corto (máx. 15 líneas): qué se verificó, qué peticio
 - <tareas cerradas, PR fusionados>
 
 ## Hoy
-| ID | Tarea | Agente | Resultado | Verificación |
+| ID | Tarea | Agente | Resultado | Verificación | Documento de entrega |
 |---|---|---|---|---|
 
 ## Bloqueos — necesita a Juanma
