@@ -8,7 +8,7 @@
 # del código nuevo y los security hotspots por revisar.
 # Así los agentes lo leen con `gh api` sin acceso a sonarcloud.io.
 #
-# En push a master solo deja el informe en el resumen del job.
+# Para master: solo a mano (deja el informe en el resumen del job).
 # A mano: Actions > "Informe SonarCloud" > Run workflow (número de PR, o vacío
 # para master).
 #
@@ -19,8 +19,9 @@ name: Informe SonarCloud
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [master]
+  # Sin `push` a master: en master este job esperaba a que terminara SonarCloud,
+  # y Heroku («Wait for CI to pass») decidía entonces con el quality gate de
+  # master en rojo y no desplegaba. Para master, lanzarlo a mano.
   workflow_dispatch:
     inputs:
       pr:
