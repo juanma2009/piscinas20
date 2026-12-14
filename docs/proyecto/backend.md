@@ -48,6 +48,7 @@ _Generado del código el 2026-12-07 (actualizado el 2026-12-08, P-126; 2026-12-1
 | `SuscripcionController` | — |
 | `UserController` | — |
 | `UserRegistrationRestController` | /api/users (solo ADMIN de empresa; errores JSON con `UserApiErrorAdvice`, P-145) |
+| `VersionController` | /version (público; solo `{"commit": "<sha>"}` de la versión activa, desde `HEROKU_SLUG_COMMIT`/`SOURCE_VERSION`, o `desconocido`; P-180) |
 | `WorkshopController` | /workshop |
 
 ## Servicios (`models/service/`)

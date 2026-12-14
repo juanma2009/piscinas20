@@ -41,4 +41,11 @@ class AccessModeFilterTest {
         filter.doFilter(new MockHttpServletRequest("POST", "/verify_2fa/reenviar"), new MockHttpServletResponse(), chain);
         verify(chain, times(2)).doFilter(any(), any());
     }
+
+    @Test
+    void superadminPortAllowsVersion() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        new AccessModeFilter("superadmin").doFilter(new MockHttpServletRequest("GET", "/version"), new MockHttpServletResponse(), chain);
+        verify(chain).doFilter(any(), any());
+    }
 }
