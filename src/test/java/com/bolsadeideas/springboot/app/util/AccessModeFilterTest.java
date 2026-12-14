@@ -42,6 +42,13 @@ class AccessModeFilterTest {
         verify(chain, times(2)).doFilter(any(), any());
     }
 
+    @Test
+    void superadminPortAllowsVersion() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        new AccessModeFilter("superadmin").doFilter(new MockHttpServletRequest("GET", "/version"), new MockHttpServletResponse(), chain);
+        verify(chain).doFilter(any(), any());
+    }
+
     // P-134: la página de roles vive en /superadmin/roles; /admin/roles deja de existir
     @Test
     void rolesSoloEnLaInstanciaSuperadmin() throws Exception {

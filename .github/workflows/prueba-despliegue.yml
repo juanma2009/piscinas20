@@ -1,0 +1,69 @@
+# Prueba automática de la app tras cada despliegue en Heroku (encargo #180).
+# Guía: docs/guias/prueba-despliegue.md
+#
+# Se lanza cuando Heroku marca un despliegue del entorno «taller» como success
+# (deployment_status) y a mano. Comprueba sin iniciar sesión ni tocar datos:
+# versión activa, /login, estáticos, ruta protegida y /superadmin (404).
+#
+# IMPORTANTE (#177): el check de este workflow queda en el commit de master y
+# un check en rojo bloquearía el «Wait for CI» de Heroku en ese commit. Por eso
+# el job termina SIEMPRE en verde: los fallos se avisan con un issue urgente,
+# avisos (warnings) y el resumen del job.
+name: Prueba tras el despliegue
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit que debería estar activo (vacío = no comprobarlo)"
+        required: false
+        default: ""
+      simulacro:
+        description: "Simulacro: comprueba pero no abre issues"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: prueba-despliegue
+  cancel-in-progress: false
+
+permissions:
+  contents: read   # descargar el script
+  issues: write    # abrir el issue urgente si algo falla
+
+jobs:
+  probar:
+    name: Probar la app desplegada
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Solo despliegues correctos del entorno de producción (no las review apps).
+    if: >-
+      github.repository == 'juanma2009/piscinas20' && (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.deployment_status.state == 'success' &&
+          github.event.deployment.environment == 'taller'
+        )
+      )
+    steps:
+      - name: Descargar el script (rama por defecto)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Comprobar la app
+        uses: actions/github-script@v7
+        env:
+          APP_URL: https://taller-92fe56841c15.herokuapp.com
+          ENTORNO: taller
+          COMMIT_ESPERADO: ${{ github.event.deployment.sha || github.event.inputs.commit }}
+          SIMULACRO: ${{ github.event.inputs.simulacro }}
+          # Hasta 10 minutos esperando a que la versión nueva esté activa.
+          ESPERA_MAX_SEG: "600"
+        with:
+          script: |
+            const main = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/prueba-despliegue.js`);
+            await main({ github, context, core });

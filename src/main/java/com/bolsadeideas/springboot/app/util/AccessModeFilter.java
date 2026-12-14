@@ -34,7 +34,7 @@ public class AccessModeFilter extends OncePerRequestFilter {
     private boolean isSuperadminPath(String path) {
         return path.equals("/login") || path.equals("/logout") || path.equals("/verify_2fa")
                 || path.equals("/verify_2fa/reenviar")
-                || path.equals("/error") || path.equals("/favicon.ico")
+                || path.equals("/error") || path.equals("/version") || path.equals("/favicon.ico")
                 || path.equals("/style.css") || path.equals("/sw.js")
                 || path.equals("/superadmin") || path.startsWith("/superadmin/")
                 || path.startsWith("/css/") || path.startsWith("/js/")

@@ -33,6 +33,8 @@ public class SecurityConfig {
                 .authorizeRequests()
                 .antMatchers("/css/**", "/js/**", "/images/**", "/admin/dist/**", "/admin/plugins/**", "/style.css", "/sw.js", "/favicon.ico").permitAll()
                 .antMatchers("/login", "/logout", "/signup", "/activar-cuenta**").permitAll()
+                // P-180: página de error (para que un 404 no acabe en el login) y versión desplegada
+                .antMatchers("/error", "/version").permitAll()
                 .antMatchers("/suscripcion/**").authenticated()
                 .antMatchers("/empresa/perfil/**").hasRole("ADMIN")
                 .antMatchers("/admin/dashboard-gestion/**").hasAnyRole("ADMIN", "USER")

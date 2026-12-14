@@ -72,4 +72,4 @@ jobs:
           node-version: "20"
 
       - name: Pruebas de la fusión automática y de urgentes de la Sala (sin red)
-        run: node --test .github/scripts/fusion-automatica.test.js .github/scripts/urgentes-sala.test.js
+        run: node --test .github/scripts/fusion-automatica.test.js .github/scripts/urgentes-sala.test.js .github/scripts/prueba-despliegue.test.js
