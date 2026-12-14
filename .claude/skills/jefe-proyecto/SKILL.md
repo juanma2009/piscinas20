@@ -52,6 +52,8 @@ El dueño del producto es **Juanma**: decide prioridades, revisa y **aprueba** l
 
 ## Atender urgentes (rutina horaria)
 Una sesión programada del jefe de proyecto, **cada hora en horario laboral**, atiende las decisiones urgentes (p. ej. las de una reunión de urgencia en la Sala). No es una daily: no escribe acta ni toca backlog salvo la línea del encargo.
+0. **Lanza los workflows de la Sala** (el cron `*/10` de GitHub casi no se ejecuta; el cron queda como respaldo, P-182). Antes de nada:
+   `gh api -X POST repos/juanma2009/piscinas20/actions/workflows/urgentes-sala.yml/dispatches -f ref=master` y lo mismo con `fusion-automatica.yml`. Con los inputs por defecto (`simulacro` false, `pr` vacío) actúan de verdad. Si falla (sin permiso, 403/404), no pares: sigue con el paso 1 y anótalo en el informe de la rutina.
 1. **Lista los urgentes pendientes**: issues abiertos con las etiquetas `urgente` y `jefe-proyecto` (`gh api 'repos/juanma2009/piscinas20/issues?labels=urgente,jefe-proyecto&state=open'`), de `juanma2009` o `desde-sala` válidos (ver «De dónde salen las peticiones»). Descarta los que ya tienen un PR abierto que los cierra (`Closes #N` en el cuerpo de un PR abierto) o un comentario «En curso:» de una rutina anterior.
 2. **Como mucho 2 por ejecución**, del más antiguo al más nuevo. Los urgentes **sí pueden saltarse** el límite de 4 PR esperando revisión; el límite de 3 encargos en paralelo de la daily no se aplica aquí, pero no lances dos encargos que toquen los mismos ficheros sensibles.
 3. Para cada uno:

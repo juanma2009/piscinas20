@@ -50,3 +50,5 @@ La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga J
 | T-013 | ⚪ | `Pedido.fechaEnvioSms` es `DATE`: se pierde la hora del envío del SMS; pasarla a `TIMESTAMP` | BD | dev-bd | Pendiente | Detectado en P-126. |
 | T-014 | 🟡 | `/configuracion` lo puede abrir cualquier usuario autenticado (solo los mensajes al cliente exigen ADMIN) | backend | dev-backend | Pendiente | Encaja en P-121 (roles). |
 | T-015 | 🟡 | Al actualizar un pedido se responde `success: true` aunque falle `pedidoService.save` (el error va a un flash que no se ve) | backend + frontend | dev-backend | Pendiente | Detectado en P-126. |
+
+| P-182 | 🟡 | La rutina horaria lanza «Urgentes de la Sala» y «Fusión automática» con `workflow_dispatch` (el cron casi no corre) | proceso | jefe-proyecto | En revisión | Cron como respaldo. Entrega: entregas/P-182.md |
