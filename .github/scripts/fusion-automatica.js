@@ -32,6 +32,15 @@ const RE_PIE_CLAUDE = /Generated (by|with) \[?Claude Code/i;
 const RE_APROBACION = /^[\s«»"'“”‘’`*_>]*(\/?aprobado|apruebo)(?![a-záéíóúñ])/i;
 const RE_SCRIPT_APLICADO = /scripts?\s+aplicados?|pasos\s+(manuales\s+)?(hechos|aplicados)|^[\s«»"'“”‘’`*_>]*\/?(aprobado|apruebo)\s*,\s*hechos?(?![a-záéíóúñ])/i;
 const RE_URGENTE = /urgente/i;
+// Excepción al QA obligatorio (P-178): «aprobado, urgente, sin QA».
+const RE_SIN_QA = /sin\s+(?:informe\s+de\s+)?qa(?![a-záéíóúñ])/i;
+// Informe de QA (P-178): comentario cuya primera línea es este marcador.
+const MARCADOR_QA = '<!-- informe-qa -->';
+// Solo cuentan líneas propias que EMPIECEN por «Commit probado» / «QA:»
+// (tolerando espacios, «>», negritas, cursivas y comillas invertidas): una
+// mención dentro de una tabla o de un texto no es el resultado (#184).
+const RE_QA_COMMIT = /^[\s>*_`]*commit\s+probado[\s*_`]*:?[\s*_`]*([0-9a-f]{7,40})(?![0-9a-z])/i;
+const RE_QA_RESULTADO = /^[\s>*_`]*QA[\s*_`]*:[\s*_`]*(no\s+apto|apto\s+con\s+observaciones|apto)(?![a-záéíóúñ])/i;
 const RE_SECCION_PASOS = /^\s*(?:#{1,6}\s*|[-*]\s+)?(?:\*\*|__)?\s*pasos manuales en producci[oó]n/i;
 const RE_NINGUNO = /^(ningun[oa]s?|no hay|no\b|nada|n\/a|-$)/i;
 const MARCADOR = 'fusion-automatica';
@@ -51,6 +60,9 @@ function config(env) {
     // lo confirma: «aprobado, hecho» (o «aprobado, script aplicado»).
     // Para no exigirlo: variable de repositorio FUSION_EXIGIR_PASOS_MANUALES=false.
     exigirPasosManuales: (env.EXIGIR_CONFIRMACION_PASOS_MANUALES || 'true') !== 'false',
+    // P-178: ningún PR se fusiona solo sin informe de QA Apto del último commit
+    // con código. Para desactivarlo (no recomendado): variable FUSION_EXIGIR_QA=false.
+    exigirQa: (env.EXIGIR_QA || 'true') !== 'false',
     prSolo: env.PR_NUMERO ? Number(env.PR_NUMERO) : null,
     // Entorno de Heroku cuyo último despliegue tiene que estar sano antes de fusionar.
     entornoDespliegue: env.ENTORNO_DESPLIEGUE || 'taller',
@@ -113,6 +125,41 @@ function fechaLegible(d) {
 function ultimoCheck(checkRuns) {
   if (!checkRuns || checkRuns.length === 0) return null;
   return [...checkRuns].sort((a, b) => new Date(b.started_at || 0) - new Date(a.started_at || 0))[0];
+}
+
+// ------------------------------------------------------ informe de QA (P-178)
+
+/**
+ * Lee un informe de QA: { commit, resultado: 'apto' | 'apto_obs' | 'no_apto' }
+ * o null si el texto no es un informe con el formato acordado (primera línea
+ * `<!-- informe-qa -->`, «Commit probado: <sha>» y «QA: Apto|Apto con
+ * observaciones|No apto»).
+ */
+function leerInformeQa(texto) {
+  const t = (texto || '').replace(/^\uFEFF/, '');
+  if (!t.trimStart().startsWith(MARCADOR_QA)) return null;
+  const commits = new Set();
+  const resultados = new Set();
+  for (const linea of t.split(/\r?\n/)) {
+    const c = RE_QA_COMMIT.exec(linea);
+    if (c) commits.add(c[1].toLowerCase());
+    const r = RE_QA_RESULTADO.exec(linea);
+    if (r) {
+      const v = r[1].toLowerCase().replace(/\s+/g, ' ');
+      resultados.add(v === 'no apto' ? 'no_apto' : (v === 'apto' ? 'apto' : 'apto_obs'));
+    }
+  }
+  // Un único commit probado; si hay varios distintos, el informe no es válido.
+  if (commits.size !== 1 || resultados.size === 0) return null;
+  const commit = [...commits][0];
+  // Varias líneas de resultado distintas: contradictorio → se trata como No apto
+  // (bloquea; no se cae a un informe anterior que dijera Apto).
+  if (resultados.size > 1) return { commit, resultado: 'no_apto', contradictorio: true };
+  return { commit, resultado: [...resultados][0] };
+}
+
+function quiereSinQa(texto) {
+  return RE_URGENTE.test(texto || '') && RE_SIN_QA.test(texto || '');
 }
 
 // ------------------------------------------------------ orden de la cola
@@ -471,6 +518,26 @@ class Fusion {
       }
     }
 
+    // --- QA obligatorio (P-178): informe Apto del último commit con código
+    if (this.cfg.exigirQa) {
+      const qa = this.estadoQa(comentarios, commits, idx);
+      entrada.sinQa = validas.some((a) => quiereSinQa(a.texto));
+      const codigo = idx >= 0 ? commits[idx].sha.slice(0, 7) : corto;
+      if (qa.estado === 'no_apto' && !entrada.sinQa) {
+        return bloqueado('qa-no-apto',
+          qa.informe.contradictorio
+            ? `No lo fusiono automáticamente: el informe de QA del commit ${qa.informe.commit.slice(0, 7)} tiene varias líneas «QA: …» con resultados distintos; se trata como **No apto**. Hay que publicar un informe con un único resultado.`
+            : `No lo fusiono automáticamente: el informe de QA del commit ${qa.informe.commit.slice(0, 7)} dice **No apto**. Hay que corregirlo y repetir QA.`,
+          'QA: No apto');
+      }
+      if (qa.estado === 'falta' && !entrada.sinQa) {
+        await this.comentarUnaVez(pr, comentarios, `falta-qa:${codigo}`,
+          `Falta el informe de QA del último commit con código (${codigo}). No lo fusiono automáticamente hasta que Raúl (QA) publique en este PR su informe (\`<!-- informe-qa -->\`, «Commit probado: ${codigo}», «QA: Apto» o «QA: Apto con observaciones»). Excepción: aprobar con «aprobado, urgente, sin QA».`);
+        return { ...entrada, estado: 'bloqueado', motivo: 'falta el informe de QA' };
+      }
+      entrada.qa = qa;
+    }
+
     // --- workflows sin FUSION_TOKEN: no bloquea la cola, lo fusiona Juanma
     if (!this.cfg.usaPat && ficheros.some((f) => /^\.github\/workflows\//.test(f.filename))) {
       await this.comentarUnaVez(pr, comentarios, `manual-workflows:${corto}`,
@@ -500,6 +567,31 @@ class Fusion {
         'CI en rojo');
     }
     return { ...entrada, estado: 'listo' };
+  }
+
+  // ------------------------------------------------------------ QA
+
+  /**
+   * Informes de QA válidos: comentarios de APROBADOR (asociación OWNER, la
+   * cuenta con la que publican los agentes) con el formato de informe, cuyo
+   * commit probado es el último commit con código o uno posterior (solo
+   * integraciones de master). Manda el más reciente.
+   * Devuelve { estado: 'ok' | 'no_apto' | 'falta', informe? }.
+   */
+  estadoQa(comentarios, commits, idx) {
+    const informes = [];
+    for (const c of comentarios) {
+      if (!c.user || c.user.login !== this.cfg.aprobador || c.author_association !== 'OWNER') continue;
+      const inf = leerInformeQa(c.body);
+      if (!inf) continue;
+      const i = commits.findIndex((k) => k.sha.toLowerCase().startsWith(inf.commit));
+      if (i < 0 || i < idx) continue;
+      informes.push({ ...inf, fecha: new Date(c.created_at) });
+    }
+    if (!informes.length) return { estado: 'falta' };
+    informes.sort((a, b) => b.fecha - a.fecha);
+    const ultimo = informes[0];
+    return { estado: ultimo.resultado === 'no_apto' ? 'no_apto' : 'ok', informe: ultimo };
   }
 
   // ------------------------------------------------------------ dependencias
@@ -583,7 +675,7 @@ class Fusion {
     }
   }
 
-  async fusionar(pr, aprobacion, comentarios, trello) {
+  async fusionar(pr, aprobacion, comentarios, trello, entrada = {}) {
     const n = pr.number;
     if (this.cfg.simulacro) { this.log(`[simulacro] fusionaría #${n} (${pr.head.sha.slice(0, 7)})`); return true; }
     try {
@@ -598,7 +690,12 @@ class Fusion {
         `No he podido fusionarlo automáticamente (${e.message}).${extra}`);
       return false;
     }
-    const texto = `Fusionado automáticamente tras la aprobación de Juanma (${aprobacion.origen}, ${fechaLegible(aprobacion.fecha)}).`;
+    let texto = `Fusionado automáticamente tras la aprobación de Juanma (${aprobacion.origen}, ${fechaLegible(aprobacion.fecha)}).`;
+    if (entrada.qa && entrada.qa.estado === 'ok') {
+      texto += ` QA: ${entrada.qa.informe.resultado === 'apto' ? 'Apto' : 'Apto con observaciones'} (commit ${entrada.qa.informe.commit.slice(0, 7)}).`;
+    } else if (entrada.sinQa) {
+      texto += ' **Sin informe de QA Apto** por decisión de Juanma («aprobado, urgente, sin QA»).';
+    }
     this.log(`#${n}: ${texto}`);
     await this.comentar(n, texto);
     if (!this.cfg.usaPat) {
@@ -667,7 +764,7 @@ class Fusion {
       if (e.estado !== 'listo') { e.nota = 'primero de la cola; esperando a que esté listo'; break; }
       const p = await this.puerta(e, base, despliegue);
       if (!p.ok) { e.nota = p.motivo; break; }
-      if (await this.fusionar(e.pr, e.aprobacion, e.comentarios, trello)) { fusionado = e; e.nota = 'fusionado en esta ejecución'; break; }
+      if (await this.fusionar(e.pr, e.aprobacion, e.comentarios, trello, e)) { fusionado = e; e.nota = 'fusionado en esta ejecución'; break; }
       e.estado = 'bloqueado';
       e.motivo = 'la fusión falló';
     }
@@ -778,3 +875,5 @@ module.exports.issuesQueCierra = issuesQueCierra;
 module.exports.datosOrden = datosOrden;
 module.exports.compararCola = compararCola;
 module.exports.config = config;
+module.exports.leerInformeQa = leerInformeQa;
+module.exports.quiereSinQa = quiereSinQa;
