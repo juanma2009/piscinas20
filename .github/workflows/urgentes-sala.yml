@@ -1,0 +1,59 @@
+# Urgentes de la Sala del equipo → issues de GitHub (encargo #175).
+# Guía: docs/guias/urgentes-sala.md
+#
+# Cada 10 minutos (y a mano) lee las tarjetas urgentes de «📥 Encargos nuevos»
+# del tablero de Trello de Juanma, crea un issue por cada una (etiquetas
+# jefe-proyecto, urgente y desde-sala) y mueve la tarjeta a «➡️ Siguiente».
+# Sin los secretos de Trello termina en verde sin hacer nada.
+#
+# Seguridad: no descarga código de ningún PR (solo .github/scripts de la rama
+# por defecto), solo cuentan tarjetas creadas por un administrador del tablero
+# y las credenciales de Trello nunca salen en la URL ni en los logs.
+name: Urgentes de la Sala
+
+on:
+  schedule:
+    # El cron de GitHub puede retrasarse o saltarse alguna ejecución; para
+    # lanzarlo ya: Actions → «Urgentes de la Sala» → Run workflow.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      simulacro:
+        description: "Simulacro: solo registra lo que haría, sin crear issues ni tocar Trello"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: urgentes-sala
+  cancel-in-progress: false
+
+permissions:
+  contents: read   # descargar el script
+  issues: write    # crear issues y etiquetas
+
+jobs:
+  urgentes:
+    name: Crear issues de urgentes de la Sala
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.repository == 'juanma2009/piscinas20'
+    steps:
+      - name: Descargar el script (rama por defecto)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Leer urgentes de Trello y crear issues
+        uses: actions/github-script@v7
+        env:
+          TRELLO_KEY: ${{ secrets.TRELLO_KEY }}
+          TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+          TRELLO_BOARD_ID: ${{ vars.TRELLO_BOARD_ID }}
+          SIMULACRO: ${{ github.event.inputs.simulacro }}
+        with:
+          script: |
+            const main = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/urgentes-sala.js`);
+            await main({ github, context, core });
