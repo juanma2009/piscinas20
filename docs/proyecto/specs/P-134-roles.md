@@ -23,32 +23,32 @@ Se entrega en **dos fases, cada una en su propio PR**:
 
 Reparto con #121: **#121 se queda con** el filtro "solo mis pedidos" del joyero y con la migración de los usuarios `ROLE_USER` a Tienda o Taller. Todo lo que es "qué secciones ve cada rol" pasa a esta issue (fase 2).
 
-## Situación actual (verificado en el código)
+## Situación actual (verificado en el código de `origin/master` `cf84dc4`, 2026-12-11, tras #147 y el refuerzo del 2FA)
 Rutas relativas a `src/main/java/com/bolsadeideas/springboot/app/` y a `src/main/resources/`.
 
 ### Página de roles (se arregla en la fase 1)
 | # | Sitio | Problema |
 |---|---|---|
-| C1 | `util/AccessModeFilter.java:23-27` y `application.properties:6` | **Causa principal.** La instancia de empresas arranca con `app.access-mode=${APP_ACCESS_MODE:company}`. En modo `company`, el filtro responde **404** a cualquier ruta que empiece por `/admin/roles`. En modo `superadmin` (`application-superadmin.properties:3`), `isSuperadminPath` (líneas 35-43) solo deja pasar `/superadmin/**`, así que `/admin/roles` también da **404**. La página solo se puede abrir en modo `combined`, que no se usa en producción. |
-| C2 | `SecurityConfig.java:41` frente a `templates/admin/shared/left_side.html:193` y `:214-219` | Seguridad exige `SUPER_ADMIN` para `/admin/roles/**`, pero el enlace "Roles" está en el menú "Administración" de empresa, que solo se muestra con `hasRole('ADMIN') and !hasRole('SUPER_ADMIN')`. El administrador ve el enlace y recibe 403; el superadministrador puede entrar pero no ve el enlace. |
-| C3 | `SecurityConfig.java:42` | El patrón `/roles/**` no corresponde a ningún controlador. Es código muerto. |
+| C1 | `util/AccessModeFilter.java:23-26` y `application.properties:6` | **Causa principal.** La instancia de empresas arranca con `app.access-mode=${APP_ACCESS_MODE:company}`. En modo `company`, el filtro responde **404** a cualquier ruta que empiece por `/admin/roles`. En modo `superadmin` (`application-superadmin.properties:3`), `isSuperadminPath` (líneas 35-44) solo deja pasar `/superadmin/**`, así que `/admin/roles` también da **404**. La página solo se puede abrir en modo `combined`, que no se usa en producción. |
+| C2 | `SecurityConfig.java:42` frente a `templates/admin/shared/left_side.html:193` y `:214-219` | Seguridad exige `SUPER_ADMIN` para `/admin/roles/**`, pero el enlace "Roles" está en el menú "Administración" de empresa, que solo se muestra con `hasRole('ADMIN') and !hasRole('SUPER_ADMIN')`. El administrador ve el enlace y recibe 403; el superadministrador puede entrar pero no ve el enlace. |
+| C3 | `SecurityConfig.java:43` | El patrón `/roles/**` no corresponde a ningún controlador. Es código muerto. |
 | C4 | `controllers/RoleController.java:27-36` | El rol se enlaza directamente sobre la entidad (`@ModelAttribute Role`) y `@Valid` no valida nada. El `nombre` se guarda tal cual: "Tienda" se guarda sin `ROLE_` y `hasRole('TIENDA')` nunca lo reconoce. No se comprueba que sea único, aunque `RoleRepository.existsByNombre` (`models/dao/RoleRepository.java:18`) existe. |
 | C5 | `RoleController.java:34` | `successMessage` se mete en el `Model` antes de un `redirect:` y se pierde. |
-| C6 | `RoleController.java:38-52` | `update` permite **renombrar cualquier rol**, también `ROLE_ADMIN` y `ROLE_SUPER_ADMIN`, cuyos códigos están escritos en `AltaEmpresaService.java:51-52`, `SuperAdminController.java:101,140,166,204`, `UserController.java:60,95,121,138,166,196,241,282,334,358`, `HibernateFilterAspect.java:30`, `TenantFilter.java:55`, `SecurityConfig.java:109`, `CustomUserDetailsService.java:51` y `AdminDashboardController.java:29`. Renombrarlo deja la aplicación sin administradores. |
+| C6 | `RoleController.java:38-52` | `update` permite **renombrar cualquier rol**, también `ROLE_ADMIN` y `ROLE_SUPER_ADMIN`, cuyos códigos están escritos en `AltaEmpresaService.java:51-52`, `SuperAdminController.java:101,140,166,204`, `UserController.java:60,95,121,139,167,197,242,283,335,359`, `HibernateFilterAspect.java:30`, `TenantFilter.java:55`, `SecurityConfig.java:112`, `CustomUserDetailsService.java:51` y `AdminDashboardController.java:29`. Renombrarlo deja la aplicación sin administradores. |
 | C7 | `RoleController.java:54-59` | `deleteById` no comprueba nada: con usuarios asignados salta la FK de `user_roles` (error 500) y deja borrar los roles del sistema. |
 | C8 | `models/entity/Role.java:14` (`@Data`) y `:33-34` | `@ManyToMany(mappedBy="roles", fetch = EAGER) List<User> users` carga **todos los usuarios de todas las empresas** (la colección no pasa por `tenantFilter`). `@Data` genera un `hashCode` que depende de esa lista y los roles viven en el `HashSet<Role>` de `User.roles`. Nadie usa `getUsers()`. |
 | C9 | `models/entity/Role.java:23` y `:30` | `nombre` sin `unique` ni longitud. `estado` no se tiene en cuenta: `User.getGrantedAuthorities()` (`User.java:93-95`) concede todos los roles, activos o no. |
 | C10 | `models/service/UserService.java:61-66` | Si falta `ROLE_ADMIN`, lo crea con `estado=false`. Es probable que en producción haya roles del sistema con `estado=false`. Si se aplica "rol inactivo = sin permisos" sin corregirlo antes, **los administradores se quedan sin acceso**. |
 | C11 | `templates/roles/roles.html` | `layout:decorator` obsoleto (línea 4); `<form>` dentro de `<tr>` (líneas 72-92, HTML inválido); `confirm()` (línea 93); placeholder `ROLE_USER` (línea 34); scripts solo en `$(document).ready` (línea 113); acceso rápido a `/users` (línea 23), que no existe en la instancia de superadministración; no sigue el aspecto común. |
-| C12 | `controllers/UserRegistrationRestController.java:80` | El alta (`/api/users/crear-pendiente`, desde `templates/user/create_user_with_role.html:168`) **solo acepta `ROLE_USER` y `ROLE_ADMIN`**: cualquier otro rol da "Rol no permitido". |
-| C13 | `UserController.java:179, 213, 224, 254, 332` | La ficha de usuario (`templates/user/profile.html:93`) ofrece `roleRepository.findAll()`, con `ROLE_SUPER_ADMIN` y los roles inactivos, y muestra el código técnico. |
+| C12 | `models/service/InvitacionUsuarioService.java:94-101` (llamado desde `controllers/UserRegistrationRestController.java:46`; tras #147 la validación ya no está en el controlador) | El alta (`/api/users/crear-pendiente`, desde `templates/user/create_user_with_role.html:175`) **solo acepta `ROLE_USER` y `ROLE_ADMIN`** (línea 97): cualquier otro rol da "Rol no permitido para un usuario de empresa" (400). |
+| C13 | `UserController.java:180, 214, 225, 255, 333` (y `:85`, error del alta antigua `/register`) | La ficha de usuario (`templates/user/profile.html:93`) ofrece `roleRepository.findAll()`, con `ROLE_SUPER_ADMIN` y los roles inactivos, y muestra el código técnico. |
 
 ### Seguridad por secciones (se rehace en la fase 2)
 | # | Sitio | Problema o condicionante |
 |---|---|---|
-| C14 | `SecurityConfig.java:37-51` | Las reglas son por rol y no coinciden con el menú: `/citas/**` exige `ADMIN` (línea 50) pero el enlace "Taller / Citas" se muestra a todos (`left_side.html:124`); `/configuracion`, `/gestor`, `/materiales`, `/proveedor`, `/metodo`, `/albaranes` y `/balance` caen en `anyRequest()` (línea 51) y los abre cualquier usuario autenticado aunque el menú los oculte. `/admin/dashboard-gestion/**` solo admite `ADMIN` y `USER` (línea 38): un usuario solo con `ROLE_TIENDA` recibe 403. |
+| C14 | `SecurityConfig.java:37-54` | Las reglas son por rol y no coinciden con el menú: `/citas/**` exige `ADMIN` (línea 53) pero el enlace "Taller / Citas" se muestra a todos (`left_side.html:124`); `/configuracion`, `/gestor`, `/materiales`, `/proveedor`, `/metodo`, `/albaranes` y `/balance` caen en `anyRequest()` (línea 54) y los abre cualquier usuario autenticado aunque el menú los oculte. `/admin/dashboard-gestion/**` solo admite `ADMIN` y `USER` (línea 38): un usuario solo con `ROLE_TIENDA` recibe 403. |
 | C15 | `OrdenProduccionController.java:29`, `CitaController.java:24`, `InventarioController.java:35`, `AdminDashboardController.java:29`, `RestCitaController.java:19`, `GestorController.java:24` (`@Secured`), `ChecklistAdminController.java:19` (`@PreAuthorize`) | **No hacen nada**: no hay `@EnableGlobalMethodSecurity` en el proyecto (comprobado con grep). La protección real es solo la de URL de `SecurityConfig`. Si alguien activara la seguridad de métodos, estas anotaciones contradirían los permisos por sección. |
-| C16 | `controllers/ClienteController.java:82-215` | Clientes **no tiene prefijo**: usa `/`, `/listar`, `/form`, `/form/{id}`, `/ver/{id}`, `/eliminar/{id}`, `/buscar`, `/uploads/**` y `/fotos/**` en la raíz. Además, `/listar` es la página de entrada tras el login (`SecurityConfig.java:55` y `:110`) y el logo del menú (`left_side.html:32`). Un rol sin "Ver" en Clientes (Taller) recibiría 403 nada más entrar. |
+| C16 | `controllers/ClienteController.java:82-215` | Clientes **no tiene prefijo**: usa `/`, `/listar`, `/form`, `/form/{id}`, `/ver/{id}`, `/eliminar/{id}`, `/buscar`, `/uploads/**` y `/fotos/**` en la raíz. Además, `/listar` es la página de entrada tras el login (`SecurityConfig.java:58` y `:113`) y el logo del menú (`left_side.html:32`). Un rol sin "Ver" en Clientes (Taller) recibiría 403 nada más entrar. |
 | C17 | Varios controladores | "Crear / modificar" **no se puede decidir solo por el método HTTP**: hay GET que modifican o abren formularios de alta (`/eliminar/{id}` en Clientes, Pedidos, Facturas, Albaranes, Citas, Materiales, Proveedores y Métodos; `/pedidos/copiar/{id}`, `/pedidos/reactivar/{id}`, `/pedidos/eliminarFoto/{fileId}`, `/produccion/{id}/cerrar`) y POST que solo leen (`/buscar`, `/buscarCon`, `/buscarFoto`, `/report`, `/api/pedido/buscar`). |
 | C18 | `controllers/ConfiguracionRestController.java:31-156`, `RestClienteController.java:23-46` | Endpoints **compartidos**: los formularios de pedidos, presupuestos y facturas leen `/api/configuracion/{servicios,metales,subgrupos,estados}` y `/api/cliente/**`. Si se atan solo a "Configuración" o "Clientes", Tienda o Taller no podrían rellenar un pedido. |
 | C19 | `models/service/CustomUserDetailsService.java:65` | Es el **único sitio** donde se construyen las autoridades del usuario (`user.getGrantedAuthorities()`). Las autoridades quedan en la sesión hasta el siguiente login, lo que encaja con D6. |
@@ -79,7 +79,7 @@ Rutas relativas a `src/main/java/com/bolsadeideas/springboot/app/` y a `src/main
 
 ## Criterios de aceptación de la fase 1
 1. Con la instancia de superadministración (`app.access-mode=superadmin`), un `SUPER_ADMIN` abre `GET /superadmin/roles` y recibe 200. El enlace "Roles" aparece en su menú (`left_side.html`, bloque `hasRole('SUPER_ADMIN')`).
-2. `GET /superadmin/roles` responde 403 a `ADMIN` o `USER`, y un anónimo va a `/login`. En la instancia `company` responde 404 (`AccessModeFilter`). El enlace "Roles" **no aparece** en el menú "Administración" de las empresas.
+2. `GET /superadmin/roles` responde 403 a `ADMIN` o `USER`, y un anónimo va a `/login`. En la instancia `company` responde 404 (`AccessModeFilter`). El enlace "Roles" **no aparece** en el menú "Administración" de las empresas (ver "Plan de hoy": este punto concreto puede ir en un commit posterior a la fusión de #157).
 3. `GET /admin/roles` devuelve 404 en las dos instancias. `SecurityConfig` deja de tener `/admin/roles/**` y `/roles/**`.
 4. Al crear un rol con nombre visible "Tienda" se guarda `nombre = ROLE_TIENDA` y `etiqueta = Tienda`. "Personal de taller" → `ROLE_PERSONAL_DE_TALLER`; "Joyería" → `ROLE_JOYERIA`; "Contable" → `ROLE_CONTABLE`. La normalización pasa a mayúsculas, quita tildes y diéresis, convierte la ñ en N, cambia espacios y guiones por `_`, elimina el resto de caracteres y colapsa los `_` repetidos. Si se escribe el prefijo (`ROLE_tienda`), no se duplica.
 5. No se puede crear un rol cuyo código ya exista (ignorando mayúsculas y tildes), ni uno con nombre visible vacío o que quede vacío al normalizarlo. Mensaje claro, nunca 500. En base de datos hay `UNIQUE` sobre `roles.nombre`.
@@ -102,7 +102,7 @@ Rutas relativas a `src/main/java/com/bolsadeideas/springboot/app/` y a `src/main
    - `nombre`: `@Column(length = 50, unique = true, nullable = false)` (código técnico `ROLE_X`).
    - Nuevo `etiqueta`: `@Column(length = 60)` (nombre visible).
    - Nuevo `sistema`: `@Column(nullable = false, columnDefinition = "boolean default false")`.
-   - `estado`: `columnDefinition = "boolean default true"`.
+   - `estado`: `columnDefinition = "boolean default true"` **e inicializado en Java** (`private boolean estado = true;`). Imprescindible: tests existentes crean roles con `new Role()` sin `setEstado(true)` (`CustomUserDetailsServiceModeTest.java:42-43`, `EmpleadoPedidoServiceTest.java:64-65`) y dejarían de recibir autoridades con el filtro del criterio 10.
    - **Eliminar** la relación inversa `users` (C8).
    - Método `getNombreVisible()`: `etiqueta` o, si está vacía, `nombre` sin `ROLE_`.
    - Quitar el `import ...Transactional` sin uso.
@@ -128,12 +128,12 @@ Rutas relativas a `src/main/java/com/bolsadeideas/springboot/app/` y a `src/main
    - Constante `CODIGOS_SISTEMA` con los cinco códigos.
 2. **Nuevo `models/service/RoleSeeder.java`** (`CommandLineRunner`, patrón de `models/service/workshop/ChecklistSeeder.java`): idempotente, hace lo mismo que `V1011` y no toca nada más. Cubre entornos nuevos y H2.
 3. **`controllers/RoleController.java`**: `@RequestMapping("/superadmin/roles")`, usa `RoleService`; `GET` → `roles/roles`; `POST` (crear), `POST /update`, `POST /toggle` y `POST /delete` con un DTO **nuevo `models/dto/RoleForm.java`** (`id`, `etiqueta` `@NotBlank @Size(max=60)`, `descripcion` `@Size(max=255)`, `estado`). Nunca se enlaza la entidad (regla de P-117, Sonar S4684). Cada POST redirige con `RedirectAttributes.addFlashAttribute("successMessage"|"errorMessage", ...)`; las excepciones de negocio nunca dan 500.
-4. **`SecurityConfig.java`**: quitar `.antMatchers("/admin/roles/**")` (línea 41) y `"/roles/**"` de la línea 42. `/superadmin/**` (línea 40) cubre la ruta nueva. No se tocan más reglas en esta fase.
-5. **`util/AccessModeFilter.java`**: puede quitarse el bloqueo de `/admin/roles` (línea 24), porque la ruta deja de existir; en modo `superadmin` no hay cambios.
+4. **`SecurityConfig.java`**: quitar la línea 42 (`.antMatchers("/admin/roles/**").hasRole("SUPER_ADMIN")`) y `"/roles/**"` de la línea 43. `/superadmin/**` (línea 41) cubre la ruta nueva. No se tocan más reglas en esta fase (en particular, la línea 40 `/api/users/**` de #147 no cambia).
+5. **`util/AccessModeFilter.java:23-24`**: quitar `|| path.startsWith("/admin/roles")` (la ruta deja de existir); en modo `superadmin` no hay cambios (`/superadmin/roles` ya pasa por `isSuperadminPath`, línea 40).
 6. **`models/entity/User.java:93-95`**: `getGrantedAuthorities()` filtra `Role::isEstado`. Comprobar que `CustomUserDetailsService.java:51` sigue detectando al superadministrador.
 7. **`models/service/UserService.java:61-66`**: si falta `ROLE_ADMIN`, crearlo con `estado = true`, `sistema = true`, `etiqueta = "Administrador"` (o delegar en el seeder).
-8. **`controllers/UserRegistrationRestController.java:77-85`**: sustituir la lista blanca por `roleService.validarAsignables(...)` (C12).
-9. **`controllers/UserController.java`**: las listas `rolesList` (líneas 59-60, 85, 97-98, 179, 213, 224, 254, 332) pasan a `roleService.asignables()`; la validación de las líneas 94-100 y 238-243 usa `validarAsignables`. No cambian `isAdmin` ni `usuarioDeEmpresa`.
+8. **`models/service/InvitacionUsuarioService.java:94-101`** (no el controlador, que tras #147 solo delega): sustituir la lista blanca de la línea 97 por `roleService.validarAsignables(dto.getRoles())`, manteniendo `IllegalArgumentException` (el controlador ya la traduce a 400 vía `UserApiErrorAdvice`). Inyectar `IRoleService` por constructor (línea 46). `UserRegistrationRestController.java` **no se toca**.
+9. **`controllers/UserController.java`**: las listas `rolesList` (líneas 59-60 `createUserForm`, 85 y 97-98 `/register`, 180 `GET /user/profile` de otro usuario, 214, 225 y 255 `POST /user/updateProfile`, 333 `prepareProfileModel`) pasan a `roleService.asignables()`; la validación de las líneas 94-100 (`/register`) y 239-244 (`updateProfile`) usa `validarAsignables`. No cambian `isAdmin`, `usuarioDeEmpresa` (línea 391) ni el listado `/users` (líneas 109-148, tocado por #147).
 10. Actualizar `docs/proyecto/backend.md`.
 
 ### dev-frontend (fase 1)
@@ -143,8 +143,8 @@ Rutas relativas a `src/main/java/com/bolsadeideas/springboot/app/` y a `src/main
    - Tabla `table table-striped table-bordered datatable`, cabecera oscura, columnas Nombre, Código, Descripción, Usuarios, Estado (badge) y Acciones (`class="all"`, nunca `data-dt-control`). Paginación solo de DataTables, a la derecha.
    - **Sin `<form>` dentro de `<tr>`.** Botones `btn btn-outline-* btn-sm` con `title` y `aria-label` (45×45 px en móvil): Editar (modal con un único form; código en solo lectura), Activar/Desactivar (`mostrarConfirmacion`; oculto en roles del sistema), Eliminar (`mostrarConfirmacion`; oculto en roles del sistema y deshabilitado con `title` "Tiene N usuarios").
    - Badge "Sistema" en los roles del sistema. Mensajes con `mostrarMensaje`. CSRF en todos los forms. Inicialización también en carga AJAX (mecanismo de los commits a5a5742 y 4f5792b) sin registrar dos veces los manejadores. Aviso del criterio 14.
-2. **`templates/admin/shared/left_side.html`**: quitar "Roles" del menú de empresa (líneas 214-219) y añadir `/superadmin/roles` (`fa-user-shield`) en el menú del superadministrador (líneas 252-258).
-3. **Selectores de rol** (`templates/user/create_user_with_role.html:86-99`, `templates/user/profile.html:92-94`, `templates/user/list_users.html:65`): mostrar `role.nombreVisible`, valor `role.id`; quitar la rama que pinta `ROLE_SUPER_ADMIN` (`create_user_with_role.html:95-97`). `templates/user/assign_role.html` no tiene controlador: no se toca.
+2. **`templates/admin/shared/left_side.html`** (fichero también tocado por #157; ver "Plan de hoy"): añadir `/superadmin/roles` (`fa-user-shield`) como línea nueva **justo después de la 255** ("Dar de alta empresa"), en el formato de una línea de las 253-258; y quitar "Roles" del menú de empresa (líneas 214-219) **solo cuando #157 esté fusionado**.
+3. **Selectores de rol** (`templates/user/create_user_with_role.html:75-89`, `templates/user/profile.html:92-94`, badge de `templates/user/list_users.html:67-69`): mostrar `role.nombreVisible`, valor `role.id`; quitar la rama que pinta `ROLE_SUPER_ADMIN` (`create_user_with_role.html:83-88`). No tocar el script de `create_user_with_role.html:121-232` (`fetch` de la línea 175) ni la columna Estado y los botones de activación de `list_users.html` (#147). `templates/user/assign_role.html` no tiene controlador: no se toca.
 4. Revisión con Playwright a 390 px y 1600 px frente a `superadmin/empresas.html`; actualizar `docs/proyecto/frontend.md`.
 
 ## Pruebas de la fase 1 (JUnit 5, H2 en memoria, `src/test/resources/application.properties`)
@@ -152,12 +152,12 @@ Rutas relativas a `src/main/java/com/bolsadeideas/springboot/app/` y a `src/main
 2. **Nuevo `src/test/java/.../models/entity/UserAuthoritiesTest.java`**: `ROLE_ADMIN` activo + `ROLE_TIENDA` inactivo → solo `ROLE_ADMIN`.
 3. **Nuevo `src/test/java/.../models/service/RoleSeederJpaTest.java`** (`@DataJpaTest` + `@MockBean IUploadFileService`, patrón de `TenantIsolationJpaTest`): partiendo de `ROLE_ADMIN` con `estado=false` y un usuario asignado, dos ejecuciones del seeder → cinco roles sin duplicar, `ROLE_ADMIN` activo/sistema/"Administrador" y el usuario conserva el rol; un segundo `ROLE_TIENDA` falla por `UNIQUE`.
 4. **Nuevo `src/test/java/.../controllers/RoleControllerTest.java`** (MockMvc *standalone*, patrón de `PresupuestoControllerBindingTest`): alta "Contable" → redirección y *flash* `successMessage`; duplicado → `errorMessage` sin 500; borrar en uso → `errorMessage`; `update` con `nombre=ROLE_HACK` no cambia el código.
-5. **Nuevo `src/test/java/.../controllers/RoleSecurityTest.java`**: `@WebMvcTest(RoleController.class)` + `@Import(SecurityConfig.class)` + `@TestPropertySource(properties = "app.access-mode=superadmin")`, con los `@MockBean` necesarios (`RoleService`, `EmpresaRepository`, `UserRepository`, lo que pida `TwoFactorAuthenticationFilter`). `SUPER_ADMIN` → 200; `ADMIN` y `USER` → 403; anónimo → login. Si el *slice* no arranca, se documenta en el PR y se cubre el criterio 2 en `AccessModeFilterTest`. No basarse en `SpringBootDataJpaApplicationTests` (JUnit 4).
+5. **Nuevo `src/test/java/.../controllers/RoleSecurityTest.java`**: patrón exacto de `controllers/MensajesConfiguracionSecurityTest.java:34-46` (ya en master: `@WebMvcTest(controllers = RoleController.class)`, `@Import({SecurityConfig.class, TwoFactorVerificationService.class})`, `@MockBean` de `EmpresaRepository`, `UserRepository`, `UserService`, `TwoFactorMessageService`, `IUploadFileService`) más `@MockBean IRoleService` y `@TestPropertySource(properties = "app.access-mode=superadmin")`. `SUPER_ADMIN` → 200; `ADMIN` y `USER` → 403; anónimo → login. Si el *slice* no arranca, se documenta en el PR y se cubre el criterio 2 en `AccessModeFilterTest`. No basarse en `SpringBootDataJpaApplicationTests` (JUnit 4).
 6. **Ampliar `src/test/java/.../util/AccessModeFilterTest.java`**: en `superadmin`, `/superadmin/roles` pasa; en `company`, `/superadmin/roles` y `/admin/roles` dan 404.
-7. **Nuevo `src/test/java/.../controllers/UserRolesAsignablesTest.java`** (patrón de `UserTenantAccessTest`): `createUserForm` usa `roleService.asignables()`; `crearPendiente` con `ROLE_TALLER` activo o con un rol personalizado activo crea el usuario; con `ROLE_SUPER_ADMIN` o un rol inactivo responde 400.
+7. **Ampliar `src/test/java/.../controllers/UserRegistrationRestControllerTest.java`** (ya existe desde #147, `@SpringBootTest` + MockMvc; helper `rol(...)` en la línea 103): `crear-pendiente` con `ROLE_TALLER` activo o con un rol personalizado activo crea el usuario; con `ROLE_SUPER_ADMIN` o un rol inactivo responde 400. Y **nuevo `UserRolesAsignablesTest.java`** (patrón de `UserTenantAccessTest`) para `createUserForm` y `GET /user/profile` (usan `roleService.asignables()`).
 8. Opcional (patrón de `FacturaListadoTemplatesTest`): `roles/roles.html` se renderiza con un rol del sistema y uno personalizado y no contiene `confirm(`.
 
-Iterar: `mvn test -Dtest=RoleServiceTest,RoleControllerTest,RoleSecurityTest,RoleSeederJpaTest,UserAuthoritiesTest,AccessModeFilterTest,UserRolesAsignablesTest`.
+Iterar: `mvn test -Dtest=RoleServiceTest,RoleControllerTest,RoleSecurityTest,RoleSeederJpaTest,UserAuthoritiesTest,AccessModeFilterTest,UserRolesAsignablesTest,UserRegistrationRestControllerTest,CustomUserDetailsServiceModeTest,UserListTemplateTest`.
 
 ---
 
@@ -202,14 +202,14 @@ Notas:
 - Alternativa descartada: un `PermissionEvaluator` o bean `@permisos` que consulte la base de datos en cada petición. Aplicaría los cambios al instante, pero contradice D6 y añade una consulta por petición.
 
 ### 4. Reglas en `SecurityConfig`
-- Las reglas de las líneas 37 (`/empresa/perfil/**`), 38 (`/admin/dashboard-gestion/**`), 39 (`/api/users/crear-pendiente`), 42 (`/users/**`, `/register`), 43 (`/workshop/**`, `/pedidos/**`), 45 (`/api/**` genérico, que pasa detrás de las secciones) y 48-50 (`/inventario`, `/produccion`, `/citas`) se **sustituyen** por reglas generadas recorriendo `SeccionApp.values()`. Orden obligatorio (gana la primera que coincide):
+- Las reglas de las líneas 37 (`/empresa/perfil/**`), 38 (`/admin/dashboard-gestion/**`), 40 (`/api/users/**`, desde #147), 43 (`/users/**`, `/register`), 44 (`/workshop/**`, `/pedidos/**`), 48 (`/api/**` genérico, que pasa detrás de las secciones) y 51-53 (`/inventario`, `/produccion`, `/citas`) se **sustituyen** por reglas generadas recorriendo `SeccionApp.values()`. Orden obligatorio (gana la primera que coincide):
   1. Públicas y estáticos (sin cambios); `/superadmin/**` → `SUPER_ADMIN` (sin cambios).
   2. Siempre permitidas (lista anterior) → `isAuthenticated() and !hasRole('SUPER_ADMIN')`.
   3. Endpoints de apoyo → `hasAnyAuthority(...)` según la lista anterior.
   4. Por cada sección: POST de solo lectura → `SECCION_X_VER`; GET de escritura → `SECCION_X_EDITAR`; POST/PUT/PATCH/DELETE sobre sus rutas → `SECCION_X_EDITAR`; resto de sus rutas → `SECCION_X_VER`.
   5. `anyRequest()` → se mantiene `isAuthenticated() and !hasRole('SUPER_ADMIN')`; el test de cobertura garantiza que no queda ninguna ruta de negocio cayendo aquí.
 - Las reglas usan solo `hasAuthority`/`hasAnyAuthority`: no hay atajos `hasRole('ADMIN')` (el administrador ya tiene todas las autoridades por el punto 3).
-- **Página de entrada (C16)**: el `successHandler` (`SecurityConfig.java:100-112`) redirige a la URL de entrada de la **primera sección con "Ver"** en este orden: Clientes, Trabajos, Presupuestos, Facturas, Citas, Inventario, Panel, Configuración, Usuarios; si no tiene ninguna, a `/user/profile`. Así el administrador y la Tienda siguen entrando en `/listar` y el Taller entra en `/pedidos/listarPedidos`. El logo del menú (`left_side.html:32`) apunta a la misma URL (atributo de modelo o helper).
+- **Página de entrada (C16)**: el `successHandler` (`SecurityConfig.java:103-115`) redirige a la URL de entrada de la **primera sección con "Ver"** en este orden: Clientes, Trabajos, Presupuestos, Facturas, Citas, Inventario, Panel, Configuración, Usuarios; si no tiene ninguna, a `/user/profile`. Así el administrador y la Tienda siguen entrando en `/listar` y el Taller entra en `/pedidos/listarPedidos`. El logo del menú (`left_side.html:32`) apunta a la misma URL (atributo de modelo o helper).
 - Una petición denegada da **403** con la página de error actual; si es AJAX/API, 403 sin redirección.
 
 ### 5. Seguridad de métodos (C15)
@@ -238,7 +238,7 @@ Se **eliminan** las anotaciones `@Secured`/`@PreAuthorize` inertes de `OrdenProd
 | Usuario (antiguo) | Clientes, Trabajos, Presupuestos, Facturas (lo que hoy ve en el menú y le deja la seguridad) | Panel |
 | Roles personalizados existentes | Ninguna (el superadministrador las marca) | — |
 
-"Usuario (antiguo)" conserva exactamente su acceso actual (D5): hoy no entra en Citas (`SecurityConfig.java:50`), Inventario ni Administración. Pendiente de confirmar en la pregunta 1 el Panel de Tienda y Taller, y en la pregunta 2 el "Crear / modificar".
+"Usuario (antiguo)" conserva exactamente su acceso actual (D5): hoy no entra en Citas (`SecurityConfig.java:53`), Inventario ni Administración. Pendiente de confirmar en la pregunta 1 el Panel de Tienda y Taller, y en la pregunta 2 el "Crear / modificar".
 
 ## Alcance de la fase 2
 **Entra**: enum `SeccionApp`, tabla y entidad `PermisoRol`, autoridades derivadas en el login, reglas de `SecurityConfig` por sección, página de entrada según permisos, limpieza de `@Secured`, menú por autoridades, botones de los cinco listados principales, pantalla de permisos del superadministrador, `V1012` y seeder, tests.
@@ -274,7 +274,7 @@ Se **eliminan** las anotaciones `@Secured`/`@PreAuthorize` inertes de `OrdenProd
 1. **Nuevo enum `security/SeccionApp.java`** (o en `models/`; decidir según la convención del paquete) con los datos de la tabla del punto 1, incluidas las listas de rutas, y métodos `authorityVer()`/`authorityEditar()` (`"SECCION_" + name() + "_VER"`).
 2. **Nuevo `models/service/PermisoRolService.java`**: `Map<SeccionApp, PermisoRol> permisosDe(Long roleId)` (rellena las secciones sin fila como `false/false`), `void guardar(Long roleId, Map<SeccionApp, {ver, editar}>)` (rechaza `ROLE_ADMIN`/`ROLE_SUPER_ADMIN`; aplica "editar implica ver"; `PANEL` sin editar), `Set<GrantedAuthority> autoridadesDe(Collection<Role> rolesActivos)` (unión; `ROLE_ADMIN` = todas), `String urlEntrada(Collection<? extends GrantedAuthority>)`.
 3. **`models/service/CustomUserDetailsService.java:65`**: autoridades = roles activos (fase 1) + `permisoRolService.autoridadesDe(...)`.
-4. **`SecurityConfig.java`**: reglas del punto 4 generadas desde el enum; `successHandler` (líneas 100-112) con `urlEntrada(...)` para usuarios de empresa; el superadministrador sigue yendo a `/superadmin/dashboard`.
+4. **`SecurityConfig.java`**: reglas del punto 4 generadas desde el enum; `successHandler` (líneas 103-115) con `urlEntrada(...)` para usuarios de empresa; el superadministrador sigue yendo a `/superadmin/dashboard`.
 5. **Controladores**: eliminar las anotaciones del punto 5. `RoleController` (o un `PermisoRolController` nuevo bajo `/superadmin/roles/{id}/permisos`) con `GET` y `POST`, DTO `models/dto/PermisosRolForm.java` (lista de `{seccion, ver, editar}`), *flash attributes* y sin enlazar entidades. `RoleService.eliminar` borra antes los permisos del rol (`deleteByRole_Id`).
 6. **`RoleSeeder`**: sembrar los permisos iniciales de los roles del sistema que no tengan ninguna fila.
 7. Atributo de modelo global (`@ControllerAdvice`) `urlInicio` para el logo del menú.
@@ -319,3 +319,64 @@ Iterar: `mvn test -Dtest=PermisoRolServiceTest,PermisoRolSeederJpaTest,CustomUse
 1. **Panel**: es una sección más, solo con "Ver". Tienda y Taller empiezan sin él; Tienda entra en Clientes y Taller en Trabajos. ✅
 2. **Permisos iniciales**: Tienda tiene "Ver" y "Crear / modificar" en Trabajos, Clientes, Presupuestos, Facturas y Citas. **Trabajos tiene tres casillas: Ver, Crear y Modificar.** Taller tiene Ver y Modificar en Trabajos, sin Crear. Hay que ajustar `SeccionApp` (Trabajos con permiso `CREAR` aparte), los datos iniciales de V1012 y las reglas de `SecurityConfig` (alta de pedidos → `SECCION_TRABAJOS_CREAR`). ✅
 3. **Usuarios**: se puede dar a otros roles, pero solo un Administrador puede dar o quitar el rol Administrador y modificar a otro administrador. ✅
+
+---
+
+# Plan de hoy (fase 1) — 2026-12-11
+
+Rama `claude/p134-roles-f1` (worktree `/home/user/wt/p134`), desde `origin/master` `cf84dc4` (incluye #147 y el refuerzo del 2FA). Las líneas citadas en la fase 1 están revisadas contra ese commit. Prefijos: `java/` = `src/main/java/com/bolsadeideas/springboot/app/`, `res/` = `src/main/resources/`, `test/` = `src/test/java/com/bolsadeideas/springboot/app/`.
+
+## Script SQL
+**`V1011__roles_catalogo.sql` confirmado**: no existe en master ni en ninguna rama local o remota (comprobado con `git ls-tree` en todas). `V1012` queda reservado para la fase 2. Números en curso en otras ramas, que no se usan aquí: `V1008` (#153), `V1017` (P-145 1b), `V1019` (#157), `V1020` (ya en master).
+
+## Ficheros de los PR abiertos (comprobado con `git diff --name-only origin/master...origin/<rama>`)
+| PR / rama | Coincide con la fase 1 | Decisión |
+|---|---|---|
+| #157 `claude/p120-auditoria` | **`res/templates/admin/shared/left_side.html`** (añade "Auditoría" tras la línea 213 y tras la 258). No toca `AccessModeFilter.java` (solo añade `AccessModeFilterAuditoriaTest.java`), ni `SecurityConfig.java`, ni `login.html` de nuestro lado. También toca `test/config/TestConfig.java`. | Ver "Menú" abajo. No tocar `TestConfig.java`, `login.html` ni `AccessModeFilterAuditoriaTest.java`. |
+| #153 `claude/p126-sms-fase2` | Ninguno (`PedidoController`, `Cliente`, `Pedido`, `configuracion.html`, `form.html`, `ver.html`…). | Sin acción. |
+| #154 `claude/p130-informe-inventario` | Ninguno (`InventarioController`, `MaterialController`, `TenantIsolationJpaTest`…). | Solo se usa `TenantIsolationJpaTest` como **patrón**; no se modifica. |
+| #151 `claude/p139-detalle-factura` | Ninguno (`FacturaController`, `admin_layout.html`…). | `roles.html` decora `admin/admin_layout` sin modificarlo. |
+| #150 `claude/p136-listado-presupuestos` | Ninguno (`presupuesto/*`, `listado-plegable.*`). | Sin acción. |
+| `claude/p145-correo-1b` (en curso, aún sin commits: está en `cf84dc4`) | Según `P-145-correo.md`, paso 1b: `CorreoService`, `EmailService`, `CorreoEnvio` + repositorio, `TwoFactorMessageService`, `AltaEmpresaService`, `GestorService`, `CitaController`, `V1017`, `bd.md`. Posible roce: **`InvitacionUsuarioService.java`** si 1b cambia el alta, y **`docs/proyecto/bd.md`** / `backend.md`. | La fase 1 solo cambia `InvitacionUsuarioService.java:94-101` (bloque de roles) y la inyección del constructor (línea 46). Avisar a dev-backend de P-145 1b de que no toque ese bloque. En `bd.md` y `backend.md`, añadir entradas nuevas sin reescribir las existentes. `AltaEmpresaService.java` **no se toca** en la fase 1 (solo se cita en C6). |
+
+## Menú (`left_side.html`) — comprobado con `git merge-tree` contra `origin/claude/p120-auditoria`
+- **Añadir** `<li class="nav-item"><a class="nav-link" th:href="@{/superadmin/roles}"><i class="fas fa-user-shield nav-icon"></i><p>Roles</p></a></li>` como línea nueva **justo después de la 255** ("Dar de alta empresa"): **sin conflicto** con #157.
+- **No añadirlo después de la 258** ("Sistema e IP"): **conflicto** (#157 añade ahí "Auditoría").
+- **Quitar el enlace de empresa (líneas 214-219)**: **conflicto** con #157 en cualquier variante probada (borrar 214-219, borrar 215-220 o solo cambiar el `th:href` de la 215), porque #157 inserta justo antes. Se **deja para después de fusionar #157**: si #157 se fusiona antes de abrir el PR de P-134, se hace en este PR tras `git rebase origin/master`; si no, va en un commit pequeño posterior. No hay regresión entretanto: ese enlace ya da 404 hoy en la instancia de empresas (C1). El criterio 2 queda cumplido en lo de seguridad (404/403) y el test de plantilla que lo comprueba se añade con ese commit.
+
+## Reparto
+Orden: **dev-bd** primero (la entidad `Role` es la base de todo); en cuanto esté `Role.java` con `getNombreVisible()`, **dev-backend-seguridad** y **dev-frontend** en paralelo.
+
+### dev-bd
+- `java/models/entity/Role.java` (dev-bd 1, con `estado = true` por defecto en Java).
+- `java/models/dao/RoleRepository.java` (dev-bd 2).
+- `java/models/dao/UserRepository.java`: solo añadir `countByRoles_Id` (dev-bd 3).
+- **Nuevo** `res/db/migration/V1011__roles_catalogo.sql` (dev-bd 4).
+- **Nuevo** `java/models/service/RoleSeeder.java` (dev-backend 2: lo hace dev-bd porque replica `V1011`).
+- **Nuevo** `test/models/service/RoleSeederJpaTest.java` (pruebas 3).
+- `docs/proyecto/bd.md` (dev-bd 5).
+
+### dev-backend-seguridad
+- **Nuevos** `java/models/service/IRoleService.java`, `java/models/service/RoleService.java`, `java/models/service/RoleValidacionException.java` (o en el paquete de excepciones si existe), `java/models/dto/RoleForm.java`.
+- `java/controllers/RoleController.java` (se rehace en `/superadmin/roles`).
+- `java/SecurityConfig.java`: solo líneas 42 y 43.
+- `java/util/AccessModeFilter.java`: solo línea 24.
+- `java/models/entity/User.java:93-95` (`getGrantedAuthorities` filtra roles activos).
+- `java/models/service/UserService.java:61-66`.
+- `java/models/service/InvitacionUsuarioService.java:46` y `:94-101`.
+- `java/controllers/UserController.java`: líneas de dev-backend 9.
+- Tests: **nuevos** `test/models/service/RoleServiceTest.java`, `test/models/entity/UserAuthoritiesTest.java`, `test/controllers/RoleControllerTest.java`, `test/controllers/RoleSecurityTest.java`, `test/controllers/UserRolesAsignablesTest.java`; **ampliar** `test/util/AccessModeFilterTest.java` y `test/controllers/UserRegistrationRestControllerTest.java`. Comprobar que siguen en verde `CustomUserDetailsServiceModeTest`, `AltaEmpresaServiceTest` y `UserListTemplateTest`.
+- `docs/proyecto/backend.md`.
+
+### dev-frontend
+- `res/templates/roles/roles.html` (se rehace, dev-frontend 1).
+- `res/templates/admin/shared/left_side.html`: **solo** la línea nueva tras la 255 (ver "Menú").
+- `res/templates/user/create_user_with_role.html:75-89`, `res/templates/user/profile.html:92-94`, `res/templates/user/list_users.html:67-69`.
+- Opcional: **nuevo** `test/controllers/RolesTemplatesTest.java` (pruebas 8).
+- `docs/proyecto/frontend.md`.
+
+## No tocar en la fase 1
+`SuperAdminController.java`, `AltaEmpresaService.java`, `CustomUserDetailsService.java` (solo se comprueba la línea 51), `UserRegistrationRestController.java`, `UserApiErrorAdvice.java`, `TestConfig.java`, `login.html`, `admin_layout.html`, `assign_role.html`, las líneas 214-219 de `left_side.html` (hasta fusionar #157) y cualquier fichero de los PR de la tabla anterior.
+
+## Para el PR
+Indicar a Juanma el orden en producción: consultas de diagnóstico de `V1011` → `V1011` → despliegue → comprobar el login de un administrador. Recordar que no se deben asignar Tienda, Taller ni roles personalizados a usuarios reales hasta la fase 2. Sin bloqueos para empezar hoy.

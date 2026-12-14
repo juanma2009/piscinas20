@@ -1,7 +1,6 @@
 package com.bolsadeideas.springboot.app.models.service;
 
 import com.bolsadeideas.springboot.app.models.dao.ActivationTokenRepository;
-import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.dto.UserCreationDTO;
 import com.bolsadeideas.springboot.app.models.entity.ActivationToken;
@@ -29,7 +28,7 @@ import static org.mockito.Mockito.*;
 class InvitacionUsuarioServiceTest {
 
     private UserRepository usuarios;
-    private RoleRepository roles;
+    private IRoleService roleService;
     private ActivationTokenRepository tokens;
     private CorreoService correo;
     private InvitacionUsuarioService servicio;
@@ -37,13 +36,13 @@ class InvitacionUsuarioServiceTest {
     @BeforeEach
     void preparar() {
         usuarios = mock(UserRepository.class);
-        roles = mock(RoleRepository.class);
+        roleService = mock(IRoleService.class);
         tokens = mock(ActivationTokenRepository.class);
         correo = mock(CorreoService.class);
         PasswordEncoder passwords = mock(PasswordEncoder.class);
         when(passwords.encode(anyString())).thenReturn("hash");
         when(tokens.save(any(ActivationToken.class))).thenAnswer(i -> i.getArgument(0));
-        servicio = new InvitacionUsuarioService(usuarios, roles, tokens, passwords, correo, "https://app.test/");
+        servicio = new InvitacionUsuarioService(usuarios, tokens, passwords, correo, roleService, "https://app.test/");
     }
 
     @AfterEach

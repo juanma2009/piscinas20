@@ -125,6 +125,13 @@ class UserListTemplateTest {
         assertTrue(pendiente.contains("fa-link"));
     }
 
+    /** P-134: el badge de rol pinta el nombre visible (sin etiqueta, el código sin ROLE_) y el código en el title. */
+    @Test
+    void badgeDeRolConNombreVisible() {
+        String activo = fila(render(modelo(true, 2)), 10L);
+        assertTrue(activo.contains("class=\"badge badge-info mr-1\" title=\"ROLE_USER\">USER</span>"), activo);
+    }
+
     @Test
     void sinAdminNoHayBotonesDeActivacion() {
         String html = render(modelo(false, 2));
