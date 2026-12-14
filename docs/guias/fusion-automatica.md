@@ -94,3 +94,6 @@ Lo que ya hace basta: dejar en la tarjeta del PR, en «🔍 En revisión», un c
 - El PR no se fusiona: mira el comentario del motivo en el PR o el resumen de la última ejecución en Actions.
 - Despliegue o CI de `master` en rojo tras fusionar: la fusión automática se para sola (no fusiona más hasta que `master` esté verde, salvo `aprobado, urgente`). Marta prepara el arreglo o la reversión y te pide que lo apruebes.
 - Desactivarla del todo: Actions → «Fusión automática» → «…» → **Disable workflow**.
+
+## El cron puede retrasarse (P-182)
+El `schedule` de GitHub (`*/10`) es de mejor esfuerzo y en la práctica casi no se ejecuta. Por eso la rutina horaria del jefe de proyecto lanza este workflow con `workflow_dispatch` (`gh api -X POST repos/juanma2009/piscinas20/actions/workflows/fusion-automatica.yml/dispatches -f ref=master`) al empezar; el cron queda como respaldo. Si necesitas la fusión ya, lánzalo a mano: Actions → workflow → Run workflow.

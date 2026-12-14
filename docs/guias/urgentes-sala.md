@@ -43,3 +43,6 @@ Lo mismo vale para «Fusión automática» (Actions → «Fusión automática» 
 - No aparece el issue: lanza el workflow a mano y mira el resumen. Puede que falten los secretos, que la tarjeta no la creara Juanma, que no tenga `urgente: sí` o que ya tenga `issue:`.
 - Se ha creado por error: cierra el issue y archiva la tarjeta. No se vuelve a crear, porque la tarjeta ya tiene `issue: N`.
 - Desactivarlo: Actions → «Urgentes de la Sala» → «…» → **Disable workflow**.
+
+## El cron puede retrasarse (P-182)
+El `schedule` de GitHub (`*/10`) es de mejor esfuerzo y en la práctica casi no se ejecuta. Por eso la rutina horaria del jefe de proyecto lanza este workflow con `workflow_dispatch` (`gh api -X POST repos/juanma2009/piscinas20/actions/workflows/urgentes-sala.yml/dispatches -f ref=master`) al empezar; el cron queda como respaldo. Si necesitas la lectura de urgentes ya, lánzalo a mano: Actions → workflow → Run workflow.
