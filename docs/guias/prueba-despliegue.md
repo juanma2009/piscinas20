@@ -20,7 +20,7 @@ Su check queda en el commit de `master`. Desde #177 sabemos que **cualquier chec
 
 ## Cambios en la app que acompañan a la prueba
 - **`/version`** (público): devuelve solo `{"commit": "<sha>"}`. El repositorio es público y el commit no expone datos. Lo lee de `HEROKU_SLUG_COMMIT` o de `SOURCE_VERSION`; si no hay, o no tiene forma de hash, devuelve `desconocido`. No se cachea.
-- **`/error` accesible sin sesión**: antes, un 404 de `/superadmin` (o de cualquier ruta inexistente) llevaba al visitante anónimo al login, porque la página de error exigía sesión. Ahora se ve el 404. Las rutas protegidas siguen redirigiendo al login.
+- **`/error` accesible sin sesión**: antes, el 404 que da `/superadmin` en la app de talleres llevaba al visitante anónimo al login, porque la página de error exigía sesión. Ahora se ve el 404. Una ruta inexistente cualquiera sigue llevando al login, porque todo lo no listado exige sesión. La página de error usa los valores por defecto de Spring: sin mensaje ni traza. Las rutas protegidas siguen redirigiendo al login.
 
 ## Opcional: que la app sepa su commit
 Para que se compruebe el punto 1, Heroku tiene que pasar el commit a la app. Juanma puede activarlo una vez (no es obligatorio; sin esto la prueba funciona igual, salvo esa comprobación):
