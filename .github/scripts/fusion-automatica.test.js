@@ -615,3 +615,45 @@ test('QA: desactivable con FUSION_EXIGIR_QA=false', async () => {
   const s = await correr(escenario({ qa: null }), { EXIGIR_QA: 'false' });
   assert.ok(fusionado(s));
 });
+
+// ---------------------------------------------------------------- #184: lectura inequívoca del informe
+
+test('#184: solo cuenta la línea que empieza por «QA:», no una mención anterior', () => {
+  const r = leerInformeQa('<!-- informe-qa -->\nCommit probado: 4c260ef\n| 2 | QA: Apto fusiona | OK |\nQA: No apto');
+  assert.deepEqual(r, { commit: '4c260ef', resultado: 'no_apto' });
+  const r2 = leerInformeQa('<!-- informe-qa -->\nCommit probado: 4c260ef\nEl caso «QA: No apto» se probó.\n**QA: Apto**');
+  assert.equal(r2.resultado, 'apto');
+});
+
+test('#184: comillas invertidas, negritas y cita alrededor del resultado y del commit', () => {
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nCommit probado: 4c260ef\nQA: `Apto`').resultado, 'apto');
+  assert.equal(leerInformeQa('<!-- informe-qa -->\n**Commit probado:** `4c260ef`\n> **QA:** _Apto con observaciones_').resultado, 'apto_obs');
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nCommit probado: 4c260ef\n`QA: No apto`').resultado, 'no_apto');
+});
+
+test('#184: resultados contradictorios → No apto; repetido igual → vale; commits distintos → no válido', () => {
+  const r = leerInformeQa('<!-- informe-qa -->\nCommit probado: 4c260ef\nQA: Apto\n\nQA: No apto');
+  assert.equal(r.resultado, 'no_apto');
+  assert.ok(r.contradictorio);
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nCommit probado: 4c260ef\nQA: Apto\n…\nQA: Apto').resultado, 'apto');
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nCommit probado: 4c260ef\nCommit probado: 1111111\nQA: Apto'), null);
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nSe probó el commit probado 4c260ef\nQA: Apto'), null, 'el commit también va en su propia línea');
+});
+
+test('#184: un informe contradictorio reciente bloquea aunque haya un Apto anterior', async () => {
+  const s = await correr(escenario({
+    qa: informeQa('cafe000000001', 'Apto', { created_at: '2026-12-12T09:30:00Z' }),
+    comentarios: [comentario('aprobado'), comentario('<!-- informe-qa -->\nCommit probado: cafe000\nQA: Apto\nQA: No apto', { created_at: '2026-12-12T09:40:00Z' })],
+  }));
+  assert.ok(!fusionado(s));
+  assert.ok(s.comentarios.some((c) => /resultados distintos/.test(c.body)));
+});
+
+test('#184: el informe de QA despierta el workflow pero nunca cuenta como aprobación', async () => {
+  const yml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'workflows', 'fusion-automatica.yml'), 'utf8');
+  assert.match(yml, /startsWith\(github\.event\.comment\.body, '<!-- informe-qa -->'\)/);
+  assert.ok(!esTextoAprobacion(informeQa('cafe000000001').body));
+  assert.ok(!esTextoAprobacion('<!-- informe-qa -->\naprobado\nCommit probado: cafe000\nQA: Apto'));
+  const s = await correr(escenario({ comentarios: [] }));
+  assert.ok(!fusionado(s), 'con solo el informe (sin aprobación) no se fusiona');
+});

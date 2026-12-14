@@ -36,8 +36,11 @@ const RE_URGENTE = /urgente/i;
 const RE_SIN_QA = /sin\s+(?:informe\s+de\s+)?qa(?![a-záéíóúñ])/i;
 // Informe de QA (P-178): comentario cuya primera línea es este marcador.
 const MARCADOR_QA = '<!-- informe-qa -->';
-const RE_QA_COMMIT = /commit\s+probado[^0-9a-f]{0,20}([0-9a-f]{7,40})\b/i;
-const RE_QA_RESULTADO = /QA:\s*[*_]*\s*(no\s+apto|apto\s+con\s+observaciones|apto)(?![a-záéíóúñ])/i;
+// Solo cuentan líneas propias que EMPIECEN por «Commit probado» / «QA:»
+// (tolerando espacios, «>», negritas, cursivas y comillas invertidas): una
+// mención dentro de una tabla o de un texto no es el resultado (#184).
+const RE_QA_COMMIT = /^[\s>*_`]*commit\s+probado[\s*_`]*:?[\s*_`]*([0-9a-f]{7,40})(?![0-9a-z])/i;
+const RE_QA_RESULTADO = /^[\s>*_`]*QA[\s*_`]*:[\s*_`]*(no\s+apto|apto\s+con\s+observaciones|apto)(?![a-záéíóúñ])/i;
 const RE_SECCION_PASOS = /^\s*(?:#{1,6}\s*|[-*]\s+)?(?:\*\*|__)?\s*pasos manuales en producci[oó]n/i;
 const RE_NINGUNO = /^(ningun[oa]s?|no hay|no\b|nada|n\/a|-$)/i;
 const MARCADOR = 'fusion-automatica';
@@ -135,12 +138,24 @@ function ultimoCheck(checkRuns) {
 function leerInformeQa(texto) {
   const t = (texto || '').replace(/^\uFEFF/, '');
   if (!t.trimStart().startsWith(MARCADOR_QA)) return null;
-  const c = RE_QA_COMMIT.exec(t);
-  const r = RE_QA_RESULTADO.exec(t);
-  if (!c || !r) return null;
-  const v = r[1].toLowerCase().replace(/\s+/g, ' ');
-  const resultado = v === 'no apto' ? 'no_apto' : (v === 'apto' ? 'apto' : 'apto_obs');
-  return { commit: c[1].toLowerCase(), resultado };
+  const commits = new Set();
+  const resultados = new Set();
+  for (const linea of t.split(/\r?\n/)) {
+    const c = RE_QA_COMMIT.exec(linea);
+    if (c) commits.add(c[1].toLowerCase());
+    const r = RE_QA_RESULTADO.exec(linea);
+    if (r) {
+      const v = r[1].toLowerCase().replace(/\s+/g, ' ');
+      resultados.add(v === 'no apto' ? 'no_apto' : (v === 'apto' ? 'apto' : 'apto_obs'));
+    }
+  }
+  // Un único commit probado; si hay varios distintos, el informe no es válido.
+  if (commits.size !== 1 || resultados.size === 0) return null;
+  const commit = [...commits][0];
+  // Varias líneas de resultado distintas: contradictorio → se trata como No apto
+  // (bloquea; no se cae a un informe anterior que dijera Apto).
+  if (resultados.size > 1) return { commit, resultado: 'no_apto', contradictorio: true };
+  return { commit, resultado: [...resultados][0] };
 }
 
 function quiereSinQa(texto) {
@@ -510,7 +525,9 @@ class Fusion {
       const codigo = idx >= 0 ? commits[idx].sha.slice(0, 7) : corto;
       if (qa.estado === 'no_apto' && !entrada.sinQa) {
         return bloqueado('qa-no-apto',
-          `No lo fusiono automáticamente: el informe de QA del commit ${qa.informe.commit.slice(0, 7)} dice **No apto**. Hay que corregirlo y repetir QA.`,
+          qa.informe.contradictorio
+            ? `No lo fusiono automáticamente: el informe de QA del commit ${qa.informe.commit.slice(0, 7)} tiene varias líneas «QA: …» con resultados distintos; se trata como **No apto**. Hay que publicar un informe con un único resultado.`
+            : `No lo fusiono automáticamente: el informe de QA del commit ${qa.informe.commit.slice(0, 7)} dice **No apto**. Hay que corregirlo y repetir QA.`,
           'QA: No apto');
       }
       if (qa.estado === 'falta' && !entrada.sinQa) {
