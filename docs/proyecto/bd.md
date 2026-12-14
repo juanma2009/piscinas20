@@ -42,6 +42,8 @@ _Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115, P-145 pa
 - `UserStatus`
 - `configuracion/`: Estado Grupo Metal Servicio Subgrupo 
 - `workshop/`: ChecklistInstance ChecklistItemInstance ChecklistTemplate ChecklistTemplateItem ChecklistTemplateSection ContactPreference EnumTranslator FinishType InputType IntakeCondition OrderStone OrderType PlatingType Priority SettingType StoneFamily StoneOrigin StoneRiskFlag StoneShape 
+- `Role` (P-134 fase 1): columnas nuevas `etiqueta` (varchar 60, nombre visible) y `sistema` (boolean NOT NULL default false); `nombre` (código `ROLE_X`) NOT NULL con única `uk_roles_nombre`; `estado` default true (también en Java). Sin `empresa_id` ni `tenantFilter` (configuración global). Ver apartado "Roles (P-134, fase 1)".
+
 - `CorreoEnvio` → tabla `correo_envios` (P-145 1b): registro de cada intento de envío de correo. Columnas `id`, `empresa_id` (FK `fk_correo_envios_empresa` a `empresas`, **nullable**: nulo en envíos de plataforma como el alta de empresa desde superadmin), `fecha` TIMESTAMP, `tipo` VARCHAR(30) (`TipoCorreo`, `@Enumerated(STRING)`), `destinatario` VARCHAR(255) **enmascarado** (`j***@dominio.es`), `resultado` VARCHAR(20) (`ResultadoCorreo`), `error` VARCHAR(255). Índice `ix_correo_envios_empresa_fecha (empresa_id, fecha)`. `@Filter tenantFilter` (con el filtro activo no se ven los envíos de plataforma). Crear filas con `CorreoEnvio.registrar(empresa, tipo, destinatarioEnClaro, resultado, error)`: enmascara el destinatario y limpia el error (quita URLs y valores de `token`/`password`/`contraseña`/`secret`/`authorization`, recorta a 255). Nunca se guardan contraseñas, tokens ni enlaces.
 - `ResultadoCorreo` (enum, no es tabla, P-145 1b): `ENVIADO`, `ERROR`, `SIN_CONFIGURAR`.
 
@@ -54,6 +56,8 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 `ActivationTokenRepository.findByUserId(Long userId)` (P-145): `Optional<ActivationToken>` del usuario. `activation_tokens.user_id` es `@OneToOne`: el reenvío/copia de enlace **reutiliza la fila** (sobrescribe `token_hash`, `expiry_date` y `used=false`) en vez de insertar otra. Sin script SQL en P-145 1a (el registro de envíos en BD, `V1017__`, va en 1b).
 
 `PlantillaMensajeRepository`: `Optional<PlantillaMensaje> findByEmpresaIdAndTipo(Long empresaId, TipoMensaje tipo)` y `List<PlantillaMensaje> findByEmpresaId(Long empresaId)`. El `empresaId` sale de `TenantContext` o de la empresa del pedido, nunca de la petición.
+
+`RoleRepository` (P-134): `findByNombreIgnoreCase`, `findByEstadoTrueAndNombreNotOrderByEtiquetaAsc` (asignables) y `findByNombreNotOrderBySistemaDescEtiquetaAsc` (página). `UserRepository.countByRoles_Id(Long roleId)`: recuento global a propósito (solo lo ve el superadministrador; no devuelve usuarios).
 
 `CorreoEnvioRepository` (P-145 1b): `Page<CorreoEnvio> findByEmpresaId(Long empresaId, Pageable)` (`@Query` con `c.empresa.id = :empresaId` explícito, más recientes primero: `fecha desc, id desc`), `List<CorreoEnvio> findTop50ByEmpresaIdOrderByFechaDescIdDesc(Long empresaId)` (pantalla de Configuración) y `Page<CorreoEnvio> findDePlataforma(Pageable)` (envíos sin empresa, solo superadmin/soporte). El `empresaId` sale de `TenantContext`, nunca de la petición.
 
@@ -99,6 +103,7 @@ Todos idempotentes (revisados uno a uno en P-166 y ejecutados dos veces sobre Po
 - V1020__invalidar_codigos_2fa.sql (S-2FA: deja a NULL `users.secret`, no toca `clientes`; la app ya no escribe esa columna, así que repetirlo no cambia nada)
 
 Siguiente número libre: `V1021__`. Reservados: `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134; `V1011` en el PR #160), `V1014`–`V1015` (P-118). Gracias a `outOfOrder` se pueden fusionar en cualquier orden.
+- V1011__roles_catalogo.sql (P-134 fase 1): columnas `roles.etiqueta` y `roles.sistema`, códigos normalizados a `ROLE_<MAYÚSCULAS>` (se para si hay duplicados), crea `ROLE_TIENDA` y `ROLE_TALLER`, deja activos y `sistema = true` los cinco roles del sistema y añade `uk_roles_nombre`. No toca `user_roles`. Idempotente, en transacción; se aplica a mano **antes** de desplegar la fase 1. `V1011` usado; `V1012` sigue reservado para la fase 2 de P-134.
 
 ### Scripts manuales (`src/main/resources/db/manual/`, fuera de Flyway)
 - `add_sort_order_to_checklist_item_instance.sql`: columna `sort_order` y relleno desde la plantilla (histórico; Hibernate ya crea la columna).
@@ -116,6 +121,8 @@ Siguiente número libre: `V1021__`. Reservados: `V1010` (P-133 fase 2 / #140), `
 - TenantIsolationJpaTest.java
 - UserListadoJpaTest.java (P-145, `models/dao/`: `findListadoByEmpresa` devuelve activos y pendientes de la empresa indicada, no los de otra empresa ni los dados de baja; `findActiveUsersByEmpresa` sigue sin pendientes; `findByUserId` devuelve el token del usuario o vacío)
 - UserAsignablesJpaTest.java (P-115, `models/dao/`, lo escribe dev-backend con `UserRepository.findAsignablesByEmpresaId`: aislamiento por empresa, solo activos con status `ACTIVO` o nulo, y persistencia de `Pedido.empleadoUsuarioId` y del texto histórico `empleado`)
+- RoleSeederJpaTest.java (P-134, `models/service/`: dos ejecuciones de `RoleSeeder` dejan cinco roles del sistema activos sin duplicar, `ROLE_ADMIN` inactivo pasa a activo sin perder su usuario, no pisa una etiqueta editada, `uk_roles_nombre` rechaza un segundo `ROLE_TIENDA`, y consultas de asignables/página)
+
 - CorreoEnvioJpaTest.java (P-145 1b, `models/dao/`: paginación y orden por empresa sin ver otras empresas ni los envíos de plataforma, `tenantFilter` activo solo devuelve los de la empresa, `findDePlataforma`, destinatario enmascarado y error sin contraseña/token/enlace y recortado a 255)
 
 ## Pedido: joyero asignado (P-115)
@@ -237,6 +244,23 @@ where i.precio_emitido is null group by f.empresa_id;
 -- 4. Productos con descuento a NULL (Producto.descuento es int: fallaría al cargarlos)
 select empresa_id, count(*) from productos where descuento is null group by empresa_id;
 ```
+
+## Roles (P-134, fase 1)
+
+Tabla `roles` (`Role`), común a todos los talleres (sin `empresa_id`, decisión D2): solo se escribe desde la instancia superadmin. La asignación a usuarios (`user_roles`) sigue limitada a la propia empresa en `UserController`.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `nombre` | varchar (50 en entidades nuevas) NOT NULL, única `uk_roles_nombre` | Código técnico `ROLE_X`; no cambia al editar. |
+| `etiqueta` | varchar(60) | Nombre visible. `Role.getNombreVisible()` devuelve la etiqueta o el código sin `ROLE_`. |
+| `descripcion` | varchar(255) | |
+| `estado` | boolean, default true | Un rol inactivo no concede su autoridad (siguiente login). |
+| `sistema` | boolean NOT NULL, default false | Roles del sistema: no se eliminan ni desactivan. |
+
+- Se elimina la relación inversa `Role.users` (cargaba en EAGER todos los usuarios de todas las empresas); no cambia la tabla. `equals`/`hashCode` por `id`.
+- Constantes en `Role`: `SUPER_ADMIN`, `ADMIN`, `TIENDA`, `TALLER`, `USER`, `PREFIJO` y `ROLES_SISTEMA` (código → nombre visible por defecto).
+- `RoleSeeder` (`CommandLineRunner`) hace lo mismo que `V1011` al arrancar, salvo el renombrado de códigos; no pisa una etiqueta ya editada ni toca `user_roles`.
+- Producción: `V1011` lo aplica Flyway en la fase release (P-166). Si se para por roles sin nombre o duplicados, Heroku no activa la versión y el motivo sale en el log de release: corregir a mano y volver a desplegar. Después, comprobar el login de un administrador.
 
 ## Tienda online (P-118 F1)
 

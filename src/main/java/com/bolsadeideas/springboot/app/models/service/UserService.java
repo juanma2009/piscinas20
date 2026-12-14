@@ -59,10 +59,14 @@ public class UserService {
         user.setActive(true);
 
         // 3. Asignar rol por defecto (ej. ROLE_ADMIN si es el creador)
-        Role role = roleRepository.findByNombre("ROLE_ADMIN");
+        Role role = roleRepository.findByNombre(Role.ADMIN);
         if (role == null) {
+            // P-134: rol del sistema, activo (un rol inactivo no concede autoridad). Normalmente ya lo crea RoleSeeder.
             role = new Role();
-            role.setNombre("ROLE_ADMIN");
+            role.setNombre(Role.ADMIN);
+            role.setEtiqueta(Role.ROLES_SISTEMA.get(Role.ADMIN));
+            role.setSistema(true);
+            role.setEstado(true);
             role = roleRepository.save(role);
         }
         user.setRoles(new HashSet<>(Collections.singletonList(role)));

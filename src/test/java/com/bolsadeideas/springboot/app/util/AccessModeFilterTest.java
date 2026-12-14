@@ -41,4 +41,25 @@ class AccessModeFilterTest {
         filter.doFilter(new MockHttpServletRequest("POST", "/verify_2fa/reenviar"), new MockHttpServletResponse(), chain);
         verify(chain, times(2)).doFilter(any(), any());
     }
+
+    // P-134: la página de roles vive en /superadmin/roles; /admin/roles deja de existir
+    @Test
+    void rolesSoloEnLaInstanciaSuperadmin() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        new AccessModeFilter("superadmin").doFilter(new MockHttpServletRequest("GET", "/superadmin/roles"),
+                new MockHttpServletResponse(), chain);
+        new AccessModeFilter("superadmin").doFilter(new MockHttpServletRequest("POST", "/superadmin/roles/delete"),
+                new MockHttpServletResponse(), chain);
+        verify(chain, times(2)).doFilter(any(), any());
+
+        FilterChain otra = mock(FilterChain.class);
+        MockHttpServletResponse company = new MockHttpServletResponse();
+        new AccessModeFilter("company").doFilter(new MockHttpServletRequest("GET", "/superadmin/roles"), company, otra);
+        assertEquals(404, company.getStatus());
+        // En company, /admin/roles ya no tiene controlador (404 de Spring MVC; ver RoleSecurityTest)
+        MockHttpServletResponse superadmin = new MockHttpServletResponse();
+        new AccessModeFilter("superadmin").doFilter(new MockHttpServletRequest("GET", "/admin/roles"), superadmin, otra);
+        assertEquals(404, superadmin.getStatus());
+        verifyNoInteractions(otra);
+    }
 }

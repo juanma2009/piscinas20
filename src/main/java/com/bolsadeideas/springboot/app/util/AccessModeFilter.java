@@ -20,8 +20,7 @@ public class AccessModeFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if ("company".equals(mode) && (path.startsWith("/superadmin/") || path.equals("/superadmin")
-                || path.startsWith("/admin/roles"))) {
+        if ("company".equals(mode) && (path.startsWith("/superadmin/") || path.equals("/superadmin"))) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
