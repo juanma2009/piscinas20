@@ -90,6 +90,10 @@ jobs:
           # otros pasos manuales en producción solo se fusiona con
           # «aprobado, hecho». Para no exigirlo, crea la variable de
           # repositorio FUSION_EXIGIR_PASOS_MANUALES con el valor false.
+          # P-178: sin informe de QA Apto del último commit con código no se
+          # fusiona (salvo «aprobado, urgente, sin QA»). Variable
+          # FUSION_EXIGIR_QA=false para desactivarlo (no recomendado).
+          EXIGIR_QA: ${{ vars.FUSION_EXIGIR_QA || 'true' }}
           EXIGIR_CONFIRMACION_PASOS_MANUALES: ${{ vars.FUSION_EXIGIR_PASOS_MANUALES || 'true' }}
           # Trello es opcional: sin estos secretos/variable se omite sin error.
           TRELLO_KEY: ${{ secrets.TRELLO_KEY }}

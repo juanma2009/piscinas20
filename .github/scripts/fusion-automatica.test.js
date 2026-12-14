@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  leerInformeQa, quiereSinQa,
   Fusion, esTextoAprobacion, pasosManuales, confirmaPasosManuales, referenciasDependencia, issuesQueCierra, datosOrden, compararCola,
 } = require('./fusion-automatica.js');
 
@@ -25,6 +26,11 @@ function comentario(body, extra = {}) {
 
 let idComentario = 1;
 
+/** Informe de QA con el formato de P-178. */
+function informeQa(sha, resultado = 'Apto', extra = {}) {
+  return comentario(`<!-- informe-qa -->\n## Informe de QA\nCommit probado: \`${sha.slice(0, 7)}\`\n**QA: ${resultado}**\n\n| caso | resultado |\n|---|---|\n| 1 | OK |${PIE}`, extra);
+}
+
 function datosPr(n, cambios = {}) {
   const sha = n === 200 ? "cafe000000001" : `cafe${String(n).padStart(9, "0")}`;
   return {
@@ -41,6 +47,7 @@ function datosPr(n, cambios = {}) {
     ficheros: [{ filename: 'src/main/java/A.java', status: 'modified' }],
     behind: 0,
     ciPr: { status: 'completed', conclusion: 'success', started_at: T0 },
+    qa: informeQa(sha),     // informe de QA del último commit (null = no hay)
     ...cambios,
   };
 }
@@ -118,7 +125,7 @@ function escenario(cambios = {}, otros = []) {
       if (n === 150) { s.pr150 = s.pr150 || []; return s.pr150; }
       const d = s.de(n);
       switch (ruta) {
-        case 'GET /repos/{owner}/{repo}/issues/{issue_number}/comments': return d.comentarios;
+        case 'GET /repos/{owner}/{repo}/issues/{issue_number}/comments': return d.qa ? [d.qa, ...d.comentarios] : d.comentarios;
         case 'GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews': return d.revisiones;
         case 'GET /repos/{owner}/{repo}/pulls/{pull_number}/commits': return d.commits;
         case 'GET /repos/{owner}/{repo}/pulls/{pull_number}/files': return d.ficheros;
@@ -523,4 +530,88 @@ test('puesta al día: como mucho 2 a la vez y en el orden de la cola', async () 
   assert.deepEqual(ups, [202, 200]);
   s = await correr(escenario({ behind: 2 }, [detras(201), datosPr(202, { ciPr: { status: 'in_progress', started_at: T0 } })]));
   assert.equal(s.llamadas.filter((l) => l.ruta.includes('/update-branch')).length, 1);
+});
+
+// ---------------------------------------------------------------- QA obligatorio (P-178)
+
+test('lectura del informe de QA', () => {
+  assert.deepEqual(leerInformeQa('<!-- informe-qa -->\nCommit probado: abc1234\nQA: Apto'), { commit: 'abc1234', resultado: 'apto' });
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nCommit probado: `ABC1234def`\n**QA: Apto con observaciones**').resultado, 'apto_obs');
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nCommit probado: abc1234\nQA: No apto').resultado, 'no_apto');
+  assert.equal(leerInformeQa('Texto\n<!-- informe-qa -->\nCommit probado: abc1234\nQA: Apto'), null, 'el marcador va en la primera línea');
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nQA: Apto'), null, 'sin commit no vale');
+  assert.equal(leerInformeQa('<!-- informe-qa -->\nCommit probado: abc1234'), null, 'sin resultado no vale');
+  assert.ok(quiereSinQa('aprobado, urgente, sin QA'));
+  assert.ok(!quiereSinQa('aprobado, sin QA'), 'solo con urgente');
+  assert.ok(!quiereSinQa('aprobado, urgente'));
+});
+
+test('QA: sin informe no fusiona y avisa una vez «Falta el informe de QA»', async () => {
+  const s = escenario({ qa: null });
+  await correr(s);
+  await correr(s);
+  assert.ok(!fusionado(s));
+  const avisos = s.comentarios.filter((c) => c.body.includes('Falta el informe de QA'));
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0].body, /fusion-automatica:falta-qa:cafe000/);
+});
+
+test('QA: Apto y Apto con observaciones fusionan y lo dicen en el comentario de fusión', async () => {
+  let s = await correr(escenario());
+  assert.ok(fusionado(s));
+  assert.ok(s.comentarios.some((c) => /QA: Apto \(commit cafe000\)/.test(c.body)));
+  s = await correr(escenario({ qa: informeQa('cafe000000001', 'Apto con observaciones') }));
+  assert.ok(fusionado(s));
+  assert.ok(s.comentarios.some((c) => /QA: Apto con observaciones/.test(c.body)));
+});
+
+test('QA: No apto no fusiona; un Apto posterior sí', async () => {
+  let s = await correr(escenario({ qa: informeQa('cafe000000001', 'No apto') }));
+  assert.ok(!fusionado(s));
+  assert.ok(s.comentarios.some((c) => /qa-no-apto/.test(c.body)));
+  s = await correr(escenario({
+    qa: informeQa('cafe000000001', 'No apto', { created_at: '2026-12-12T09:30:00Z' }),
+    comentarios: [comentario('aprobado'), informeQa('cafe000000001', 'Apto', { created_at: '2026-12-12T09:40:00Z' })],
+  }));
+  assert.ok(fusionado(s));
+});
+
+test('QA: informe de un commit anterior al último con código no vale', async () => {
+  const s = await correr(escenario({ commits: [commit('01d0000', '2026-12-12T08:00:00Z'), commit('cafe000000001', T0)], qa: informeQa('01d0000') }));
+  assert.ok(!fusionado(s));
+  assert.ok(s.comentarios.some((c) => c.body.includes('Falta el informe de QA')));
+});
+
+test('QA: informe del commit de código vale aunque después se integre master', async () => {
+  const s = escenario({
+    commits: [commit('c0de000', T0), commit('cafe000000001', '2026-12-12T09:45:00Z', ['c0de000', 'm1'])],
+    qa: informeQa('c0de000'),
+    comparaciones: {
+      'm1...master': { status: 'ahead' },
+      'c0de000...cafe000000001': { files: [{ filename: 'docs/x.md' }] },
+      'c0de000...m1': { files: [{ filename: 'docs/x.md' }] },
+    },
+  });
+  await correr(s);
+  assert.ok(fusionado(s));
+});
+
+test('QA: informe de otro usuario o sin el marcador no vale', async () => {
+  let s = await correr(escenario({ qa: informeQa('cafe000000001', 'Apto', { user: { login: 'otro' }, author_association: 'CONTRIBUTOR' }) }));
+  assert.ok(!fusionado(s));
+  s = await correr(escenario({ qa: comentario('Informe de QA\nCommit probado: cafe000\nQA: Apto') }));
+  assert.ok(!fusionado(s));
+});
+
+test('QA: «aprobado, urgente, sin QA» fusiona sin informe y queda registrado', async () => {
+  const s = await correr(escenario({ qa: null, comentarios: [comentario('aprobado, urgente, sin QA')] }));
+  assert.ok(fusionado(s));
+  assert.ok(s.comentarios.some((c) => c.body.startsWith('Fusionado') && /Sin informe de QA Apto.*urgente, sin QA/.test(c.body)));
+  const s2 = await correr(escenario({ qa: null, comentarios: [comentario('aprobado, urgente')] }));
+  assert.ok(!fusionado(s2), '«urgente» solo no basta');
+});
+
+test('QA: desactivable con FUSION_EXIGIR_QA=false', async () => {
+  const s = await correr(escenario({ qa: null }), { EXIGIR_QA: 'false' });
+  assert.ok(fusionado(s));
 });
