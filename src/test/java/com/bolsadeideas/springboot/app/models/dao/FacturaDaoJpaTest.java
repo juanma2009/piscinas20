@@ -1,5 +1,6 @@
 package com.bolsadeideas.springboot.app.models.dao;
 
+import com.bolsadeideas.springboot.app.models.dto.LineaTotalFactura;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
 import com.bolsadeideas.springboot.app.models.entity.Factura;
@@ -145,6 +146,84 @@ class FacturaDaoJpaTest {
                 assertEquals(106.0, f.getTotalAPagar());
             }
         }
+    }
+
+    /** P-140: proyección del panel: una fila por línea, fila con línea nula sin líneas, nada de otra empresa. */
+    @Test
+    void lineasParaTotalesDeEmpresaDevuelveUnaFilaPorLineaSoloDeLaEmpresa() {
+        Factura dosLineas = factura(a, clienteA, null);
+        ItemFactura emitida = new ItemFactura();
+        emitida.setProducto(productoA);
+        emitida.setCantidad(1);
+        emitida.setPrecioEmitido(56.0);
+        emitida.setDescuentoEmitido(0.0);
+        dosLineas.addItemFactura(emitida);
+        ItemFactura sinSnapshot = new ItemFactura();
+        sinSnapshot.setProducto(productoA);
+        sinSnapshot.setCantidad(2);
+        dosLineas.addItemFactura(sinSnapshot);
+        dosLineas.setIva(21.0);
+        dosLineas.setTotal(56.0);
+        dosLineas = facturas.save(dosLineas);
+        Factura sinLineas = factura(a, clienteA, null);
+        sinLineas.setTotal(121.0);
+        sinLineas = facturas.save(sinLineas);
+        Factura deB = factura(b, clienteB, null);
+        deB.setTotal(999.0);
+        deB = facturas.save(deB);
+        em.flush();
+        em.clear();
+
+        List<LineaTotalFactura> filas = facturas.lineasParaTotalesDeEmpresa(a.getId());
+        assertEquals(3, filas.size());
+        assertEquals(List.of(dosLineas.getId(), dosLineas.getId(), sinLineas.getId()),
+                filas.stream().map(LineaTotalFactura::getFacturaId).collect(Collectors.toList()));
+        LineaTotalFactura primera = filas.get(0);
+        assertEquals(56.0, primera.getTotal());
+        assertEquals(21.0, primera.getIva());
+        assertNull(primera.getIvaTotal());
+        assertEquals(1, primera.getCantidad());
+        assertEquals(56.0, primera.getPrecioEmitido());
+        assertEquals(100.0, primera.getPrecioProducto());
+        assertEquals(0, primera.getDescuentoProducto());
+        LineaTotalFactura segunda = filas.get(1);
+        assertEquals(2, segunda.getCantidad());
+        assertNull(segunda.getPrecioEmitido());
+        LineaTotalFactura vacia = filas.get(2);
+        assertEquals(121.0, vacia.getTotal());
+        assertNull(vacia.getCantidad());
+        assertNull(vacia.getPrecioEmitido());
+        assertNull(vacia.getPrecioProducto());
+        assertNull(vacia.getDescuentoProducto());
+        Long idB = deB.getId();
+        assertTrue(filas.stream().noneMatch(f -> f.getFacturaId().equals(idB)));
+        assertEquals(List.of(idB), facturas.lineasParaTotalesDeEmpresa(b.getId()).stream()
+                .map(LineaTotalFactura::getFacturaId).collect(Collectors.toList()));
+    }
+
+    /** P-140: la variante de periodo filtra por createAt. */
+    @Test
+    void lineasParaTotalesEnPeriodoRespetaCreateAt() {
+        Factura hoy = factura(a, clienteA, null);
+        hoy.setTotal(10.0);
+        hoy = facturas.save(hoy);
+        Factura antigua = factura(a, clienteA, null);
+        antigua.setTotal(20.0);
+        antigua = facturas.save(antigua);
+        em.flush();
+        java.util.Date haceDosMeses = java.util.Date.from(java.time.LocalDate.now().minusMonths(2)
+                .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        em.createQuery("update Factura f set f.createAt = ?1 where f.id = ?2")
+                .setParameter(1, haceDosMeses).setParameter(2, antigua.getId()).executeUpdate();
+        em.clear();
+
+        java.util.Date inicio = java.util.Date.from(java.time.LocalDate.now().minusDays(1)
+                .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        java.util.Date fin = java.util.Date.from(java.time.LocalDate.now().plusDays(1)
+                .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        assertEquals(List.of(hoy.getId()), facturas.lineasParaTotalesDeEmpresaEnPeriodo(a.getId(), inicio, fin).stream()
+                .map(LineaTotalFactura::getFacturaId).collect(Collectors.toList()));
+        assertTrue(facturas.lineasParaTotalesDeEmpresaEnPeriodo(b.getId(), inicio, fin).isEmpty());
     }
 
     private static List<Long> ids(Page<Factura> pagina) {
