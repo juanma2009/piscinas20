@@ -6,7 +6,6 @@ import com.bolsadeideas.springboot.app.models.entity.OrdenProduccion;
 import com.bolsadeideas.springboot.app.models.entity.Pedido;
 import com.bolsadeideas.springboot.app.models.service.IDashboardService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.annotation.Secured;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,7 +25,6 @@ import java.util.Map;
  */
 @Controller
 @RequestMapping("/admin/dashboard-gestion")
-@Secured({"ROLE_ADMIN", "ROLE_USER"})
 public class AdminDashboardController {
 
     @Autowired private IDashboardService dashboardService;

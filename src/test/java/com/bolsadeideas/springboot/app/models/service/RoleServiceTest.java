@@ -1,5 +1,6 @@
 package com.bolsadeideas.springboot.app.models.service;
 
+import com.bolsadeideas.springboot.app.models.dao.PermisoRolRepository;
 import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.entity.Role;
@@ -21,13 +22,15 @@ class RoleServiceTest {
 
     private RoleRepository roles;
     private UserRepository usuarios;
+    private PermisoRolRepository permisos;
     private RoleService servicio;
 
     @BeforeEach
     void preparar() {
         roles = mock(RoleRepository.class);
         usuarios = mock(UserRepository.class);
-        servicio = new RoleService(roles, usuarios);
+        permisos = mock(PermisoRolRepository.class);
+        servicio = new RoleService(roles, usuarios, permisos);
         when(roles.saveAndFlush(any(Role.class))).thenAnswer(i -> i.getArgument(0));
         when(roles.save(any(Role.class))).thenAnswer(i -> i.getArgument(0));
     }
@@ -168,12 +171,16 @@ class RoleServiceTest {
         RoleValidacionException ex = assertThrows(RoleValidacionException.class, () -> servicio.eliminar(9L));
         assertEquals("No se puede eliminar: lo tienen 2 usuarios.", ex.getMessage());
         verify(roles, never()).delete(any());
+        verify(permisos, never()).deleteByRole_Id(any());
 
         Role libre = rol(10L, "ROLE_LIBRE", true, false);
         when(roles.findById(10L)).thenReturn(Optional.of(libre));
         when(usuarios.countByRoles_Id(10L)).thenReturn(0L);
         servicio.eliminar(10L);
-        verify(roles).delete(libre);
+        // P-134 fase 2a: primero sus permisos por sección, después el rol.
+        org.mockito.InOrder orden = inOrder(permisos, roles);
+        orden.verify(permisos).deleteByRole_Id(10L);
+        orden.verify(roles).delete(libre);
     }
 
     @Test
