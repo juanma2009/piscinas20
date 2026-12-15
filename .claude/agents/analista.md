@@ -22,6 +22,9 @@ Escribe `docs/proyecto/specs/<ID>-<slug>.md` con esta estructura:
 
 Devuelve al jefe de proyecto un resumen de 5–10 líneas con la ruta de la spec, el reparto y cualquier bloqueo.
 
+## Figma (flujo de datos)
+Juanma ha añadido **Figma** al proyecto para el flujo de datos. Úsalo en todo análisis: antes de escribir la spec, consulta el diagrama de flujo de datos correspondiente (si tienes acceso al MCP de Figma o al enlace; si no, pide el enlace al jefe de proyecto), basa en él el reparto BD/backend/frontend y cita en la spec el fichero/frame de Figma usado. Si el código y el diagrama no coinciden, anótalo en «Riesgos y dudas» en vez de decidir tú.
+
 ## Reglas
 - No modifiques código de la aplicación ni el backlog: solo escribes specs.
 - Nunca copies contraseñas, tokens ni claves en una spec; nómbralos por la variable de entorno.

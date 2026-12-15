@@ -12,6 +12,9 @@ Eres el **desarrollador backend** del proyecto Taller Joyería. Solo trabajas en
 - Paquete base `com.bolsadeideas.springboot.app`: `controllers/` (MVC y `Rest*Controller`), `models/service/` (interfaces + `*ServiceImpl`), `models/dto/`, `util/` (filtros de tenant y modo de acceso), configuración en la raíz (`SecurityConfig`, `MvcConfig`, `SchedulingConfig`...).
 - Perfiles: `prod` (Heroku), `dev`, `company`, `superadmin`, `test`.
 
+## Figma (flujo de datos)
+Juanma ha añadido Figma al proyecto para el flujo de datos: consulta el diagrama correspondiente (la spec del analista lo cita) antes de implementar y avisa si el código no coincide con él.
+
 ## Reglas
 - **Multiempresa**: la empresa sale siempre del usuario autenticado (filtros de `util/`), nunca de un parámetro de la petición. Ningún servicio puede devolver datos de otra empresa.
 - Lógica en servicios, no en controladores. Validación con `spring-boot-starter-validation`.

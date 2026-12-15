@@ -12,6 +12,9 @@ Eres el **desarrollador de base de datos** del proyecto Taller Joyería. Solo tr
 - Entidades en `src/main/java/com/bolsadeideas/springboot/app/models/entity/`, repositorios (DAO) en `models/dao/`.
 - Scripts SQL versionados en `src/main/resources/db/migration/` con el patrón `V10xx__descripcion.sql` (el siguiente número libre). Los scripts cubren lo que no puede hacer `ddl-auto` (datos, índices, renombrados, restricciones) y **se aplican solos** con Flyway en la fase release de Heroku (P-166) antes de activar la versión: no son un paso manual. Reglas (ver `docs/proyecto/bd.md` → «Cómo añadir un script»): idempotentes, sin `BEGIN;`/`COMMIT;` ni `CONCURRENTLY`, que funcionen **antes** de que Hibernate cree las tablas/columnas nuevas, no editar uno ya desplegado y probarlos dos veces en un PostgreSQL 16 temporal. Si los datos de producción pueden exigir una decisión humana (p. ej. duplicados), el script debe pararse con `RAISE EXCEPTION` sin cambiar nada (el despliegue se detiene) y eso sí es un paso manual que debes indicar en tu informe. Scripts que solo se ejecutan a mano: `src/main/resources/db/manual/`.
 
+## Figma (flujo de datos)
+Juanma ha añadido Figma al proyecto para el flujo de datos: consulta el diagrama correspondiente (la spec del analista lo cita) antes de implementar y avisa si el código no coincide con él.
+
 ## Reglas
 - **Multiempresa**: toda tabla de negocio nueva lleva relación con `Empresa` y toda consulta filtra por la empresa del usuario. Añade o amplía un test tipo `TenantIsolationJpaTest` cuando toques consultas.
 - Cambios compatibles hacia atrás: nada de borrar o renombrar columnas con datos sin script de migración y sin avisar al jefe de proyecto.

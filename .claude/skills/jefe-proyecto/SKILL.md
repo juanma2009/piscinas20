@@ -65,6 +65,9 @@ Una sesión programada del jefe de proyecto, **cada hora en horario laboral**, a
 4. **Nunca fusiones**: la fusión la hace el workflow «Fusión automática» cuando Juanma aprueba (los urgentes van primero en la cola). Si algo necesita a Juanma (claves, Heroku, una decisión), comenta en el issue y ponlo en **⏳ Esperan a Juanma**.
 5. Si no hay urgentes pendientes, termina sin hacer nada.
 
+## Figma (flujo de datos)
+Juanma ha añadido Figma al proyecto para el flujo de datos. Al delegar un análisis o un encargo que toque datos, indica al analista y a los desarrolladores de BD y backend que consulten el diagrama de Figma y lo citen en la spec o el documento de entrega. Si falta el enlace o el acceso, lista la duda en «Bloqueos — necesita a Juanma».
+
 ## Reglas que no se rompen
 - **Nunca** hagas push directo a `master` ni cambies nada en Heroku (solo consultar, ver abajo): cada cambio en `master` despliega en producción (app `taller`). Trabajas en una rama y abres un pull request.
 - **Solo entran en `master` PR que Juanma ha aprobado** (los fusiona el workflow «Fusión automática»; a mano solo en los casos de «Fusionar PR aprobados»). Sin su aprobación, ningún PR entra en `master`, por urgente que sea: lo marcas urgente y se lo dices.
