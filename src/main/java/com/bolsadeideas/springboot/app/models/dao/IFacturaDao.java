@@ -5,6 +5,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.PagingAndSortingRepository;
 
+import com.bolsadeideas.springboot.app.models.dto.LineaTotalFactura;
 import com.bolsadeideas.springboot.app.models.entity.Factura;
 
 public interface IFacturaDao extends PagingAndSortingRepository<Factura, Long>{
@@ -17,10 +18,19 @@ public interface IFacturaDao extends PagingAndSortingRepository<Factura, Long>{
 	Page<Factura> contabilizadasDeEmpresa(Long empresaId, Pageable pageable);
 	Page<Factura> findByEmpresaId(Long empresaId, Pageable pageable);
 	Page<Factura> findByEmpresaIdAndClienteId(Long empresaId, Long clienteId, Pageable pageable);
-	@Query("select coalesce(sum(f.total), 0) from Factura f where f.empresa.id = ?1")
-	Double totalDeEmpresa(Long empresaId);
-	@Query("select coalesce(sum(f.total), 0) from Factura f where f.empresa.id = ?1 and f.createAt between ?2 and ?3")
-	Double totalDeEmpresaEnPeriodo(Long empresaId, java.util.Date desde, java.util.Date hasta);
+
+	/**
+	 * P-140: importes de factura y de cada línea para el panel de inicio, sin cargar entidades (no lee pdf_emitido).
+	 * Una fila por línea; las facturas sin líneas salen con una fila de línea nula (left join).
+	 */
+	@Query("select new com.bolsadeideas.springboot.app.models.dto.LineaTotalFactura(f.id, f.total, f.iva, f.ivaTotal, f.retencionIrpf, i.cantidad, i.precioEmitido, i.descuentoEmitido, p.precio, p.descuento) "
+			+ "from Factura f left join f.items i left join i.producto p where f.empresa.id = ?1 order by f.id, i.id")
+	java.util.List<LineaTotalFactura> lineasParaTotalesDeEmpresa(Long empresaId);
+
+	/** P-140: como {@link #lineasParaTotalesDeEmpresa(Long)} pero solo facturas con {@code createAt} en [desde, hasta]. */
+	@Query("select new com.bolsadeideas.springboot.app.models.dto.LineaTotalFactura(f.id, f.total, f.iva, f.ivaTotal, f.retencionIrpf, i.cantidad, i.precioEmitido, i.descuentoEmitido, p.precio, p.descuento) "
+			+ "from Factura f left join f.items i left join i.producto p where f.empresa.id = ?1 and f.createAt between ?2 and ?3 order by f.id, i.id")
+	java.util.List<LineaTotalFactura> lineasParaTotalesDeEmpresaEnPeriodo(Long empresaId, java.util.Date desde, java.util.Date hasta);
 
 	@Query("select f from Factura f where f.empresa.id = ?1 and (f.enviadoagestor is null or f.enviadoagestor='NO') and f.dfechaFactura between ?2 and ?3")
 	java.util.List<Factura> findPendientesPorEmpresaYFechas(Long empresaId, String desde, String hasta);
