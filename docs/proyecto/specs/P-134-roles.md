@@ -165,6 +165,8 @@ Iterar: `mvn test -Dtest=RoleServiceTest,RoleControllerTest,RoleSecurityTest,Rol
 
 Requiere la fase 1 desplegada (códigos `ROLE_X` estables, `sistema`, `estado`).
 
+> **Nota (2026-12-15):** este bloque es el diseño previo a las respuestas de la fase 2. Donde contradiga a la sección final **«Fase 2 — especificación detallada»** (tres casillas en Trabajos, sin filas para Administrador, estadísticas en Clientes, partición 2a/2b, scripts aplicados por Flyway), **manda la sección final**.
+
 ## Diseño
 
 ### 1. Catálogo de secciones: enum `SeccionApp`
@@ -380,3 +382,207 @@ Orden: **dev-bd** primero (la entidad `Role` es la base de todo); en cuanto est�
 
 ## Para el PR
 Indicar a Juanma el orden en producción: consultas de diagnóstico de `V1011` → `V1011` → despliegue → comprobar el login de un administrador. Recordar que no se deben asignar Tienda, Taller ni roles personalizados a usuarios reales hasta la fase 2. Sin bloqueos para empezar hoy.
+
+---
+
+# Fase 2 — especificación detallada (2026-12-15)
+
+Revisada contra `origin/master` `ceeaccc` (fase 1 fusionada en el PR #160, más #157 auditoría, P-145 1b correo, P-118 F1 tienda online, P-166 Flyway y P-180 `/error`/`/version`). Prefijos: `java/` = `src/main/java/com/bolsadeideas/springboot/app/`, `res/` = `src/main/resources/`, `test/` = `src/test/java/com/bolsadeideas/springboot/app/`. Rama del análisis: `daily/2026-12-15-P134`.
+
+## F2.0 Qué cambia respecto al diseño previo
+| Tema | Antes | Ahora (manda) |
+|---|---|---|
+| Casillas | Ver y "Crear / modificar" en todas | Ver y "Crear / modificar" en todas **salvo Trabajos (Ver, Crear, Modificar)** y Panel (solo Ver). Respuesta 2 de Juanma. |
+| Columnas | `ver`, `editar` | `ver`, `crear`, `modificar` (en las secciones de casilla única se guardan iguales). |
+| Autoridades | `SECCION_X_VER`, `SECCION_X_EDITAR` | `SECCION_X_VER`, `SECCION_X_CREAR`, `SECCION_X_MODIFICAR`. |
+| Administrador | Filas informativas en `permisos_rol` | **Sin filas**: el login le da todo por código y además cada regla admite `hasRole('ADMIN')`. |
+| Estadísticas `/api/pedido/estadisticas/**` | Panel | **Clientes** (las usa la ficha del cliente, `templates/ver.html:335-415`, con `clienteId`). |
+| `/api/configuracion/**` GET | Endpoint de apoyo | Solo **Configuración** (ningún formulario de pedido, presupuesto o factura lo llama; solo `configuracion/configuracion.html`). |
+| Scripts | "Se aplica a mano" | **Los aplica Flyway en la fase release de Heroku** (P-166, `docs/proyecto/bd.md` «Migraciones automáticas»). `V1012` se ejecuta **antes** de que arranque Hibernate: debe crear la tabla. |
+| Nuevas rutas desde el diseño previo | — | `/auditoria`, `/correo/envios`, `/api/correo/**`, `/tienda-online/**`, `/api/configuracion/mensajes/**`, `/facturas/contabilizar|enviar-gestor|reenviar-gestor`, `/presupuestos/{id}/estado|duplicar|eliminar`: clasificadas abajo. |
+
+## F2.1 Migración: `V1012` está libre
+`res/db/migration/` en master: `V1008`, `V1009`, `V1011`, `V1013`, `V1016`, `V1017`, `V1019`, `V1020` (y anteriores). **`V1012` no existe en master ni en ninguna rama remota** (comprobado con `git ls-tree` en todas) y `docs/proyecto/bd.md:105` la tiene reservada para P-134. Se usa **`V1012__permisos_rol.sql`**. Siguiente libre general sigue siendo `V1021`.
+
+## F2.2 Partición en dos PR
+La fase 2 completa toca seguridad, BD, login, ~10 controladores, menú, 6 plantillas y una pantalla nueva: demasiado para un PR revisable. Se parte en:
+- **2a — BD + backend de seguridad (hoy).** Tabla y datos iniciales, autoridades en el login, reglas de `SecurityConfig` por sección, página de entrada, alta/edición de pedidos según Crear/Modificar, limpieza de `@Secured`. **Sin cambios visibles** para Administrador ni Usuario (antiguo).
+- **2b — Menú + pantalla de casillas.** `left_side.html` por autoridades, pantalla de permisos en `/superadmin/roles`, botones de los listados, pestañas de la ficha del cliente, reglas de Usuarios para no administradores.
+
+Entre 2a y 2b los permisos solo se cambian con SQL/seeder, y se mantiene la recomendación de **no asignar Tienda, Taller ni roles personalizados a usuarios reales** (verían enlaces del menú que les dan 403).
+
+## F2.3 Modelo de datos (2a)
+**Enum `java/models/entity/SeccionApp.java`** (se persiste por nombre). Atributos: `nombreVisible`, `icono` (Font Awesome), `urlEntrada`, `casillas` (enum interno `Casillas { SOLO_VER, VER_Y_EDITAR, VER_CREAR_MODIFICAR }`). Métodos `authorityVer()`, `authorityCrear()`, `authorityModificar()` → `"SECCION_" + name() + "_VER"` etc. Orden de declaración = orden del menú y de la pantalla.
+
+| Código | Nombre visible | Casillas | URL de entrada | Icono |
+|---|---|---|---|---|
+| `PANEL` | Panel | `SOLO_VER` | `/admin/dashboard-gestion` | `fa-tachometer-alt` |
+| `CLIENTES` | Clientes | `VER_Y_EDITAR` | `/listar` | `fa-users` |
+| `TRABAJOS` | Trabajos | `VER_CREAR_MODIFICAR` | `/pedidos/listarPedidos` | `fa-gem` |
+| `PRESUPUESTOS` | Presupuestos | `VER_Y_EDITAR` | `/presupuestos/listar` | `fa-file-signature` |
+| `FACTURAS` | Facturas y albaranes | `VER_Y_EDITAR` | `/facturas/listarFacturasSinContabilizar` | `fa-file-invoice` |
+| `CITAS` | Citas | `VER_Y_EDITAR` | `/citas/listar` | `fa-calendar-alt` |
+| `INVENTARIO` | Inventario y producción | `VER_Y_EDITAR` | `/inventario` | `fa-boxes` |
+| `CONFIGURACION` | Configuración | `VER_Y_EDITAR` | `/configuracion` | `fa-cogs` |
+| `USUARIOS` | Usuarios | `VER_Y_EDITAR` | `/users` | `fa-user-friends` |
+
+**Tabla `permisos_rol`** (entidad `java/models/entity/PermisoRol.java`, sin `empresa_id` ni `@Filter`: configuración global, D3b):
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | bigserial PK | `@GeneratedValue(IDENTITY)` |
+| `role_id` | bigint NOT NULL, FK `fk_permisos_rol_role` → `roles(id)` **ON DELETE CASCADE** | `@ManyToOne(fetch = LAZY)` |
+| `seccion` | varchar(30) NOT NULL | `@Enumerated(STRING)` |
+| `ver`, `crear`, `modificar` | boolean NOT NULL DEFAULT false | |
+| | `UNIQUE (role_id, seccion)` = `uk_permisos_rol_role_seccion` | también en `@Table(uniqueConstraints)` |
+
+Reglas de normalización (en el servicio, nunca en la plantilla): `crear || modificar` ⇒ `ver = true`; en `VER_Y_EDITAR`, `crear = modificar = (crear || modificar)`; en `SOLO_VER`, `crear = modificar = false`. **Denegar por defecto**: sin fila o con `ver = false` no hay acceso. Un valor de `seccion` que ya no exista en el enum se ignora con `WARN` (el login no falla): por eso el repositorio lee con una consulta que no rompa al mapear (p. ej. leer `seccion` como `String` en una proyección, o `try/catch` por fila; dev-bd elige y lo prueba).
+
+`PermisoRolRepository`: `List<PermisoRol> findByRole_IdIn(Collection<Long>)` (login), `List<PermisoRol> findByRole_Id(Long)` (2b), `boolean existsByRole_Id(Long)` (seeder), `void deleteByRole_Id(Long)` (borrado de rol en H2, donde `ddl-auto` no crea el `ON DELETE CASCADE`).
+
+## F2.4 Permisos iniciales (`V1012` y `RoleSeeder`)
+D3c + respuestas 1 y 2 de la fase 2. V = Ver, C = Crear, M = Modificar (en las secciones de casilla única, C y M van juntas: "Crear / modificar").
+
+| Rol | Panel | Clientes | Trabajos | Presupuestos | Facturas | Citas | Inventario | Configuración | Usuarios |
+|---|---|---|---|---|---|---|---|---|---|
+| Administrador (`ROLE_ADMIN`) | todo por código, **sin filas** | | | | | | | | |
+| Tienda (`ROLE_TIENDA`) | — | V C M | V C M | V C M | V C M | V C M | — | — | — |
+| Taller (`ROLE_TALLER`) | — | — | **V M** (sin C) | — | — | — | — | — | — |
+| Usuario (antiguo) (`ROLE_USER`) | V | V C M | V C M | V C M | V C M | — | — | — | — |
+| Roles personalizados existentes | sin filas (el superadministrador las marca en 2b) | | | | | | | | |
+
+"Usuario (antiguo)" reproduce lo que hoy le dejan el menú **y** la seguridad: Panel (`SecurityConfig.java:40`), Clientes, Trabajos, Presupuestos y Facturas (incluye Albaranes y Balance); **no** Citas (`SecurityConfig.java:54`), Inventario/Producción (`:52-53`) ni Administración. Pierde el acceso por URL tecleada a páginas que **no tiene en el menú** y que hoy caen en `anyRequest()` (`:55`): `/configuracion`, `/gestor` (su `@Secured` no hace nada), `/metodo`, `/materiales` y `/proveedor` (ver Pregunta P4).
+
+**Siembra solo si el rol no tiene ninguna fila** (en `V1012` y en el seeder): así nunca se pisan casillas que el superadministrador haya cambiado, y un segundo despliegue no cambia nada.
+
+## F2.5 Autoridades al iniciar sesión (2a)
+- Nuevo `java/models/service/IPermisoRolService.java` + `PermisoRolService.java`: `Set<GrantedAuthority> autoridadesDe(Collection<Role> roles)`:
+  - Solo cuenta roles con `estado = true` (coherente con `User.getGrantedAuthorities()`, `User.java:93-95`).
+  - Si hay `ROLE_ADMIN` activo → las tres autoridades de **todas** las secciones (las de `SOLO_VER` solo `_VER`), **sin consultar la tabla**.
+  - `ROLE_SUPER_ADMIN` → ninguna `SECCION_*`.
+  - Resto → **unión** de las filas de todos sus roles activos (`findByRole_IdIn`), normalizadas (F2.3).
+- `java/models/service/CustomUserDetailsService.java:65`: autoridades = `user.getGrantedAuthorities()` + `permisoRolService.autoridadesDe(user.getRoles())`. Inyección por campo como el resto de la clase (o constructor; si se pasa a constructor, ajustar `test/models/service/CustomUserDetailsServiceModeTest.java`).
+- Se calculan **una vez por login** (D6). Las sesiones viven en memoria del dyno (`spring-session-core` sin almacén externo, `pom.xml:78`), así que el despliegue de 2a obliga a todos a volver a entrar: no quedan sesiones antiguas sin `SECCION_*`.
+- Página de entrada: método **estático** `SeccionApp.urlEntrada(Collection<? extends GrantedAuthority>)` (estático para que `SecurityConfig` no dependa de beans nuevos y los `@WebMvcTest` existentes sigan arrancando): primera sección con `_VER` en este orden: Clientes, Trabajos, Presupuestos, Facturas, Citas, Inventario, Panel, Configuración, Usuarios; si ninguna, `/user/profile`. Lo usan:
+  - `java/SecurityConfig.java:104-115` (`successHandler`): superadministrador → `/superadmin/dashboard` (sin cambios); resto → `urlEntrada`. Quitar `.defaultSuccessUrl("/listar", true)` de la línea 59 (lo sustituye el `successHandler`, que se registra después y ya manda).
+  - `java/apisms/d2fa/TwoFactorController.java:158-162` (`destino`): misma regla.
+
+## F2.6 Reglas de `SecurityConfig` (2a)
+**Diseño:** nueva clase pura `java/util/ReglasAcceso.java` (sin Spring) que devuelve la **lista ordenada** de reglas `Regla(HttpMethod metodo /* null = cualquiera */, String[] patrones, String expresion)`. `SecurityConfig` la recorre con `.antMatchers(metodo, patrones).access(expresion)`. Los tests evalúan la misma lista con `AntPathMatcher` sin levantar contexto (F2.9). Expresión de sección: **`hasRole('ADMIN') or hasAuthority('SECCION_X_<NIVEL>')`** (doble salvaguarda: el administrador entra aunque el cálculo del login fallara) y, en apoyo, `hasRole('ADMIN') or hasAnyAuthority(...)`.
+
+**Orden obligatorio** (gana la primera regla que casa):
+1. Sin cambios: estáticos, `/login`, `/logout`, `/signup`, `/activar-cuenta**`, `/error`, `/version` (`SecurityConfig.java:34-37`), `/api/auth/**` y `/verify_2fa` (`permitAll`), `/superadmin/**` → `hasRole('SUPER_ADMIN')`.
+2. **Solo Administrador** (`hasRole('ADMIN') and !hasRole('SUPER_ADMIN')`; no configurables en esta fase, ver P2): `/empresa/perfil/**`, `/api/configuracion/mensajes/**`, `/auditoria/**`, `/correo/**`, `/api/correo/**`, `/api/checklist-admin/**`, `/api/workshop/debug/**`, `/tienda-online/**`. Las comprobaciones internas que ya tienen (`AuditoriaController.java:46`, `CorreoEnvioViewController.java:19`, `CorreoEnvioRestController.java:46`, `TiendaOnlineAcceso.java:15-28`) **no se tocan**.
+3. **Siempre permitidas** a usuarios de empresa (`isAuthenticated() and !hasRole('SUPER_ADMIN')`): `/user/**` (Mi perfil; editar a otros sigue controlado en `UserController`), `/soporte/**`, `/notifications/**`, `/api/session-ping`, `/api/google/**`, `/upload/**` (recurso de `MvcConfig.java:28`), `/clear-cookies`. `/suscripcion/**` sigue `authenticated()`.
+4. **Endpoints de apoyo** (solo GET, `_VER` en cualquiera de las secciones indicadas):
+   - `/api/cliente/**` → Clientes, Trabajos, Presupuestos, Facturas o Citas (lo usa `pedido/pedidoform.html:893,2073`).
+   - Ficha del cliente (`templates/ver.html`, `templates/listar.html:196`): `/api/pedido/estadisticas/**` → Clientes; `/api/pedido/listarPedidosClientes`, `/api/pedido/listarPedidos`, `/api/pedido/listarPedidos/**` → Clientes o Trabajos; `/api/factura/listarPorCliente` → Clientes o Facturas; `/api/presupuesto/listarPorCliente` → Clientes o Presupuestos; `/api/citas/listarPorCliente` → Clientes o Citas (ver P3).
+5. **Secciones**, en el orden de la tabla siguiente. Dentro de cada sección: primero las filas específicas, después `POST`/`PUT`/`PATCH`/`DELETE` sobre todos sus patrones → `_MODIFICAR`, y por último cualquier método sobre sus patrones → `_VER`.
+6. `anyRequest()` → `isAuthenticated() and !hasRole('SUPER_ADMIN')` (sin cambios; el test de cobertura garantiza que ninguna ruta de controlador cae aquí sin estar en la lista 3).
+
+| Sección | Patrones (Ver) | POST de solo lectura → `_VER` | → `_CREAR` | → `_MODIFICAR` (además de todo POST/PUT/PATCH/DELETE) |
+|---|---|---|---|---|
+| PANEL | `/admin/dashboard-gestion/**` | — | — | — (no hay escrituras) |
+| CLIENTES | `/`, `/listar`, `/ver/**`, `/form`, `/form/**`, `/eliminar/**`, `/buscar`, `/uploads/**`, `/fotos/**` | `/buscar` | GET `/form` | GET `/form/**`, `/eliminar/**` |
+| TRABAJOS | `/pedidos/**`, `/workshop/**`, `/api/pedido/**`, `/api/pedidos/**`, `/api/comentarios/**`, `/api/workshop/**` | `/pedidos/buscar`, `/pedidos/buscarFoto`, `/pedidos/report`, `/api/pedido/buscar` | GET `/pedidos/form`, `/pedidos/form/**`, `/pedidos/copiar/**`, **`/pedidos/eliminar/**`** (P1); POST `/pedidos/api/cliente-rapido` | GET `/pedidos/formEditar/**`, `/pedidos/pedidos/form/**` (redirección de edición, `PedidoController.java:1183`), `/pedidos/reactivar/**`, `/pedidos/eliminarFoto/**`, `/pedidos/cloudinary-signature/**`. **POST `/pedidos/form`** → `hasAnyAuthority(_CREAR, _MODIFICAR)` y el controlador decide (ver abajo) |
+| PRESUPUESTOS | `/presupuestos/**`, `/api/presupuesto/**` | — | GET `/presupuestos/form` | GET `/presupuestos/editar/**` |
+| FACTURAS | `/facturas/**`, `/albaranes/**`, `/balance/**`, `/api/factura/**`, `/api/albaran/**` | `/facturas/buscar`, `/facturas/buscarCon`, `/albaranes/buscar`, `/albaranes/report` | GET `/facturas/form/**`, `/albaranes/form/**` | GET `/facturas/eliminar/**`, `/albaranes/eliminar/**` |
+| CITAS | `/citas/**`, `/api/citas/**` | `/citas/buscar` | GET `/citas/form`, `/citas/form/**` (después de la fila de editar) | GET `/citas/form/editar/**` (**antes** de `/citas/form/**`), `/citas/eliminar/**` |
+| INVENTARIO | `/inventario/**`, `/produccion/**`, `/materiales/**`, `/proveedor/**` | `/materiales/buscar`, `/proveedor/buscar` | GET `/inventario/compras/nueva`, `/produccion/nueva`, `/materiales/form`, `/proveedor/form` | GET `/produccion/*/cerrar`, `/materiales/form/**`, `/materiales/eliminar/**`, `/proveedor/form/**`, `/proveedor/eliminar/**` |
+| CONFIGURACION | `/configuracion/**`, `/api/configuracion/**`, `/metodo/**`, `/gestor/**` | — | GET `/metodo/form` | GET `/metodo/form/**`, `/metodo/eliminar/**` |
+| USUARIOS | `/users/**`, `/register`, `/api/users/**` | — | GET `/users/new`; POST `/register`, `/api/users/crear-pendiente` | (resto de POST: `/users/deactivate/**`, `/api/users/*/reenviar-activacion`, `/api/users/*/enlace-activacion`) |
+
+Notas de clasificación:
+- En las secciones `VER_Y_EDITAR` `_CREAR` y `_MODIFICAR` siempre van juntas, así que su reparto solo importa en Trabajos; se clasifica igual en todas para poder separar casillas más adelante sin tocar reglas.
+- Las filas de `_CREAR`/`_MODIFICAR` con GET van **antes** de la fila genérica `_VER` de la sección; las de POST de solo lectura, **antes** de la fila genérica de POST.
+- `/pedidos/form` y `/pedidos/form/**` → `_CREAR` no casan con `/pedidos/formEditar/**` (patrón distinto) ni con `/pedidos/pedidos/form/**` (va antes, en `_MODIFICAR`).
+- `/api/users/**` deja de ser "solo ADMIN" (regla de #147, `SecurityConfig.java:42`) y pasa a Usuarios: el Administrador sigue entrando; un no administrador solo podría si se le marca Usuarios (en 2a, solo por SQL). La regla de dar/quitar el rol Administrador ya está en `RoleService.comprobarCambioAdministrador` (`InvitacionUsuarioService.java:94`, `UserController.java:96,238`).
+- Se borran las reglas por rol que sustituyen las secciones: `SecurityConfig.java:39-40`, `42`, `44-45`, `48-49` (pasan a las listas 2 y 4/5) y `52-54`.
+
+**Alta frente a edición de pedidos** (Trabajos tiene dos casillas distintas y el mismo `POST /pedidos/form` sirve para ambas, `PedidoController.java:533`): nuevo `java/models/service/PermisosUsuario.java` (`@Component`, lee el `SecurityContext`): `boolean tiene(String authority)` (cierto también con `ROLE_ADMIN`) y `void exigir(String authority)` (lanza `AccessDeniedException` → 403, mismo mecanismo que `AuditoriaController.java:47`). En `PedidoController.guardar`, **antes de cualquier escritura**: si es alta (dev-backend confirma el criterio: `pedido.getId() == null` y `npedido == null`) → `exigir(TRABAJOS.authorityCrear())`; si es edición → `exigir(TRABAJOS.authorityModificar())`.
+
+**Otros ajustes de 2a:**
+- `PedidoController.java:224` y `:1189` redirigen a `/listar` cuando no encuentran el pedido: pasan a `/pedidos/listarPedidos` (el Taller no tiene Clientes y recibiría 403).
+- `UserController.deactivateUser` (`UserController.java:151-156`): hoy lo protege la regla `hasRole('ADMIN')` de la URL; con Usuarios configurable, **un no administrador no puede dar de baja a un usuario con `ROLE_ADMIN`** (respuesta 3): `AccessDeniedException`/mensaje, sin cambiar nada. Las comprobaciones `isAdmin` de `UserController.java:139,167,197,295,369` **no se tocan en 2a** (siguen exigiendo administrador para editar a otros; se abren en 2b).
+- Se eliminan las anotaciones inertes (no hay `@EnableGlobalMethodSecurity`; comprobado): `OrdenProduccionController.java:29`, `CitaController.java:24`, `InventarioController.java:43`, `AdminDashboardController.java:29`, `RestCitaController.java:19`, `GestorController.java:24` (`@Secured`) y `ChecklistAdminController.java:19` (`@PreAuthorize`), con sus `import`. La fuente de verdad es `ReglasAcceso`.
+- Las condiciones `hasRole('ADMIN')` dentro de pantallas (`pedido/pedidover.html:624`, `configuracion/configuracion.html:50,55,69`, `user/profile.html:89`) y `PedidoController.java:177-180` **no cambian** (#121 / 2b).
+
+## F2.7 Criterios de aceptación de 2a
+1. `V1012__permisos_rol.sql` crea `permisos_rol` (columnas, FK con `ON DELETE CASCADE` y `UNIQUE` de F2.3) y siembra F2.4; ejecutarlo dos veces en PostgreSQL 16 no cambia nada; un rol que ya tenga alguna fila no se toca; no modifica `roles` ni `user_roles`.
+2. Con H2 (tests) y en entornos nuevos, `RoleSeeder` deja los mismos permisos iniciales tras sembrar los roles; dos ejecuciones no duplican y no pisan una casilla cambiada.
+3. Un usuario con `ROLE_ADMIN` activo recibe al iniciar sesión todas las `SECCION_*` aunque `permisos_rol` esté vacía, y entra en todas las rutas de negocio aunque su sesión no tuviera ninguna `SECCION_*`.
+4. Un usuario recibe la **unión** de las autoridades de sus roles **activos**; un rol desactivado no aporta ninguna; un valor de `seccion` desconocido se ignora sin romper el login.
+5. **Usuario (antiguo)** (`ROLE_USER`) conserva su acceso: 200 en `/listar`, `/pedidos/listarPedidos`, `/presupuestos/listar`, `/facturas/listarFacturasSinContabilizar`, `/albaranes/listarAlbaranes`, `/admin/dashboard-gestion`; puede crear y editar en esas secciones; sigue con 403 en `/citas/listar`, `/inventario`, `/users`, `/empresa/perfil`.
+6. **Tienda**: 200 y escritura en Clientes, Trabajos, Presupuestos, Facturas y Citas; 403 en `/admin/dashboard-gestion`, `/inventario`, `/configuracion`, `/users`, `/auditoria`.
+7. **Taller**: 200 en `/pedidos/listarPedidos`, `/pedidos/ver/1`, `/workshop/checklist/1`, `GET /pedidos/formEditar/1`, `PATCH /api/workshop/checklist-items/1`, `POST /api/comentarios`, `GET /api/cliente/listar`; **403** en `GET /pedidos/form`, `GET /pedidos/copiar/1`, `GET /pedidos/eliminar/1`, `POST /pedidos/api/cliente-rapido`, `/listar`, `/facturas/**`, `/citas/**`, `/presupuestos/**`; un `POST /pedidos/form` de **alta** da 403 y uno de **edición** pasa.
+8. Con "Ver" sin escritura en una sección (p. ej. solo `SECCION_FACTURAS_VER`): 200 en el listado y en `POST /facturas/buscar`; 403 en `GET /facturas/form/1`, `GET /facturas/eliminar/1`, `POST /facturas/form`, `POST /facturas/contabilizar/1`.
+9. Las rutas "solo Administrador" (F2.6 lista 2) siguen dando 403 a cualquier no administrador aunque tenga todas las `SECCION_*`; las "siempre permitidas" dan acceso a cualquier usuario de empresa sin `SECCION_*`.
+10. Tras el login (y tras el 2FA) cada usuario llega a su URL de entrada: Administrador, Tienda y Usuario (antiguo) → `/listar`; Taller → `/pedidos/listarPedidos`; sin secciones → `/user/profile`; superadministrador → `/superadmin/dashboard`.
+11. Un no administrador con Usuarios no puede dar de baja a un Administrador.
+12. No quedan `@Secured`/`@PreAuthorize` en `java/controllers/`; en `SecurityConfig` no quedan `hasRole(...)` de rutas de negocio salvo `hasRole('ADMIN')` como alternativa en cada expresión, la lista "solo Administrador" y `/superadmin/**`.
+13. Ninguna ruta de controlador de la instancia de empresas cae en `anyRequest()` sin estar en "siempre permitidas" (test de cobertura).
+14. `/superadmin/**` y `AccessModeFilter` sin cambios (siguen en verde `RoleSecurityTest`, `RoleSecurityEmpresasTest`, `AccessModeFilterTest`, `AccessModeFilterAuditoriaTest`, `MensajesConfiguracionSecurityTest`, `AuditoriaSeguridadTest`, `TiendaOnlineSeguridadTest`, `CorreoEnvio*Test`, `VersionSeguridadTest`).
+15. CI en verde (`mvn -B -ntp test`).
+
+## F2.8 Reparto de 2a
+Orden: **dev-bd** primero (enum y entidad son la base); en cuanto estén `SeccionApp` y `PermisoRolRepository`, **dev-backend-seguridad**. **dev-frontend-listados no interviene en 2a.**
+
+### dev-bd
+- **Nuevo** `java/models/entity/SeccionApp.java` (F2.3, con `urlEntrada(...)` estático y `Casillas`).
+- **Nuevo** `java/models/entity/PermisoRol.java` (`@Getter @Setter`, `equals/hashCode` por `id` como `Role`).
+- **Nuevo** `java/models/dao/PermisoRolRepository.java`.
+- **Nuevo** `res/db/migration/V1012__permisos_rol.sql`: `CREATE TABLE IF NOT EXISTS` con los mismos nombres y tipos que la entidad; FK y `UNIQUE` dentro de `DO $$ ... IF NOT EXISTS (SELECT 1 FROM pg_constraint ...)` por si Hibernate creó antes la tabla sin ellos; `INSERT ... SELECT r.id, v.* FROM roles r JOIN (VALUES ...) v(nombre, seccion, ver, crear, modificar) ON r.nombre = v.nombre WHERE NOT EXISTS (SELECT 1 FROM permisos_rol p WHERE p.role_id = r.id) ON CONFLICT (role_id, seccion) DO NOTHING`; consulta de comprobación comentada al final. Sin `BEGIN/COMMIT`. Probarlo dos veces en PostgreSQL 16 temporal.
+- `java/models/service/RoleSeeder.java`: tras los roles, sembrar F2.4 para cada rol del sistema sin filas (`existsByRole_Id`); constructor con `PermisoRolRepository`.
+- Tests: **nuevo** `test/models/service/PermisoRolSeederJpaTest.java`; **ajustar** `test/models/service/RoleSeederJpaTest.java` (constructor).
+- `docs/proyecto/bd.md`: tabla `permisos_rol`, `V1012` en la lista de scripts, quitar `V1012` de reservados.
+
+### dev-backend-seguridad
+- **Nuevos** `java/models/service/IPermisoRolService.java`, `java/models/service/PermisoRolService.java` (`autoridadesDe`), `java/models/service/PermisosUsuario.java`, `java/util/ReglasAcceso.java`.
+- `java/SecurityConfig.java` (reglas desde `ReglasAcceso`, `successHandler`, quitar `defaultSuccessUrl`).
+- `java/models/service/CustomUserDetailsService.java` (línea 65).
+- `java/apisms/d2fa/TwoFactorController.java:158-162`.
+- `java/controllers/PedidoController.java` (`guardar`, líneas 224 y 1189).
+- `java/controllers/UserController.java` (`deactivateUser`).
+- `java/models/service/RoleService.java` (`eliminar`: `permisoRolRepository.deleteByRole_Id` antes de borrar; constructor) y su test.
+- Quitar anotaciones de los 7 controladores de F2.6.
+- Tests de F2.9; `docs/proyecto/backend.md` y `docs/proyecto/arquitectura.md` (modelo de seguridad por secciones).
+
+## F2.9 Pruebas de 2a (JUnit 5, H2, `src/test/resources/application.properties`)
+1. **Nuevo** `test/models/service/PermisoRolServiceTest.java` (Mockito): unión de dos roles; rol inactivo no aporta; `ROLE_ADMIN` con tabla vacía recibe todas (y nunca `PANEL_CREAR/MODIFICAR`); normalización (`modificar` sin `ver` ⇒ `ver`; en `VER_Y_EDITAR`, `crear` ⇒ `modificar`); superadministrador sin `SECCION_*`; sección desconocida ignorada.
+2. **Nuevo** `test/models/entity/SeccionAppTest.java`: `urlEntrada` para Administrador, Tienda, Taller, "Contable" (solo Facturas) y sin secciones.
+3. **Nuevo** `test/util/ReglasAccesoTest.java` (sin Spring, `AntPathMatcher` sobre la lista ordenada): tabla parametrizada método+ruta → expresión esperada con todos los casos de los criterios 5-9 (incluidos `/citas/form/editar/1` → `_MODIFICAR`, `/pedidos/formEditar/1` → `_MODIFICAR`, `/api/pedido/estadisticas/anios` → apoyo Clientes, `/api/configuracion/mensajes/SMS` → solo Administrador).
+4. **Nuevo** `test/util/ReglasAccesoCoberturaTest.java`: recorre por reflexión las clases `@Controller`/`@RestController` de `java/controllers/` (y `apisms/`), compone ruta de clase + método y método HTTP, y comprueba que cada ruta casa con una regla distinta de `anyRequest()` o está en "siempre permitidas"/`/superadmin/**`/públicas (criterio 13). Rutas con variables (`{id}`) se sustituyen por `1`.
+5. **Nuevo** `test/controllers/SeccionSecurityTest.java`: `@WebMvcTest(controllers = SeccionStubController.class)` con un controlador de prueba en `test/` que responde 200 a `/**` (cualquier método), `@Import({SecurityConfig.class, TwoFactorVerificationService.class, SeccionStubController.class})`, `@TestPropertySource(properties = "app.access-mode=company")` y los `@MockBean` de `RoleSecurityEmpresasTest.java:34-39`. Usuarios con `@WithMockUser(authorities = {...})` para Usuario (antiguo), Tienda, Taller, solo-Ver Facturas y Administrador solo con `ROLE_ADMIN`: criterios 3, 5-9.
+6. **Nuevo** `test/models/service/CustomUserDetailsServicePermisosTest.java` (patrón de `CustomUserDetailsServiceModeTest`): Tienda recibe `ROLE_TIENDA` + sus `SECCION_*`; con `ROLE_TIENDA` desactivado, ninguna.
+7. **Nuevo** `test/models/service/PermisosUsuarioTest.java` y un test del alta/edición en `guardar` (MockMvc *standalone* de `PedidoController` si es viable; si no, test de la decisión extraída a un método de paquete y documentarlo en el PR).
+8. **Ajustar** los tests que usan `user("x")`/`@WithMockUser` sin autoridades contra rutas de negocio con `SecurityConfig`: como mínimo `test/apisms/d2fa/TwoFactorWebFlowTest.java:122-125,159` (espera `/listar` y 200 en `/listar` con solo `ROLE_USER`: añadir `SECCION_CLIENTES_VER` al usuario o al mock de `loadUserByUsername`). Ejecutar la suite completa y listar en el PR cualquier otro ajuste.
+9. Ampliar `test/controllers/UserTenantAccessTest.java` (o nuevo `UserBajaAdminTest.java`): no administrador con `SECCION_USUARIOS_MODIFICAR` no da de baja a un Administrador.
+
+Iterar: `mvn test -Dtest=PermisoRolServiceTest,SeccionAppTest,ReglasAccesoTest,ReglasAccesoCoberturaTest,SeccionSecurityTest,CustomUserDetailsServicePermisosTest,PermisosUsuarioTest,PermisoRolSeederJpaTest,RoleSeederJpaTest,RoleServiceTest,TwoFactorWebFlowTest,CustomUserDetailsServiceModeTest`. Completo: `mvn -B -ntp test`.
+
+## F2.10 Fase 2b (siguiente PR, resumen para planificar)
+**dev-frontend-listados** (con apoyo de dev-backend-seguridad en los puntos marcados ⚙):
+- `res/templates/admin/shared/left_side.html`: cada enlace de negocio con `hasAuthority('SECCION_X_VER')`; los de alta ("Crear cliente" `:66`, "Crear pedido" `:91`, "Registrar Compra" `:148`, "Nueva Orden" `:168`, "Crear usuarios" `:203`) con `_CREAR`; cada grupo con `hasAnyAuthority` de sus hijos (sin grupos vacíos); "Taller / Citas" (`:124`) pasa a `SECCION_CITAS_VER` (hoy lo ve quien recibe 403); Auditoría y Perfil fiscal siguen con `hasRole('ADMIN')`; logo (`:32`) con `urlInicio` ⚙ (`@ControllerAdvice` con `SeccionApp.urlEntrada`).
+- ⚙ `RoleController`: `GET/POST /superadmin/roles/{id}/permisos`, DTO nuevo `java/models/dto/PermisosRolForm.java`, `PermisoRolService.permisosDe/guardar` (rechaza `ROLE_ADMIN` y `ROLE_SUPER_ADMIN`; normaliza F2.3), *flash attributes*.
+- **Nueva** `res/templates/roles/permisos.html`: una fila por sección; dos casillas (Ver, Crear / modificar), **tres en Trabajos** (Ver, Crear, Modificar) y una en Panel; marcar Crear o Modificar marca Ver y desmarcar Ver desmarca las demás; Administrador bloqueado ("El Administrador tiene siempre todos los permisos"); aviso "Los cambios se aplican a todos los talleres cuando cada usuario vuelva a iniciar sesión".
+- `res/templates/roles/roles.html`: botón "Permisos" (`fa-key`), resumen de secciones, quitar el aviso del criterio 14 de la fase 1.
+- Botones Nuevo/Editar/Eliminar de `listar.html`, `pedido/pedidolistar.html` (Nuevo con `_CREAR`, Editar con `_MODIFICAR`), `presupuesto` listado, `factura/listarFactura.html`, `citas` listado; pestañas de `ver.html` según P3.
+- ⚙ `UserController`: sustituir `isAdmin` (`:139,167,197,295,369`) por `SECCION_USUARIOS_MODIFICAR` para gestionar a otros, manteniendo que solo un Administrador modifica a otro Administrador o da/quita ese rol.
+- Tests: `PermisoRolControllerTest`, ampliar `RoleSecurityTest` (`/superadmin/roles/1/permisos`), test de plantilla de `left_side.html` por autoridades, `RolesTemplatesTest`. Playwright a 390 y 1600 px con un usuario de cada rol.
+
+## F2.11 Qué queda para #121
+Filtro "solo mis pedidos asignados" del joyero (Taller); paso de los usuarios `ROLE_USER` a Tienda o Taller; las condiciones `hasRole('ADMIN')` dentro de Trabajos (`pedido/pedidover.html:624`, `PedidoController.java:177-180`). Orden recomendado: 2a → 2b → #121.
+
+## F2.12 Riesgos
+- **Administradores sin acceso**: imposible por diseño (autoridades por código + `hasRole('ADMIN')` en cada regla + `ROLE_ADMIN` no desactivable). Comprobar tras desplegar el login de un administrador.
+- **Usuario (antiguo) pierde algo que usaba**: la tabla F2.4 replica menú + seguridad actuales; solo pierde URLs que no tiene en el menú (P4). Comprobar tras desplegar con un usuario `ROLE_USER` real: listado de clientes, ficha de cliente con sus pestañas, alta de pedido y factura.
+- **Despliegue**: Flyway aplica `V1012` en la fase release antes de arrancar la versión nueva; si falla, Heroku no activa 2a y sigue la anterior. No hay paso manual salvo que el script se pare.
+- **Rutas mal clasificadas** (rutas sin prefijo de Clientes, GET que borran): las cubre el test de cobertura y `ReglasAccesoTest`; conviene, aparte, pasar los borrados por GET a POST.
+- **Ficha del cliente para roles parciales** (p. ej. "Contable" sin Clientes): las pestañas que llaman a secciones que no tiene darán 403 hasta 2b (ocultarlas). Sin impacto en los roles iniciales.
+- **Entre 2a y 2b** Tienda y Taller ven enlaces del menú que les dan 403 (p. ej. Panel, Clientes para Taller): no asignarlos a usuarios reales hasta 2b.
+
+## F2.13 Preguntas para Juanma (con propuesta segura; no bloquean 2a)
+- **P1. Borrar un trabajo**: ¿cuenta como "Crear" o como "Modificar"? **Propuesta:** como "Crear" (el joyero, que solo modifica, no puede borrar pedidos). Cambiarlo es mover una línea en `ReglasAcceso`.
+- **P2. Auditoría, Envíos de correo, Perfil fiscal, Mensajes al cliente (SMS/correo) y Tienda online**: ¿secciones con casillas o solo Administrador? **Propuesta:** solo Administrador en esta fase (como hoy); si alguna debe ser configurable se añade al enum más adelante.
+- **P3. Ficha del cliente**: muestra pedidos, facturas, presupuestos, citas y estadísticas del cliente. ¿Quien ve Clientes ve esos resúmenes aunque no tenga esas secciones? **Propuesta:** sí, solo lectura (así Usuario (antiguo) conserva la pestaña de citas que hoy ve en la ficha). En 2b se puede cambiar a ocultar las pestañas.
+- **P4. Usuario (antiguo)** dejará de poder abrir tecleando la URL `/configuracion`, `/gestor`, `/metodo`, `/materiales` y `/proveedor`, que hoy no tiene en el menú. **Propuesta:** aceptarlo (es lo coherente con el menú y con "sin Ver no hay acceso"). Si alguno lo usa, se le marca la sección en 2b.
