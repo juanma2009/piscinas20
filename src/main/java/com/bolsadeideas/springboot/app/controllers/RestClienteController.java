@@ -4,7 +4,6 @@ import com.bolsadeideas.springboot.app.models.entity.Cliente;
 import com.bolsadeideas.springboot.app.models.entity.Factura;
 import com.bolsadeideas.springboot.app.models.service.IClienteService;
 import com.bolsadeideas.springboot.app.models.service.PedidoService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,11 +20,13 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/cliente")
 public class RestClienteController {
 
-    @Autowired
-    private IClienteService clienteService;
+    private final IClienteService clienteService;
+    private final PedidoService pedidoService;
 
-    @Autowired
-    private PedidoService pedidoService;
+    public RestClienteController(IClienteService clienteService, PedidoService pedidoService) {
+        this.clienteService = clienteService;
+        this.pedidoService = pedidoService;
+    }
 
     @GetMapping("/listar")
     public Map<String, Object> listar(@RequestParam(name = "page", defaultValue = "0") int page) {

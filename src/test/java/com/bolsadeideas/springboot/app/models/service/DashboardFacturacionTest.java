@@ -26,7 +26,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -86,7 +85,7 @@ class DashboardFacturacionTest {
         double sumaEntidades = 0;
         for (Long id : ids) {
             Factura entidad = facturas.findDetalleById(id).orElseThrow();
-            List<LineaTotalFactura> deLaFactura = filas.stream().filter(f -> f.getFacturaId().equals(id)).collect(Collectors.toList());
+            List<LineaTotalFactura> deLaFactura = filas.stream().filter(f -> f.getFacturaId().equals(id)).toList();
             assertEquals(entidad.getTotalAPagar(), DashboardServiceImpl.sumarTotalesAPagar(deLaFactura), "factura " + id);
             sumaEntidades += entidad.getTotalAPagar();
         }

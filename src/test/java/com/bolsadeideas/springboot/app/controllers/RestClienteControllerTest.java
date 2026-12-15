@@ -11,7 +11,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -28,10 +27,7 @@ class RestClienteControllerTest {
     private final PedidoService pedidos = mock(PedidoService.class);
 
     private RestClienteController controller() {
-        RestClienteController controller = new RestClienteController();
-        ReflectionTestUtils.setField(controller, "clienteService", clientes);
-        ReflectionTestUtils.setField(controller, "pedidoService", pedidos);
-        return controller;
+        return new RestClienteController(clientes, pedidos);
     }
 
     @Test

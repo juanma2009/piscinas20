@@ -177,7 +177,7 @@ class FacturaDaoJpaTest {
         List<LineaTotalFactura> filas = facturas.lineasParaTotalesDeEmpresa(a.getId());
         assertEquals(3, filas.size());
         assertEquals(List.of(dosLineas.getId(), dosLineas.getId(), sinLineas.getId()),
-                filas.stream().map(LineaTotalFactura::getFacturaId).collect(Collectors.toList()));
+                filas.stream().map(LineaTotalFactura::getFacturaId).toList());
         LineaTotalFactura primera = filas.get(0);
         assertEquals(56.0, primera.getTotal());
         assertEquals(21.0, primera.getIva());
@@ -198,7 +198,7 @@ class FacturaDaoJpaTest {
         Long idB = deB.getId();
         assertTrue(filas.stream().noneMatch(f -> f.getFacturaId().equals(idB)));
         assertEquals(List.of(idB), facturas.lineasParaTotalesDeEmpresa(b.getId()).stream()
-                .map(LineaTotalFactura::getFacturaId).collect(Collectors.toList()));
+                .map(LineaTotalFactura::getFacturaId).toList());
     }
 
     /** P-140: la variante de periodo filtra por createAt. */
@@ -222,7 +222,7 @@ class FacturaDaoJpaTest {
         java.util.Date fin = java.util.Date.from(java.time.LocalDate.now().plusDays(1)
                 .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
         assertEquals(List.of(hoy.getId()), facturas.lineasParaTotalesDeEmpresaEnPeriodo(a.getId(), inicio, fin).stream()
-                .map(LineaTotalFactura::getFacturaId).collect(Collectors.toList()));
+                .map(LineaTotalFactura::getFacturaId).toList());
         assertTrue(facturas.lineasParaTotalesDeEmpresaEnPeriodo(b.getId(), inicio, fin).isEmpty());
     }
 
