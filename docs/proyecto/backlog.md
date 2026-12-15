@@ -5,7 +5,7 @@ Las tareas T-xxx son propuestas: el equipo solo las ejecuta cuando Juanma las en
 Espejo en Trello: tablero "Taller Joyería (piscinas20)".
 
 ## Peticiones de Juanma
-_Actualizado: 2026-12-10 (daily de la tarde). Orden de Juanma: #145 (correo, por delante) → #134 → #139 → #136 / #138 → #140 → #118 → el resto por número. #146 fases 1 y 2 después de #134._
+_Actualizado: 2026-12-15 (daily). Hoy: P-134 fase 2a (PR #187) y P-140 (PR #186) en revisión; P-178, P-180 y P-182 hechos (#181, #183, #185). Anterior (2026-12-10): Orden de Juanma: #145 (correo, por delante) → #134 → #139 → #136 / #138 → #140 → #118 → el resto por número. #146 fases 1 y 2 después de #134._
 Tamaño: S (1 PR) · M (2–3 PR) · L (3–4 PR) · XL (4 o más PR).
 La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga Juanma: si no indica otra cosa, se trabaja en este orden.
 
@@ -16,6 +16,9 @@ La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga J
 | — | P-115 | Asignar el pedido a un joyero de la empresa (T-007) | S | Hecho (2026-12-10, desplegado `90e9d2e`; falta confirmar `V1016` aplicado en Heroku) | Relacionado con P-121 (roles) | #144 |
 | 0 | P-145 | Correo de envío: arreglar la creación de usuarios ("Fallo de conexión"), Brevo y correo por empresa | L (paso 1a, 1b, 2, 3) | Paso 1a En revisión (PR) — spec `specs/P-145-correo.md`; 1b pendiente; Brevo y variables en Heroku: Bloqueado — necesita a Juanma | #142, #146 | #147 |
 | 0 | P-142 / P-146 | Quitar credenciales del código (Gmail, Cloudinary, Google: `cred.json`, `google.oauth.*`) | S | Parte del equipo En revisión (mismo PR que P-145 1a). Rotar/anular claves: Bloqueado — necesita a Juanma. Quedan `configVaraiblesEntorno.env`, `service-account.json`, defaults de BD e Infobip (pregunta P1) | T-001 | #147 |
+| 1 | P-134 | Página de Roles y permisos por sección | M (fase 1, 2a, 2b) | Fase 1 Hecho (#160). Fase 2a En revisión (PR #187, QA en curso). Fase 2b (menú y pantalla de casillas) pendiente | Prerrequisito de P-121 | #160, #187 |
+| 1 | P-140 | Facturas fase 2: panel con total con IVA, cuota de IVA en PDF, F11/F13 | M | En revisión (PR #186, QA Apto con observaciones). Punto 2 (facturas antiguas): Bloqueado — necesita a Juanma | Continuación de P-133 | #186 |
+| — | P-178 / P-180 / P-182 | QA obligatorio en la fusión · prueba tras desplegar · rutina lanza los workflows de la Sala | S c/u | Hecho (2026-12-14, desplegado `ceeaccc`) | — | #181, #183, #185 |
 | 2 | P-146 | Fotos: Google Picker (`drive.file`) para todas las empresas y carpetas por empresa en Cloudinary | L (3 fases) | Pendiente — después de #134 | P-118 | — |
 | 2 | P-126 | Activar/desactivar el SMS de pedido terminado y texto editable desde Configuración | S–M | Fase 1 En revisión (PR) — spec `specs/P-126-sms-pedido-terminado.md`; fase 2 (editor de texto, casilla por cliente) pendiente | Base de plantillas de mensajes para P-117 y P-122 | #131 |
 | 3 | P-130 | Informe (PDF/Excel) de la página de Inventario | S | Esperando a Juanma — preguntas en el issue (2026-12-08) | Si es Excel, misma librería que P-119 (Apache POI) | — |
@@ -51,4 +54,3 @@ La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga J
 | T-014 | 🟡 | `/configuracion` lo puede abrir cualquier usuario autenticado (solo los mensajes al cliente exigen ADMIN) | backend | dev-backend | Pendiente | Encaja en P-121 (roles). |
 | T-015 | 🟡 | Al actualizar un pedido se responde `success: true` aunque falle `pedidoService.save` (el error va a un flash que no se ve) | backend + frontend | dev-backend | Pendiente | Detectado en P-126. |
 
-| P-182 | 🟡 | La rutina horaria lanza «Urgentes de la Sala» y «Fusión automática» con `workflow_dispatch` (el cron casi no corre) | proceso | jefe-proyecto | En revisión | Cron como respaldo. Entrega: entregas/P-182.md |
