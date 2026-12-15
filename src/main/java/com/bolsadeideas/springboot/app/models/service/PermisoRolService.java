@@ -73,6 +73,8 @@ public class PermisoRolService implements IPermisoRolService {
 
     /** Casillas normalizadas (F2.3): {@code [ver, crear, modificar]}. */
     static boolean[] normalizar(SeccionApp seccion, boolean ver, boolean crear, boolean modificar) {
+        // Primero "crear o modificar ⇒ ver" (también en SOLO_VER, donde luego se descartan las escrituras).
+        boolean v = ver || crear || modificar;
         boolean c = crear;
         boolean m = modificar;
         switch (seccion.getCasillas()) {
@@ -87,7 +89,6 @@ public class PermisoRolService implements IPermisoRolService {
             default:
                 break;
         }
-        boolean v = ver || c || m;
         return new boolean[]{v, c, m};
     }
 

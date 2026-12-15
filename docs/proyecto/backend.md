@@ -40,7 +40,7 @@ _Generado del código el 2026-12-07 (actualizado el 2026-12-08, P-126; 2026-12-1
 | `RestFacturaController` | /api/factura/ |
 | `RestPedidoController` | /api/pedido/ |
 | `RestWorkshopController` | /api/workshop |
-| `RoleController` | /admin/roles |
+| `RoleController` | /superadmin/roles |
 | `SessionApiController` | /api |
 | `SistemaAdminController` | /superadmin/sistema |
 | `SoporteController` | /soporte |
@@ -240,7 +240,23 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - `User.getGrantedAuthorities()` solo concede los roles con `estado = true`: el cambio se nota en el siguiente login (D6). `UserService` crea `ROLE_ADMIN` activo y de sistema si faltara (normalmente lo hace `RoleSeeder`).
 - Asignación a usuarios: el alta (`InvitacionUsuarioService.crearPendiente`, `/register`) y la ficha (`/user/profile`, `/user/updateProfile`) ofrecen `roleService.asignables()` (activos, sin superadmin) y validan con `validarAsignables`: superadmin, inactivo nuevo o inexistente se rechazan (400 en la API; `errorMessage` en la ficha, sin guardar nada). Un rol inactivo que el usuario ya tenía se puede conservar al editar su ficha. Solo un Administrador (rol `ROLE_ADMIN` activo) puede dar o quitar `ROLE_ADMIN` (respuesta 3 de Juanma).
 - Tests: RoleServiceTest, RoleControllerTest (standalone), RoleSecurityTest (`@WebMvcTest` + `SecurityConfig` real en modo `superadmin`: SUPER_ADMIN 200, ADMIN/USER 403, anónimo → login, `/admin/roles` 404; la vista se sustituye por un bean `roles/roles` para no depender de la plantilla), RoleSecurityEmpresasTest (modo `company`: 404), UserAuthoritiesTest, UserRolesAsignablesTest, AccessModeFilterTest y UserRegistrationRestControllerTest ampliados.
-- Pendiente (fase 2): permisos por sección. Entre fases, no asignar Tienda, Taller ni roles personalizados a usuarios reales.
+- Fase 2a hecha (ver sección siguiente); falta la 2b (menú y pantalla de casillas). Hasta la 2b, no asignar Tienda, Taller ni roles personalizados a usuarios reales (verían enlaces del menú que les dan 403).
+
+## Permisos por sección (P-134 fase 2a, seguridad)
+
+- **Modelo:** enum `SeccionApp` (9 secciones) y tabla global `permisos_rol` (dev-bd, `bd.md`). Autoridades `SECCION_<SECCION>_VER|CREAR|MODIFICAR`.
+- **Login:** `CustomUserDetailsService` concede los roles activos (`User.getGrantedAuthorities()`) más `IPermisoRolService.autoridadesDe(roles)` (`PermisoRolService`): solo roles activos; `ROLE_SUPER_ADMIN` → ninguna `SECCION_*`; `ROLE_ADMIN` → todas sin consultar la tabla (`PANEL` solo `_VER`); el resto → unión de las filas de sus roles (`findByRole_IdIn`, nunca con lista vacía), normalizada (crear o modificar ⇒ ver; `VER_Y_EDITAR` ⇒ crear = modificar; `SOLO_VER` ⇒ solo ver). Filas con sección desconocida (`seccion == null`) se ignoran con WARN. Se calcula una vez por login (D6): cambiar permisos se nota al volver a entrar.
+- **Reglas por URL:** `util/ReglasAcceso` es la fuente de verdad (lista ordenada, sin Spring); `SecurityConfig` la recorre con `antMatchers(metodo, patrones).access(expresion)` y termina con `anyRequest()` = `isAuthenticated() and !hasRole('SUPER_ADMIN')`. Orden: públicas / `/superadmin/**` → solo Administrador (`/empresa/perfil`, `/api/configuracion/mensajes`, `/auditoria`, `/correo`, `/api/correo`, `/api/checklist-admin`, `/api/workshop/debug`, `/tienda-online`) → siempre permitidas (`/user/**`, `/soporte/**`, `/notifications/**`, `/api/session-ping`, `/api/google/**`, `/upload/**`, `/clear-cookies`) → apoyo de solo lectura (`/api/cliente/**`, estadísticas y listados por cliente de la ficha) → secciones (filas específicas, después `POST/PUT/PATCH/DELETE` → `_MODIFICAR`, y el resto → `_VER`). Expresión de sección: `!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_X_NIVEL'))`. Los patrones de una sola ruta fuera de un prefijo se escriben con `/**` (`/listar/**`) para que la barra final no caiga en `anyRequest()`.
+- **Añadir un controlador:** clasificar sus rutas en `ReglasAcceso`; `ReglasAccesoCoberturaTest` falla si alguna ruta de `controllers/` o `apisms/` no casa con ninguna regla.
+- **Página de entrada** (formulario y 2FA): `ReglasAcceso.destinoTrasLogin` → superadministrador `/superadmin/dashboard`; Administrador `/listar`; resto `SeccionApp.urlEntrada` (Clientes, Trabajos, Presupuestos, Facturas, Citas, Inventario, Panel, Configuración, Usuarios; sin secciones `/user/profile`). Se quitó `defaultSuccessUrl("/listar", true)`.
+- **Dentro de controladores:** `PermisosUsuario` (`@Component`): `tiene(autoridad)` (cierto con `ROLE_ADMIN`, falso para el superadministrador), `exigir(autoridad)` → `AccessDeniedException` (403) y `esAdministrador()` estático.
+  - `POST /pedidos/form` (alta y edición): la URL admite Crear o Modificar; `PedidoController.guardar` exige, antes de escribir y fuera del `try`, `SECCION_TRABAJOS_MODIFICAR` si llega el `npedido` de un pedido existente y `SECCION_TRABAJOS_CREAR` en otro caso (un `npedido` inexistente acaba en alta, así que también exige Crear).
+  - `GET /pedidos/ver/{id}` y `GET /pedidos/pedidos/form/{c}/{p}` sin pedido → `redirect:/pedidos/listarPedidos` (antes `/listar`, que el Taller no tiene).
+  - `POST /users/deactivate/{id}`: un no administrador (con Usuarios) no da de baja a un usuario con `ROLE_ADMIN` (403). Las comprobaciones `isAdmin` de editar a otros no cambian hasta la 2b.
+- `RoleService.eliminar` borra antes `permisos_rol` del rol (`deleteByRole_Id`; en H2 no hay `ON DELETE CASCADE`).
+- Sin `@Secured`/`@PreAuthorize` en `controllers/` (no había `@EnableGlobalMethodSecurity`: eran inertes).
+- `/verify_2fa/reenviar` pasa a `isAuthenticated()` (antes caía en `anyRequest()`, que negaba al superadministrador aunque `AccessModeFilter` le dejaba llegar).
+- Tests: PermisoRolServiceTest, SeccionAppTest, ReglasAccesoTest, ReglasAccesoCoberturaTest, SeccionSecurityTest (`@WebMvcTest` con controlador de prueba que responde 200 a todo y `SecurityConfig` real), CustomUserDetailsServicePermisosTest, PermisosUsuarioTest, PedidoGuardarPermisoTest, UserBajaAdminTest; ajustados TwoFactorWebFlowTest (usuario con `SECCION_CLIENTES_VER` y destino por rol tras el 2FA), CustomUserDetailsServiceModeTest, RoleServiceTest, PedidoEmpleadoControllerTest y UserRolesAsignablesTest.
 
 ## P-118 F1: fotos de la Tienda online (integraciones)
 - `CloudinaryService.subirImagen(InputStream, carpeta, publicId)` devuelve `ImagenSubida(url, publicId)` (image, overwrite=false, sin Redis) y `transformar(url, transformacion)` inserta la transformacion tras `/upload/`.
