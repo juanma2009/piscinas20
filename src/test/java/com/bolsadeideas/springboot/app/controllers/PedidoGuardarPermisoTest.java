@@ -55,7 +55,7 @@ class PedidoGuardarPermisoTest {
         ReflectionTestUtils.setField(controller, "avisoPedidoTerminadoService", mock(AvisoPedidoTerminadoService.class));
         ReflectionTestUtils.setField(controller, "archivoAdjuntoService", mock(ArchivoAdjuntoService.class));
         ReflectionTestUtils.setField(controller, "permisosUsuario", new PermisosUsuario());
-        // Para no recorrer todo el guardado: si el permiso pasa, la asignación del joyero corta con 400.
+        // Para no recorrer el guardado completo: si el permiso pasa, la asignación del joyero corta con 400.
         doThrow(new EmpleadoNoValidoException("corte")).when(empleadoService).validarYAsignarEnEdicion(any(), any());
         doThrow(new EmpleadoNoValidoException("corte")).when(empleadoService).asignarEnAlta(any(), any(), any());
     }

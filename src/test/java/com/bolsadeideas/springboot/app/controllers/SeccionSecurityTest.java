@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -87,8 +86,7 @@ class SeccionSecurityTest {
     }
 
     private static RequestPostProcessor como(String... autoridades) {
-        return user("u").authorities(Arrays.stream(autoridades).map(SimpleGrantedAuthority::new)
-                .collect(Collectors.toList()));
+        return user("u").authorities(Arrays.stream(autoridades).map(SimpleGrantedAuthority::new).toList());
     }
 
     private void espera(int estado, String[] quien, String metodo, String... rutas) throws Exception {

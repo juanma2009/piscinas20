@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -82,8 +81,7 @@ class TwoFactorWebFlowTest {
      */
     private static RequestPostProcessor conSesion(String username, String... autoridades) {
         String[] lista = autoridades.length > 0 ? autoridades : new String[]{"ROLE_USER", "SECCION_CLIENTES_VER"};
-        return user(username).authorities(Arrays.stream(lista).map(SimpleGrantedAuthority::new)
-                .collect(Collectors.toList()));
+        return user(username).authorities(Arrays.stream(lista).map(SimpleGrantedAuthority::new).toList());
     }
 
     private void exigeVerificacion(MockHttpSession sesion, String username) throws Exception {

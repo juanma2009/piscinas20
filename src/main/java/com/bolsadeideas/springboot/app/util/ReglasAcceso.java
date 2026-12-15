@@ -45,8 +45,8 @@ public final class ReglasAcceso {
     private static final String ROLE_SUPER_ADMIN = "ROLE_SUPER_ADMIN";
     private static final String ROLE_ADMIN = "ROLE_ADMIN";
 
-    private static final List<GrantedAuthority> TODAS_VER = Collections.unmodifiableList(Arrays.stream(SeccionApp.values())
-            .map(s -> (GrantedAuthority) new SimpleGrantedAuthority(s.authorityVer())).collect(Collectors.toList()));
+    private static final List<GrantedAuthority> TODAS_VER = Arrays.stream(SeccionApp.values())
+            .map(s -> (GrantedAuthority) new SimpleGrantedAuthority(s.authorityVer())).toList();
 
     private static final HttpMethod[] ESCRITURAS = {HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE};
 
@@ -130,7 +130,7 @@ public final class ReglasAcceso {
             return URL_SUPER_ADMIN;
         }
         if (tiene(autoridades, ROLE_ADMIN)) {
-            // El Administrador entra en todo aunque su sesión no tuviera SECCION_* (doble salvaguarda).
+            // El Administrador entra en cualquier sección aunque su sesión no tuviera SECCION_* (doble salvaguarda).
             return SeccionApp.urlEntrada(TODAS_VER);
         }
         return SeccionApp.urlEntrada(autoridades);

@@ -117,7 +117,7 @@ class PermisoRolServiceTest {
                 fila(r1, SeccionApp.PRESUPUESTOS, false, true, false),
                 // SOLO_VER: crear/modificar se ignoran
                 fila(r1, SeccionApp.PANEL, false, true, true),
-                // todo a false: nada
+                // ninguna casilla marcada: nada
                 fila(r1, SeccionApp.CITAS, false, false, false)));
 
         Set<String> r = nombres(servicio.autoridadesDe(List.of(r1)));
