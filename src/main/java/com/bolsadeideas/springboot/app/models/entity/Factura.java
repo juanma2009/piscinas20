@@ -172,16 +172,44 @@ public class Factura implements Serializable {
 	 * se devuelve el total guardado (facturas antiguas sin líneas).
 	 */
 	public Double getTotalAPagar() {
-		BigDecimal base = BigDecimal.valueOf(getBaseImponible());
+		return calcularTotalAPagar(getBaseImponible(), total, iva, ivaTotal, retencionIrpf);
+	}
+
+	/**
+	 * Cuota de IVA que suma en el total a pagar: {@code ivaTotal} si existe; si no, base × iva / 100;
+	 * null si no hay ni cuota ni porcentaje. La usa el PDF (P-140) para pintar siempre la cuota que suma.
+	 */
+	public Double getCuotaIva() {
+		BigDecimal cuota = calcularCuotaIva(BigDecimal.valueOf(getBaseImponible()), iva, ivaTotal);
+		return cuota == null ? null : cuota.doubleValue();
+	}
+
+	/**
+	 * Regla única de la cuota de IVA (P-140): {@code ivaTotal} si no es null; si no, base × iva / 100
+	 * a 2 decimales HALF_UP si hay {@code iva}; si no, null.
+	 */
+	public static BigDecimal calcularCuotaIva(BigDecimal base, Double iva, Double ivaTotal) {
+		if (ivaTotal != null) {
+			return BigDecimal.valueOf(ivaTotal);
+		}
+		if (iva != null) {
+			return base.multiply(BigDecimal.valueOf(iva)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+		}
+		return null;
+	}
+
+	/**
+	 * Regla única del total a pagar (P-140): la usan {@link #getTotalAPagar()} y el panel de inicio.
+	 * Base + cuota de IVA (null = 0) − retención IRPF, a 2 decimales HALF_UP. Si la base es 0 y hay
+	 * total guardado, devuelve el total guardado (facturas antiguas sin líneas).
+	 */
+	public static double calcularTotalAPagar(double baseImponible, Double total, Double iva, Double ivaTotal, Double retencionIrpf) {
+		BigDecimal base = BigDecimal.valueOf(baseImponible);
 		if (base.signum() == 0 && total != null) {
 			return total;
 		}
-		BigDecimal cuota;
-		if (ivaTotal != null) {
-			cuota = BigDecimal.valueOf(ivaTotal);
-		} else if (iva != null) {
-			cuota = base.multiply(BigDecimal.valueOf(iva)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-		} else {
+		BigDecimal cuota = calcularCuotaIva(base, iva, ivaTotal);
+		if (cuota == null) {
 			cuota = BigDecimal.ZERO;
 		}
 		BigDecimal retencion = retencionIrpf == null ? BigDecimal.ZERO

@@ -131,6 +131,52 @@ class FacturaTotalesTest {
         assertEquals(guardado, impar.getTotalAPagar());
     }
 
+    /** P-140 (criterio 4): el método estático es la misma regla que getTotalAPagar(). */
+    @Test
+    void calcularTotalAPagarEstaticoCoincideConLaEntidad() {
+        List<Factura> casos = new ArrayList<>();
+        Factura f68 = new Factura();
+        f68.addItemFactura(lineaEmitida(1, 56.0, null));
+        f68.setIva(21.0);
+        f68.setIvaTotal(11.76);
+        f68.setTotal(56.0);
+        casos.add(f68);
+        Factura f68b = new Factura();
+        f68b.addItemFactura(lineaEmitida(1, 56.0, null));
+        f68b.setIva(21.0);
+        f68b.setTotal(56.0);
+        casos.add(f68b);
+        Factura sinLineas = new Factura();
+        sinLineas.setTotal(121.0);
+        casos.add(sinLineas);
+        casos.add(facturaBase100());
+        Factura impar = new Factura();
+        impar.addItemFactura(lineaEmitida(3, 33.333, null));
+        casos.add(impar);
+        for (Factura f : casos) {
+            assertEquals(f.getTotalAPagar(), Factura.calcularTotalAPagar(f.getBaseImponible(), f.getTotal(), f.getIva(), f.getIvaTotal(), f.getRetencionIrpf()));
+        }
+        assertEquals(67.76, f68b.getTotalAPagar());
+    }
+
+    @Test
+    void cuotaIvaUsaLaGuardadaOLaCalculaConElPorcentaje() {
+        Factura guardada = new Factura();
+        guardada.addItemFactura(lineaEmitida(1, 56.0, null));
+        guardada.setIvaTotal(11.76);
+        assertEquals(11.76, guardada.getCuotaIva());
+
+        Factura calculada = new Factura();
+        calculada.addItemFactura(lineaEmitida(1, 56.0, null));
+        calculada.setIva(21.0);
+        assertEquals(11.76, calculada.getCuotaIva());
+
+        Factura sinIva = new Factura();
+        sinIva.addItemFactura(lineaEmitida(1, 56.0, null));
+        assertNull(sinIva.getCuotaIva());
+        assertNull(Factura.calcularCuotaIva(java.math.BigDecimal.TEN, null, null));
+    }
+
     private static Factura facturaBase100() {
         Factura factura = new Factura();
         List<ItemFactura> items = new ArrayList<>();

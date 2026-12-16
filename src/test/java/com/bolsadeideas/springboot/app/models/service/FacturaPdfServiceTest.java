@@ -190,6 +190,84 @@ class FacturaPdfServiceTest {
         assertTrue(texto.contains("67,76"), texto);
     }
 
+    /** P-140 (criterio 7): tipo 68 sin cuota guardada, particular: la cuota calculada (11,76) se pinta y cuadra con el total. */
+    @Test
+    void factura68SinCuotaGuardadaParticularPintaLaCuota() throws Exception {
+        Factura factura = factura68SinCuota();
+        String texto = textoPdf(factura);
+        assertTrue(texto.contains("IVA 21.0 %"), texto);
+        assertTrue(texto.contains("11,76"), texto);
+        assertTrue(texto.contains("TOTAL A PAGAR"), texto);
+        assertTrue(texto.contains("67,76"), texto);
+        // base + cuota pintada - retención pintada = TOTAL A PAGAR
+        assertEquals(factura.getTotalAPagar(), factura.getBaseImponible() + factura.getCuotaIva(), 0.0001);
+    }
+
+    /** P-140 (criterio 7): la misma factura para una empresa pinta "Cuota de IVA" con 11,76. */
+    @Test
+    void factura68SinCuotaGuardadaEmpresaPintaCuotaDeIva() throws Exception {
+        Factura factura = factura68SinCuota();
+        Cliente cliente = new Cliente();
+        cliente.setNombre("Construcciones SL");
+        cliente.setApellido("CIF:B12345678");
+        factura.setCliente(cliente);
+        String texto = textoPdf(factura);
+        assertTrue(texto.contains("Cuota de IVA"), texto);
+        assertTrue(texto.contains("11,76"), texto);
+        assertTrue(texto.contains("67,76"), texto);
+    }
+
+    /** P-140 (criterio 7): base 100, IVA 21 %, IRPF 15 %: base + cuota - retención pintadas = TOTAL A PAGAR. */
+    @Test
+    void cuotaPintadaCuadraConElTotalConRetencion() throws Exception {
+        Factura factura = facturaBase100();
+        factura.setIva(21.0);
+        factura.setRetencionIrpf(15.0);
+        String texto = textoPdf(factura);
+        assertTrue(texto.contains("21,00"), texto);
+        assertTrue(texto.contains("15,00"), texto);
+        assertTrue(texto.contains("106,00"), texto);
+        assertEquals(106.0, 100.0 + factura.getCuotaIva() - 15.0, 0.0001);
+    }
+
+    /** P-140 (criterio 8): con cuota guardada y sin porcentaje no sale "null" en la etiqueta. */
+    @Test
+    void cuotaSinPorcentajeNoPintaNull() throws Exception {
+        Factura factura = factura68SinCuota();
+        factura.setIva(null);
+        factura.setIvaTotal(11.76);
+        String texto = textoPdf(factura);
+        assertFalse(texto.contains("null"), texto);
+        assertTrue(texto.contains("Cuota de IVA"), texto);
+        assertTrue(texto.contains("11,76"), texto);
+        assertTrue(texto.contains("67,76"), texto);
+    }
+
+    /** P-140 (criterio 9): sin IVA ni cuota no hay línea de cuota y el total es base - retención. */
+    @Test
+    void sinIvaNiCuotaNoPintaLineaDeCuota() throws Exception {
+        Factura factura = facturaBase100();
+        factura.setRetencionIrpf(15.0);
+        String texto = textoPdf(factura);
+        assertFalse(texto.contains("Cuota de IVA"), texto);
+        assertFalse(texto.contains("· cuota"), texto);
+        assertTrue(texto.contains("85,00"), texto);
+    }
+
+    private static Factura factura68SinCuota() {
+        Factura factura = new Factura();
+        factura.setId(68L);
+        ItemFactura item = new ItemFactura();
+        item.setCantidad(1);
+        item.setPrecioEmitido(56.0);
+        item.setDescuentoEmitido(0.0);
+        factura.setItems(new ArrayList<>(List.of(item)));
+        factura.setIva(21.0);
+        factura.setIvaTotal(null);
+        factura.setTotal(56.0);
+        return factura;
+    }
+
     private static Factura facturaBase100() {
         Factura factura = new Factura();
         factura.setId(8L);
