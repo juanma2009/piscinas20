@@ -2,7 +2,8 @@
 # Guía: docs/guias/consultar-heroku.md · Spec: docs/proyecto/specs/P-189-consultar-heroku.md
 #
 # Solo se lanza a mano (workflow_dispatch): ningún disparador de push, PR, fork
-# ni programado, para que los secretos no estén al alcance de código de ramas.
+# ni programado. Los secretos están en el Environment «heroku-lectura», que solo
+# entrega a ejecuciones de master: no están al alcance de código de otras ramas.
 # Lee de la app «taller» releases, registro de la release (Flyway), builds,
 # despliegues, dynos, recuentos del registro de la app y una lista cerrada de
 # consultas SQL (.github/heroku-consultas/*.sql) en transacción de solo lectura.
@@ -47,6 +48,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: github.repository == 'juanma2009/piscinas20'
+    # Los secretos viven en el Environment «heroku-lectura», limitado a la rama
+    # master (Settings → Environments → Deployment branches: Selected branches →
+    # master). Así un YAML modificado lanzado desde otra rama no los recibe.
+    environment: heroku-lectura
     steps:
       - name: Descargar el script y las consultas (rama por defecto)
         uses: actions/checkout@v4

@@ -534,4 +534,77 @@ test('CA 10 y seguridad del workflow: solo workflow_dispatch, permisos mínimos,
   assert.match(y, /HEROKU_API_KEY_LECTURA: \$\{\{ secrets\.HEROKU_API_KEY_LECTURA \}\}/);
   assert.match(y, /HEROKU_DB_LECTURA_URL: \$\{\{ secrets\.HEROKU_DB_LECTURA_URL \}\}/);
   assert.ok(!/secrets\.DATABASE_URL|secrets\.HEROKU_API_KEY\b/.test(y), 'nunca la credencial principal');
+  assert.match(y, /^ {4}environment: heroku-lectura$/m, 'los secretos se leen del Environment limitado a master');
 });
+
+// --------------------------------------------- observaciones de QA (#190)
+
+test('QA 1: el comprobador detecta el secreto en mayúsculas, codificado para URL y partido por espacios o saltos', () => {
+  const s = 'Clave/Secreta@123';
+  assert.deepEqual(secretosEnTexto('error CLAVE/SECRETA@123', [s]), [s], 'mayúsculas');
+  assert.deepEqual(secretosEnTexto(`url ${encodeURIComponent(s)}`, [s]), [s], 'codificado');
+  assert.deepEqual(secretosEnTexto('x Clave/Sec\nreta@ 123 y', [s]), [s], 'con salto y espacio');
+  assert.deepEqual(secretosEnTexto(`x ${encodeURIComponent(s).toLowerCase()}`, [s]), [s], 'codificado en minúsculas');
+  assert.deepEqual(secretosEnTexto('sin nada que ver', [s]), []);
+  const enc = 'p%40ss%2FW%C3%B6rd%3A1';
+  assert.deepEqual(secretosEnTexto('clave p@ss/Wörd:1', [enc]), [enc], 'secreto codificado que aparece decodificado');
+  assert.equal(ocultarSecretos(`a CLAVE/SECRETA@123 b ${encodeURIComponent(s)} c`, [s]), 'a *** b *** c');
+});
+
+test('QA 1: si el informe contiene un secreto que no se pudo ocultar (partido por un salto), no se publica', async () => {
+  const core = coreFake();
+  const dirInforme = fs.mkdtempSync(path.join(os.tmpdir(), 'informe-'));
+  const partido = `${DB_PASS.slice(0, 6)}\n${DB_PASS.slice(6)}`;
+  await main({ github: githubFake(), context: { repo: { owner: 'o', repo: 'r' } }, core }, {
+    env: { ...CON_TODO, CONSULTAS: 'recuentos-tablas', LINEAS_LOG: '0', DIR_CONSULTAS, DIR_MIGRACIONES, DIR_INFORME: dirInforme },
+    fetchFn: heroku(), execFileFn: psqlFake({ pg_stat_user_tables: { stdout: `tabla,filas_aprox\n"${partido}",1\n` } }), dormir: async () => {},
+  });
+  assert.match(core.summary.texto, /Informe retenido: contenía un valor secreto/);
+  assert.ok(!core.summary.texto.includes(DB_PASS.slice(6)));
+  assert.deepEqual(fs.readdirSync(path.join(dirInforme, 'consultas')), [], 'sin CSV');
+  assert.ok(core.avisos.some((a) => /no se publica/.test(a)));
+});
+
+test('QA 2: descripciones de release solo de patrones seguros; el resto, texto genérico', () => {
+  assert.equal(descripcionRelease('Update DATABASE by heroku-postgresql'), 'Cambio de add-ons');
+  assert.equal(descripcionRelease('Attach HEROKU_POSTGRESQL_RED by user@ejemplo.com'), 'Cambio de add-ons');
+  assert.equal(descripcionRelease('Detach REDIS by heroku-redis'), 'Cambio de add-ons');
+  assert.equal(descripcionRelease('Set MI_VARIABLE config vars'), 'Cambio de variables de configuración');
+  assert.equal(descripcionRelease('Remove MI_VARIABLE config var'), 'Cambio de variables de configuración');
+  assert.equal(descripcionRelease('Promote taller-staging v12'), 'Promoción desde otra app');
+  assert.equal(descripcionRelease('Deploy 0123abc extra'), 'Otro cambio (descripción no publicada)');
+  assert.equal(descripcionRelease('Algo raro con FOO_BAR'), 'Otro cambio (descripción no publicada)');
+  assert.equal(descripcionRelease(''), 'Otro cambio (descripción no publicada)');
+  assert.equal(descripcionRelease('Rollback to v12 por pepe'), 'Otro cambio (descripción no publicada)');
+});
+
+test('QA 3: el revisor bloquea dblink*, pg_read_*, pg_ls_*, lo_*, COPY, SELECT … INTO, pg_sleep* y similares', () => {
+  const cab = '-- Descripción: x\n-- Origen: y\n';
+  const malos = [
+    "select dblink_exec('c', 'x')", "select dblink_connect('c')", "select pg_read_binary_file('/etc/passwd')",
+    "select pg_ls_waldir()", 'select lo_get(1)', 'select 1 into t', 'select a into temp t from x', 'select pg_sleep(20)',
+    'select pg_sleep_for(\'1 min\')', 'with x as (select 1) select * into nueva from x', "select query_to_xml('delete from t', true, true, '')",
+    'select 1 from t for share', "select pg_stat_file('/x')", 'select pg_advisory_lock(1)', 'select pg_reload_conf()',
+    "select pg_create_logical_replication_slot('s', 'p')", 'select 1 from t for no key update',
+  ];
+  for (const m of malos) assert.ok(revisarConsulta(cab + m).length > 0, m);
+  assert.ok(revisarConsulta(fs.readFileSync(path.join(DIR_CONSULTAS, 'pruebas', 'espera.sql'), 'utf8')).length > 0, 'pg_sleep de la prueba del CI no pasaría');
+});
+
+test('QA 4: una versión con success = f cuenta como fallida, no como registrada', async () => {
+  const hist = 'installed_rank,version,description,type,installed_on,execution_time,success\n'
+    + '3,1020,x,SQL,2026-12-01,1,f\n2,999,x,SQL,2026-12-01,1,t\n1,998,b,BASELINE,2026-12-01,0,t\n';
+  const { c } = crear({ env: { ...CON_TODO, CONSULTAS: 'flyway-versiones' }, execFileFn: psqlFake({ flyway_schema_history: { stdout: hist } }) });
+  const md = await c.ejecutar();
+  assert.match(md, /Scripts con ejecución fallida en el historial \(`success = f`\), no cuentan como aplicados:\*\* V1020\./);
+  const noRegistrados = /no registrados en el historial:\*\* ([^\n]*)/.exec(md)[1];
+  assert.ok(!noRegistrados.includes('V1020'));
+  assert.doesNotMatch(md, /Todos los scripts/);
+  // Si la misma versión tiene una fila fallida y otra correcta, cuenta como aplicada.
+  const todo = 'installed_rank,version,description,type,installed_on,execution_time,success\n'
+    + versionesRepo().map((v, i) => `${i + 10},${v},x,SQL,2026-12-01,1,t`).join('\n') + '\n9,1020,x,SQL,2026-12-01,1,f\n';
+  const r = crear({ env: { ...CON_TODO, CONSULTAS: 'flyway-versiones' }, execFileFn: psqlFake({ flyway_schema_history: { stdout: todo } }) });
+  assert.match(await r.c.ejecutar(), /Todos los scripts del repositorio desde V999 están aplicados correctamente/);
+});
+
+function versionesRepo() { return main.versionesRepositorio(DIR_MIGRACIONES); }

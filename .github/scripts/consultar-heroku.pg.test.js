@@ -107,6 +107,7 @@ test('modo local: el script completo (sin token) publica las consultas sin secre
   for (const n of consultasDisponibles(DIR_CONSULTAS)) assert.match(md, new RegExp(`### ${n}\\n`));
   assert.doesNotMatch(md, /\*\*Error\*\*/);
   assert.match(md, /Scripts del repositorio no registrados en el historial/);
+  assert.match(md, /Scripts con ejecución fallida en el historial \(`success = f`\), no cuentan como aplicados:\*\* V1020\./);
   const p = partesUrlBd(URL_LECTURA);
   const textos = [md, ...fs.readdirSync(path.join(dirInforme, 'consultas')).map((f) => fs.readFileSync(path.join(dirInforme, 'consultas', f), 'utf8'))];
   assert.equal(textos.length, 8, 'informe.md y 7 CSV');

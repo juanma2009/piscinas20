@@ -74,10 +74,22 @@ Si un input no es válido, la parte afectada no se ejecuta y el resumen lo expli
 El job termina **siempre en verde**, porque es de consulta y no debe tapar otros checks. Si falta un secreto, la API da 401/403/5xx o falla una consulta, sale un aviso (warning) y la explicación en el resumen.
 
 ## Secretos (los crea Juanma)
+Los dos secretos se guardan en un **Environment** de GitHub, **no como secretos del repositorio**. El job declara `environment: heroku-lectura`, y GitHub solo entrega los secretos de ese Environment a ejecuciones de las ramas permitidas. Así, aunque alguien con permiso de escritura lance desde otra rama una copia modificada del YAML, esa ejecución no recibe los secretos.
+
+Pasos (una sola vez):
+1. GitHub → **Settings** → **Environments** → **New environment**, con el nombre `heroku-lectura`.
+2. En **Deployment branches and tags**, elegir **Selected branches and tags** y añadir la regla `master`. Ninguna otra rama.
+3. En ese Environment, **Environment secrets** → **Add secret**: guardar `HEROKU_API_KEY_LECTURA` y `HEROKU_DB_LECTURA_URL` (tabla de abajo).
+4. Si ya estaban creados como secretos del repositorio (Settings → Secrets and variables → Actions → Repository secrets), borrarlos de ahí.
+
+Si el Environment no existe, GitHub lo crea **vacío y sin regla de ramas** en la primera ejecución. El workflow funciona sin secretos y dice qué falta, pero antes de guardar los secretos hay que añadir la regla del paso 2.
+
+Efecto secundario: cada ejecución deja un «deployment» del entorno `heroku-lectura` en GitHub. No afecta a la fusión automática ni a «Prueba tras el despliegue», porque las dos solo miran el entorno `taller`.
+
 | Secreto | Qué es | Cómo se crea |
 |---|---|---|
-| `HEROKU_API_KEY_LECTURA` | Token de Heroku de solo lectura | `heroku authorizations:create --scope read --description "GitHub Actions consultar-heroku"` y guardar el token en GitHub → Settings → Secrets and variables → Actions. |
-| `HEROKU_DB_LECTURA_URL` | URL de la credencial de **solo lectura** `claude_lectura` de Heroku Postgres | Solo en planes Standard o superiores (en Essential no hay credenciales adicionales): crear la credencial, darle permisos de lectura y guardar su URL. |
+| `HEROKU_API_KEY_LECTURA` | Token de Heroku de solo lectura | `heroku authorizations:create --scope read --description "GitHub Actions consultar-heroku"` y guardar el token como secreto del Environment `heroku-lectura`. |
+| `HEROKU_DB_LECTURA_URL` | URL de la credencial de **solo lectura** `claude_lectura` de Heroku Postgres | Solo en planes Standard o superiores (en Essential no hay credenciales adicionales): crear la credencial, darle permisos de lectura y guardar su URL como secreto del Environment `heroku-lectura`. |
 
 - Sin `HEROKU_API_KEY_LECTURA` se omiten las secciones de la API de Heroku y siguen saliendo los despliegues de GitHub.
 - Sin `HEROKU_DB_LECTURA_URL` se omiten las consultas.
@@ -85,11 +97,14 @@ El job termina **siempre en verde**, porque es de consulta y no debe tapar otros
 - En los dos casos el resumen dice qué falta y quién lo crea.
 
 ## Medidas de seguridad
-- **Solo se lanza a mano** (`workflow_dispatch`). No hay disparadores `push`, `pull_request` ni programados. El código se descarga de la rama por defecto, con `persist-credentials: false`.
+- **Solo se lanza a mano** (`workflow_dispatch`). No hay disparadores `push`, `pull_request` ni programados. El script y las consultas se descargan de la rama por defecto, con `persist-credentials: false`.
+- **Secretos en el Environment `heroku-lectura`, limitado a `master`.** Un `workflow_dispatch` usa el YAML de la rama elegida al lanzarlo, y el `ref:` del checkout solo fija el script, no el YAML. Por eso la barrera es el Environment: una ejecución desde otra rama no recibe los secretos (GitHub la rechaza al no cumplir la regla de ramas).
 - **Permisos mínimos** del `GITHUB_TOKEN`: `contents: read` y `deployments: read`.
 - **Inputs por `env:`**, nunca interpolados en `run:`/`script:`. El script los valida con lista blanca: `consultas` con `^(todas|ninguna|[a-z0-9-]+(,[a-z0-9-]+){0,9})$` y sin repetidos; `lineas_log` entero de 0 a 200; `release` con `^[0-9]{1,6}$` o vacío.
 - **Lista blanca de llamadas**: `apiGet()` solo hace `GET` a releases, builds, formation y dynos de `taller`. `crearSesionLog()` hace el único `POST` (`/apps/taller/log-sessions`), que solo abre una sesión de lectura temporal. Cualquier otro método o ruta lanza un error antes de llamar. Cada llamada tiene un máximo de 20 s y un reintento si hay error 5xx. Los registros firmados se descargan sin autorización, con un máximo de 2 MB y 30 s.
-- **Secretos enmascarados al empezar** (`core.setSecret`): el token, la URL de la base de datos, su usuario, su contraseña y su host, y también cada URL firmada en cuanto llega. Además, un **comprobador** revisa el informe antes de publicarlo. Si encontrara un secreto, no publica el informe y deja un aviso. Los errores de la API solo muestran el código HTTP y el `id` de Heroku, nunca el cuerpo.
+- **Secretos enmascarados al empezar** (`core.setSecret`): el token, la URL de la base de datos, su usuario, su contraseña y su host, y también cada URL firmada en cuanto llega. Además, un **comprobador** revisa el informe y los CSV antes de publicarlos. Detecta el secreto sin distinguir mayúsculas, codificado para URL y partido por espacios o saltos de línea. Si encuentra algo (ante la duda, también), no publica el informe y deja un aviso. La ocultación previa (`***`) tampoco distingue mayúsculas e incluye la forma codificada. Los errores de la API solo muestran el código HTTP y el `id` de Heroku, nunca el cuerpo.
+- **Descripciones de las releases**: solo se publican las de patrones conocidos y seguros (`Deploy <sha>`, `Rollback to vN`, `Initial release`). Las de variables («Set/Remove … config vars») salen como «Cambio de variables de configuración»; las de add-ons («Attach/Detach/Update X by …»), como «Cambio de add-ons»; las de promoción, como «Promoción desde otra app»; cualquier otra, como «Otro cambio (descripción no publicada)».
+- **Flyway**: una versión con `success = f` en `flyway_schema_history` cuenta como **fallida**, no como aplicada, y el resumen la lista aparte.
 - **Saneado** de las líneas de la release antes de publicarlas: correos, IP, teléfonos, `token=`, `password`, `Bearer …` y URL `postgres://…` se sustituyen por `[oculto]`.
 - **SQL**:
   - `psql` se lanza con `execFile`, sin shell. La conexión va en variables `PG*` del proceso hijo, nunca en los argumentos, y el proceso hijo no recibe el token.
@@ -107,6 +122,8 @@ El job termina **siempre en verde**, porque es de consulta y no debe tapar otros
 
 El CI (`consultar-heroku.test.js` y el job «Probar consultas de Heroku») rechaza:
 - palabras como `insert`, `update`, `set`, `copy`…;
+- familias de funciones peligrosas: `dblink*`, `pg_read_*`, `pg_ls_*`, `pg_stat_file`, `pg_file_*`, `lo_*`, `pg_sleep*`, `pg_advisory*`, `query_to_*`, funciones de administración y de replicación;
+- `SELECT … INTO`, `FOR UPDATE/SHARE` y órdenes que no son de consulta (`execute`, `prepare`, `analyze`…);
 - más de una sentencia;
 - columnas con datos personales.
 

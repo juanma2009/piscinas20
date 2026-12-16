@@ -61,6 +61,27 @@ const PALABRAS_PROHIBIDAS = [
   'copy', 'call', 'do', 'set', 'reset', 'lock', 'vacuum', 'listen', 'notify', 'pg_terminate_backend',
   'pg_cancel_backend', 'pg_read_file', 'pg_ls_dir', 'dblink', 'set_config', 'nextval', 'setval',
 ];
+// Familias de funciones y construcciones prohibidas (además de las palabras).
+const PATRONES_PROHIBIDOS = [
+  [/\blo_\w+/i, 'funciones lo_* (objetos grandes)'],
+  [/\bdblink\w*/i, 'funciones dblink*'],
+  [/\bpg_read_\w+/i, 'funciones pg_read_* (lectura de ficheros)'],
+  [/\bpg_ls_\w+/i, 'funciones pg_ls_* (listado de ficheros)'],
+  [/\bpg_stat_file\b/i, 'pg_stat_file'],
+  [/\bpg_file_\w+/i, 'funciones pg_file_*'],
+  [/\bpg_sleep\w*/i, 'funciones pg_sleep*'],
+  [/\bpg_(?:terminate|cancel)_backend\b/i, 'funciones que paran sesiones'],
+  [/\bpg_(?:reload_conf|rotate_logfile|switch_wal|promote)\b/i, 'funciones de administración'],
+  [/\bpg_advisory\w*/i, 'bloqueos consultivos'],
+  [/\bpg_notify\b/i, 'pg_notify'],
+  [/\bpg_(?:create|drop|replication|logical)\w*/i, 'funciones de replicación'],
+  [/\bquery_to_\w+/i, 'funciones query_to_* (ejecutan texto como consulta)'],
+  [/\b(?:execute|prepare|deallocate|refresh|cluster|reindex|analyze|discard|checkpoint|load|import|security|comment)\b/i, 'una orden que no es de consulta'],
+  [/\binto\b/i, 'SELECT … INTO'],
+  [/\bfor\s+(?:no\s+key\s+)?(?:update|share|key\s+share)\b/i, 'bloqueos FOR UPDATE/SHARE'],
+  [/\bcopy\w*/i, 'COPY'],
+];
+
 // Columnas que no puede devolver una consulta (datos personales, CA 8).
 const RE_COLUMNA_PERSONAL = /(nombre|apellido|email|telefono|movil|direccion|nif|dni|password|token|nfactura)/i;
 
@@ -152,7 +173,9 @@ function revisarConsulta(sql) {
   for (const p of PALABRAS_PROHIBIDAS) {
     if (new RegExp(`\\b${p}\\b`, 'i').test(cuerpo)) problemas.push(`contiene la palabra prohibida «${p}»`);
   }
-  if (/\blo_\w*/i.test(cuerpo)) problemas.push('contiene funciones lo_* (objetos grandes)');
+  for (const [re, que] of PATRONES_PROHIBIDOS) {
+    if (re.test(cuerpo)) problemas.push(`contiene ${que}`);
+  }
   return problemas;
 }
 
@@ -197,18 +220,41 @@ function sanear(texto) {
 }
 
 /** Sustituye cualquier valor secreto (de 4 o más caracteres) por ***. */
+/** Formas en que puede aparecer un secreto: tal cual y codificado para URL. */
+function variantesSecreto(s) {
+  const v = new Set([s]);
+  try { v.add(encodeURIComponent(s)); } catch (e) { /* carácter suelto no codificable */ }
+  try { v.add(decodeURIComponent(s)); } catch (e) { /* no estaba codificado */ }
+  return [...v].filter((x) => x.length >= 4);
+}
+
+function escaparRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Sustituye cualquier valor secreto (de 4 o más caracteres) por ***, sin distinguir mayúsculas y también codificado para URL. */
 function ocultarSecretos(texto, secretos) {
   let t = String(texto == null ? '' : texto);
-  const lista = [...new Set((secretos || []).filter((s) => typeof s === 'string' && s.length >= 4))]
+  const lista = [...new Set((secretos || []).filter((s) => typeof s === 'string' && s.length >= 4).flatMap(variantesSecreto))]
     .sort((a, b) => b.length - a.length);
-  for (const s of lista) t = t.split(s).join('***');
+  for (const s of lista) t = t.replace(new RegExp(escaparRegex(s), 'gi'), '***');
   return t;
 }
 
-/** Comprobador (CA 9): valores secretos que aparecen en el texto. */
+/** Texto normalizado para comparar: minúsculas y sin espacios ni saltos de línea. */
+function normalizar(t) {
+  return String(t || '').toLowerCase().replace(/\s+/g, '');
+}
+
+/**
+ * Comprobador (CA 9): valores secretos que aparecen en el texto. Detecta el valor
+ * sin distinguir mayúsculas, codificado para URL y partido por espacios o saltos
+ * de línea. Ante la duda, cuenta como fuga (el informe no se publica).
+ */
 function secretosEnTexto(texto, secretos) {
-  const t = String(texto || '');
-  return (secretos || []).filter((s) => typeof s === 'string' && s.length >= 4 && t.includes(s));
+  const t = normalizar(texto);
+  return (secretos || []).filter((s) => typeof s === 'string' && s.length >= 4
+    && variantesSecreto(s).some((v) => { const n = normalizar(v); return n.length >= 4 && t.includes(n); }));
 }
 
 /** Celda de tabla Markdown sin HTML ni saltos. */
@@ -256,15 +302,19 @@ function aCsv(filas) {
 }
 
 /** Descripción de una release sin nombres de variables de configuración. */
+// Solo se publican descripciones de patrones conocidos y seguros; el resto, un texto genérico.
 function descripcionRelease(d) {
-  const s = String(d || '');
-  if (/config\s+var/i.test(s)) return 'Cambio de variables de configuración';
-  if (/^Deploy\s+([0-9a-f]{7,40})\b/i.test(s)) return `Deploy ${/^Deploy\s+([0-9a-f]{7,40})/i.exec(s)[1].slice(0, 8)}`;
-  if (/^Rollback to v[0-9]+$/i.test(s)) return s;
-  if (/add-?on|attach|detach/i.test(s)) return 'Cambio de add-ons';
-  if (/^Promote/i.test(s)) return 'Promoción desde otra app';
-  if (/^Initial release$/i.test(s)) return s;
-  return sanear(s).slice(0, 80);
+  const s = String(d || '').trim();
+  if (/^(Set|Remove|Unset)\b.*\bconfig\s+vars?\b/i.test(s) || /config\s+vars?/i.test(s)) return 'Cambio de variables de configuración';
+  let m = /^Deploy\s+([0-9a-f]{7,40})$/i.exec(s);
+  if (m) return `Deploy ${m[1].slice(0, 8).toLowerCase()}`;
+  m = /^Rollback to (v[0-9]{1,6})$/i.exec(s);
+  if (m) return `Rollback to ${m[1]}`;
+  if (/^(Attach|Detach|Update)\s+.*\bby\s+/i.test(s) || /add-?on|\battach|\bdetach/i.test(s)) return 'Cambio de add-ons';
+  if (/^Promote\b/i.test(s)) return 'Promoción desde otra app';
+  if (/^Initial release$/i.test(s)) return 'Initial release';
+  if (/^Enable Logplex$/i.test(s)) return 'Enable Logplex';
+  return 'Otro cambio (descripción no publicada)';
 }
 
 /** Filtra el registro de la release: solo «Migraciones:» y arranque/fin del proceso release. */
@@ -683,7 +733,10 @@ class ConsultaHeroku {
       this.csv[n] = aCsv([cab, ...recortadas]);
       if (n === 'flyway-versiones') {
         const iv = cab.indexOf('version');
-        this.flyway.historial = recortadas.map((f) => f[iv]).filter((v) => /^[0-9]+$/.test(v || '')).map(Number);
+        const is = cab.indexOf('success');
+        this.flyway.historial = recortadas
+          .filter((f) => /^[0-9]+$/.test(f[iv] || ''))
+          .map((f) => ({ version: Number(f[iv]), ok: /^(t|true)$/i.test(f[is] || '') }));
       }
       partes.push(`### ${n}\n\n${celda(desc)}\n\n${tabla(cab, recortadas)}${datos.length > MAX_FILAS ? `\n\n_Recortado: se muestran ${MAX_FILAS} de ${datos.length} filas._` : ''}`);
     }
@@ -699,11 +752,21 @@ class ConsultaHeroku {
       lineas.push(`Registro de la release: ${aplicadas.length ? `aplicados ${aplicadas.map((v) => `V${v}`).join(', ')}` : 'ningún script aplicado'}${actual ? `; versión ${actual}` : ''}.`);
     }
     if (this.flyway.historial && this.flyway.historial.length) {
-      const min = Math.min(...this.flyway.historial);
-      const faltan = repo.filter((v) => v >= min && !this.flyway.historial.includes(v));
-      lineas.push(faltan.length
-        ? `**Scripts del repositorio no registrados en el historial:** ${faltan.map((v) => `V${v}`).join(', ')} (puede ser normal si aún no se ha desplegado el commit que los trae).`
-        : `Todos los scripts del repositorio desde V${min} están en \`flyway_schema_history\`.`);
+      const h = this.flyway.historial;
+      const min = Math.min(...h.map((x) => x.version));
+      // Una versión cuenta como registrada solo si tiene alguna fila con success = t.
+      const correctas = new Set(h.filter((x) => x.ok).map((x) => x.version));
+      const fallidas = [...new Set(h.filter((x) => !x.ok && !correctas.has(x.version)).map((x) => x.version))].sort((a, b) => a - b);
+      const faltan = repo.filter((v) => v >= min && !correctas.has(v) && !fallidas.includes(v));
+      if (fallidas.length) {
+        lineas.push(`**Scripts con ejecución fallida en el historial (\`success = f\`), no cuentan como aplicados:** ${fallidas.map((v) => `V${v}`).join(', ')}.`);
+      }
+      if (faltan.length) {
+        lineas.push(`**Scripts del repositorio no registrados en el historial:** ${faltan.map((v) => `V${v}`).join(', ')} (puede ser normal si aún no se ha desplegado el commit que los trae).`);
+      }
+      if (!fallidas.length && !faltan.length) {
+        lineas.push(`Todos los scripts del repositorio desde V${min} están aplicados correctamente en \`flyway_schema_history\` (\`success = t\`).`);
+      }
     }
     this.seccion('Flyway: repositorio frente a producción', lineas.join('\n\n'));
   }
@@ -806,4 +869,5 @@ module.exports.entornoPsql = entornoPsql;
 module.exports.RUTAS_GET = RUTAS_GET;
 module.exports.RUTA_LOG_SESSIONS = RUTA_LOG_SESSIONS;
 module.exports.PALABRAS_PROHIBIDAS = PALABRAS_PROHIBIDAS;
+module.exports.PATRONES_PROHIBIDOS = PATRONES_PROHIBIDOS;
 module.exports.RE_COLUMNA_PERSONAL = RE_COLUMNA_PERSONAL;
