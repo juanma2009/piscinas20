@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org"
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorator="admin/admin_layout">
 
@@ -122,16 +123,16 @@
                     <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-images mr-1"></i> Galería
                     </a>
-                    <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-user mr-1"></i> Clientes
                     </a>
-                    <a th:href="@{/materiales/form}" class="btn btn-outline-success btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_INVENTARIO_CREAR'))" th:href="@{/materiales/form}" class="btn btn-outline-success btn-sm">
                         <i class="fas fa-box mr-1"></i> Crear Material
                     </a>
-                    <a th:href="@{/pedidos/form}" class="btn btn-outline-success btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))" th:href="@{/pedidos/form}" class="btn btn-outline-success btn-sm">
                         <i class="fas fa-plus mr-1"></i> Nuevo Pedido
                     </a>
-                    <a th:href="@{/form}" class="btn btn-outline-primary btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))" th:href="@{/form}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-user-plus mr-1"></i> Nuevo Cliente
                     </a>
 
@@ -254,7 +255,7 @@
         <div class="fab-wrapper d-block d-md-none">
             <div class="fab-menu" id="fabMenu">
 
-                <div class="fab-item-container">
+                <div class="fab-item-container" sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))">
                     <span class="fab-label">Nuevo Pedido</span>
                     <a th:href="@{/pedidos/form}" class="fab-item bg-success text-white" title="Nuevo Pedido">
                         <i class="fas fa-edit"></i>
@@ -268,14 +269,14 @@
                     </button>
                 </div>
 
-                <div class="fab-item-container">
+                <div class="fab-item-container" sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))">
                     <span class="fab-label">Nuevo Cliente</span>
                     <a th:href="@{/form}" class="fab-item bg-success text-white" title="Nuevo Cliente">
                         <i class="fas fa-user-plus"></i>
                     </a>
                 </div>
 
-                <div class="fab-item-container">
+                <div class="fab-item-container" sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))">
                     <span class="fab-label">Clientes</span>
                     <a th:href="@{/listar}" class="fab-item bg-info text-white" title="Clientes">
                         <i class="fas fa-user"></i>
@@ -431,20 +432,32 @@
                                     </a>
                             `;
 
+                            // P-134 2b: solo se ofrecen las acciones que el usuario puede usar (el servidor decide igualmente, 403).
+                            const puede = (p) => typeof window.tienePermiso !== 'function' || window.tienePermiso(p);
+                            const puedeModificar = puede('TRABAJOS_MODIFICAR');
+                            const puedeCrear = puede('TRABAJOS_CREAR');
+                            const puedeFacturar = puede('FACTURAS_CREAR');
+                            const puedeOrden = puede('INVENTARIO_CREAR');
+                            const puedeCita = puede('CITAS_CREAR');
+
                             if (isActivo) {
-                                menuHtml += `
-                                    <a class="btn btn-sm btn-link text-info d-inline-block p-0 mr-1" href="/pedidos/formEditar/${npedido}" title="Editar">
-                                        <i class="fas fa-pencil-alt"></i>
-                                    </a>
-                                `;
-                                if (!isFacturado) {
+                                if (puedeModificar) {
                                     menuHtml += `
-                                        <a class="btn btn-sm btn-link text-success d-inline-block p-0 mr-1" href="/facturas/form/${npedido}" title="Generar Factura">
-                                            <i class="fas fa-file-invoice-dollar"></i>
+                                        <a class="btn btn-sm btn-link text-info d-inline-block p-0 mr-1" href="/pedidos/formEditar/${npedido}" title="Editar">
+                                            <i class="fas fa-pencil-alt"></i>
                                         </a>
                                     `;
-                                } else {
-                                    menuHtml += `<span class="btn btn-sm btn-link text-muted d-inline-block p-0 mr-1 disabled" title="Pedido ya facturado" aria-label="Pedido ya facturado"><i class="fas fa-file-invoice-dollar"></i></span>`;
+                                }
+                                if (puedeFacturar) {
+                                    if (!isFacturado) {
+                                        menuHtml += `
+                                            <a class="btn btn-sm btn-link text-success d-inline-block p-0 mr-1" href="/facturas/form/${npedido}" title="Generar Factura">
+                                                <i class="fas fa-file-invoice-dollar"></i>
+                                            </a>
+                                        `;
+                                    } else {
+                                        menuHtml += `<span class="btn btn-sm btn-link text-muted d-inline-block p-0 mr-1 disabled" title="Pedido ya facturado" aria-label="Pedido ya facturado"><i class="fas fa-file-invoice-dollar"></i></span>`;
+                                    }
                                 }
                             }
 
@@ -455,39 +468,52 @@
                                     </button>
                                     <div class="dropdown-menu dropdown-menu-right">
                                         <a class="dropdown-item" href="/pedidos/ver/${npedido}"><i class="fas fa-eye mr-2 text-info"></i> Ver</a>
-                                        <a class="dropdown-item" href="/pedidos/copiar/${npedido}"><i class="fas fa-copy mr-2 text-primary"></i> Copiar</a>
-                                        <a class="dropdown-item" href="/workshop/checklist/${npedido}"><i class="fas fa-clipboard-list mr-2 text-dark"></i> Checklist Taller</a>
                             `;
+                            if (puedeCrear) {
+                                menuHtml += `<a class="dropdown-item" href="/pedidos/copiar/${npedido}"><i class="fas fa-copy mr-2 text-primary"></i> Copiar</a>`;
+                            }
+                            menuHtml += `<a class="dropdown-item" href="/workshop/checklist/${npedido}"><i class="fas fa-clipboard-list mr-2 text-dark"></i> Checklist Taller</a>`;
 
                             if (isActivo) {
-                                menuHtml += `
-                                    <a class="dropdown-item" href="/produccion/nueva?pedidoId=${npedido}"><i class="fas fa-fire mr-2 text-danger"></i> Crear Orden</a>
-                                    <a class="dropdown-item" href="/pedidos/formEditar/${npedido}"><i class="fas fa-pencil-alt mr-2 text-warning"></i> Editar</a>
-                                    <a class="dropdown-item" href="/citas/form/pedido/${npedido}"><i class="far fa-calendar-plus mr-2 text-info"></i> Programar Cita</a>
-                                `;
-                                
-                                if (!isFacturado) {
-                                    menuHtml += `<a class="dropdown-item" href="/facturas/form/${npedido}"><i class="fas fa-file-invoice-dollar mr-2 text-success"></i> Generar Factura</a>`;
-                                } else {
-                                    menuHtml += `<span class="dropdown-item disabled text-muted"><i class="fas fa-check-double mr-2"></i> Ya facturado</span>`;
+                                if (puedeOrden) {
+                                    menuHtml += `<a class="dropdown-item" href="/produccion/nueva?pedidoId=${npedido}"><i class="fas fa-fire mr-2 text-danger"></i> Crear Orden</a>`;
+                                }
+                                if (puedeModificar) {
+                                    menuHtml += `<a class="dropdown-item" href="/pedidos/formEditar/${npedido}"><i class="fas fa-pencil-alt mr-2 text-warning"></i> Editar</a>`;
+                                }
+                                if (puedeCita) {
+                                    menuHtml += `<a class="dropdown-item" href="/citas/form/pedido/${npedido}"><i class="far fa-calendar-plus mr-2 text-info"></i> Programar Cita</a>`;
                                 }
 
-                                menuHtml += `
-                                    <div class="dropdown-divider"></div>
-                                    <a class="dropdown-item text-danger" href="/pedidos/eliminar/${npedido}" 
-                                       onclick="return confirm('¿Dar de baja?\\n\\nReferencia: ${ref}\\nCliente: ${cliente}\\nNúmero: ${npedido}\\n\\nReversible.')">
-                                       <i class="fas fa-ban mr-2"></i> Dar de baja
-                                    </a>
-                                `;
+                                if (puedeFacturar) {
+                                    if (!isFacturado) {
+                                        menuHtml += `<a class="dropdown-item" href="/facturas/form/${npedido}"><i class="fas fa-file-invoice-dollar mr-2 text-success"></i> Generar Factura</a>`;
+                                    } else {
+                                        menuHtml += `<span class="dropdown-item disabled text-muted"><i class="fas fa-check-double mr-2"></i> Ya facturado</span>`;
+                                    }
+                                }
+
+                                // P1: dar de baja un trabajo exige "Crear"
+                                if (puedeCrear) {
+                                    menuHtml += `
+                                        <div class="dropdown-divider"></div>
+                                        <a class="dropdown-item text-danger" href="/pedidos/eliminar/${npedido}" 
+                                           onclick="return confirm('¿Dar de baja?\\n\\nReferencia: ${ref}\\nCliente: ${cliente}\\nNúmero: ${npedido}\\n\\nReversible.')">
+                                           <i class="fas fa-ban mr-2"></i> Dar de baja
+                                        </a>
+                                    `;
+                                }
                             } else {
-                                menuHtml += `
-                                    <span class="dropdown-item disabled text-muted"><i class="fas fa-pencil-alt mr-2"></i> No se puede editar</span>
-                                    <div class="dropdown-divider"></div>
-                                    <a class="dropdown-item text-success" href="/pedidos/reactivar/${npedido}"
-                                       onclick="return confirm('¿Reactivar?\\n\\nReferencia: ${ref}\\nCliente: ${cliente}\\nNúmero: ${npedido}')">
-                                       <i class="fas fa-check-circle mr-2"></i> Reactivar
-                                    </a>
-                                `;
+                                menuHtml += `<span class="dropdown-item disabled text-muted"><i class="fas fa-pencil-alt mr-2"></i> No se puede editar</span>`;
+                                if (puedeModificar) {
+                                    menuHtml += `
+                                        <div class="dropdown-divider"></div>
+                                        <a class="dropdown-item text-success" href="/pedidos/reactivar/${npedido}"
+                                           onclick="return confirm('¿Reactivar?\\n\\nReferencia: ${ref}\\nCliente: ${cliente}\\nNúmero: ${npedido}')">
+                                           <i class="fas fa-check-circle mr-2"></i> Reactivar
+                                        </a>
+                                    `;
+                                }
                             }
 
                             menuHtml += `</div></div>`;

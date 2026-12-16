@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="admin/admin_layout">
@@ -29,7 +30,7 @@
 
                 <!-- Accesos rápidos: en móvil los convierte en botón flotante initDynamicMobileFAB (admin_layout) -->
                 <div class="toolbar">
-                    <a class="btn btn-success btn-sm" th:href="@{/users/new}">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_USUARIOS_CREAR'))" class="btn btn-success btn-sm" th:href="@{/users/new}">
                         <i class="fas fa-user-plus mr-1"></i> Crear usuario
                     </a>
                 </div>
@@ -79,7 +80,7 @@
 
                                 <td>
                                     <div class="usuario-acciones">
-                                        <a class="btn btn-outline-primary btn-sm usuario-accion"
+                                        <a class="btn btn-outline-primary btn-sm usuario-accion" th:if="${isAdmin != null and isAdmin}"
                                            th:href="@{/user/profile(userId=${user.id})}"
                                            title="Editar usuario" aria-label="Editar usuario">
                                             <i class="fas fa-edit"></i>
@@ -101,6 +102,8 @@
                                             </button>
                                         </th:block>
                                         <form method="post" class="js-baja-usuario"
+                                              sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_USUARIOS_MODIFICAR'))"
+                                              th:if="${(isAdmin != null and isAdmin) or user.roles == null or !#lists.contains(user.roles.![nombre], 'ROLE_ADMIN')}"
                                               th:action="@{/users/deactivate/{id}(id=${user.id})}">
                                             <button class="btn btn-outline-danger btn-sm usuario-accion"
                                                     type="submit"

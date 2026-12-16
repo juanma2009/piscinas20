@@ -5,7 +5,6 @@ import com.bolsadeideas.springboot.app.models.entity.Gestor;
 import com.bolsadeideas.springboot.app.models.entity.User;
 import com.bolsadeideas.springboot.app.models.service.GestorService;
 import com.bolsadeideas.springboot.app.util.TenantContext;
-import org.springframework.security.access.annotation.Secured;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
@@ -21,7 +20,6 @@ import javax.validation.Valid;
 
 @Controller
 @RequestMapping("/gestor")
-@Secured("ROLE_ADMIN")
 public class GestorController {
     private final GestorService service;
     private final UserRepository userRepository;

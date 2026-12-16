@@ -13,6 +13,15 @@
     <!-- jQuery UI (si lo usas) -->
     <script src="https://code.jquery.com/ui/1.12.1/jquery-ui.min.js"></script>
 
+    <!-- P-134 2b: autoridades de sección del usuario (VistaPermisosAdvice.permisosSeccion) para ocultar
+         botones en las filas pintadas con JS. Solo es comodidad: el servidor decide (403). -->
+    <script th:inline="javascript">
+        window.PERMISOS_SECCION = /*[[${permisosSeccion}]]*/ [];
+        window.tienePermiso = function (p) {
+            return (window.PERMISOS_SECCION || []).includes('SECCION_' + p);
+        };
+    </script>
+
     <!-- Bootstrap CSS -->
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
 

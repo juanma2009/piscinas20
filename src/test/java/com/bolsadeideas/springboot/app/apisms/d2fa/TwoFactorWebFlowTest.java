@@ -15,11 +15,14 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,14 +75,23 @@ class TwoFactorWebFlowTest {
         return u;
     }
 
+    /**
+     * P-134 fase 2a: usuario (antiguo) con la sección Clientes, que es lo que le da el login real
+     * (ROLE_USER + sus SECCION_*). Sin SECCION_CLIENTES_VER, /listar daría 403.
+     */
+    private static RequestPostProcessor conSesion(String username, String... autoridades) {
+        String[] lista = autoridades.length > 0 ? autoridades : new String[]{"ROLE_USER", "SECCION_CLIENTES_VER"};
+        return user(username).authorities(Arrays.stream(lista).map(SimpleGrantedAuthority::new).toList());
+    }
+
     private void exigeVerificacion(MockHttpSession sesion, String username) throws Exception {
-        mvc.perform(get("/listar").session(sesion).with(user(username)))
+        mvc.perform(get("/listar").session(sesion).with(conSesion(username)))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/verify_2fa"));
     }
 
     private MvcResult enviarCodigo(MockHttpSession sesion, String username, String code) throws Exception {
-        return mvc.perform(post("/verify_2fa").session(sesion).with(user(username)).with(csrf()).param("code", code))
+        return mvc.perform(post("/verify_2fa").session(sesion).with(conSesion(username)).with(csrf()).param("code", code))
                 .andReturn();
     }
 
@@ -90,7 +102,7 @@ class TwoFactorWebFlowTest {
         exigeVerificacion(sesionAna, "ana");   // código 111111 para ana
         exigeVerificacion(sesionBeto, "beto"); // código 222222 para beto
 
-        mvc.perform(post("/verify_2fa").session(sesionAna).with(user("ana")).with(csrf())
+        mvc.perform(post("/verify_2fa").session(sesionAna).with(conSesion("ana")).with(csrf())
                         .param("code", "222222").param("username", "beto"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/verify_2fa"));
@@ -122,7 +134,7 @@ class TwoFactorWebFlowTest {
         assertEquals("/listar", resultado.getResponse().getRedirectedUrl());
         assertNull(resultado.getResponse().getCookie("2FA_STATUS"));
         assertNotEquals(idAntes, sesion.getId());
-        mvc.perform(get("/listar").session(sesion).with(user("ana"))).andExpect(status().isOk());
+        mvc.perform(get("/listar").session(sesion).with(conSesion("ana"))).andExpect(status().isOk());
 
         // Nuevo inicio de sesión: el código anterior ya no vale.
         MockHttpSession otra = new MockHttpSession();
@@ -148,7 +160,7 @@ class TwoFactorWebFlowTest {
     void postSinCodigoNoProduceError() throws Exception {
         MockHttpSession sesion = new MockHttpSession();
         exigeVerificacion(sesion, "ana");
-        mvc.perform(post("/verify_2fa").session(sesion).with(user("ana")).with(csrf()))
+        mvc.perform(post("/verify_2fa").session(sesion).with(conSesion("ana")).with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/verify_2fa"));
     }
@@ -156,23 +168,38 @@ class TwoFactorWebFlowTest {
     @Test
     void usuarioSinDosPasosEntraComoHastaAhora() throws Exception {
         MockHttpSession sesion = new MockHttpSession();
-        mvc.perform(get("/listar").session(sesion).with(user("carla"))).andExpect(status().isOk());
-        mvc.perform(post("/verify_2fa").session(sesion).with(user("carla")).with(csrf()).param("code", "1"))
+        mvc.perform(get("/listar").session(sesion).with(conSesion("carla"))).andExpect(status().isOk());
+        mvc.perform(post("/verify_2fa").session(sesion).with(conSesion("carla")).with(csrf()).param("code", "1"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/listar"));
-        mvc.perform(post("/verify_2fa").session(sesion).with(user("carla")).with(csrf()))
+        mvc.perform(post("/verify_2fa").session(sesion).with(conSesion("carla")).with(csrf()))
                 .andExpect(status().is3xxRedirection());
         verify(twoFactorMessageService, never()).sendVerificationCode(any(), any(), any());
+    }
+
+    @Test
+    void trasLaVerificacionCadaUnoVaASuPaginaDeEntrada() throws Exception {
+        // P-134 fase 2a, criterio 10 (tras el 2FA): Taller a Trabajos, sin secciones a Mi perfil.
+        MockHttpSession taller = new MockHttpSession();
+        mvc.perform(post("/verify_2fa").session(taller).with(csrf())
+                        .with(conSesion("carla", "ROLE_TALLER", "SECCION_TRABAJOS_VER", "SECCION_TRABAJOS_MODIFICAR")))
+                .andExpect(redirectedUrl("/pedidos/listarPedidos"));
+        MockHttpSession sinSecciones = new MockHttpSession();
+        mvc.perform(post("/verify_2fa").session(sinSecciones).with(csrf()).with(conSesion("carla", "ROLE_CONTABLE")))
+                .andExpect(redirectedUrl("/user/profile"));
+        MockHttpSession admin = new MockHttpSession();
+        mvc.perform(post("/verify_2fa").session(admin).with(csrf()).with(conSesion("carla", "ROLE_ADMIN")))
+                .andExpect(redirectedUrl("/listar"));
     }
 
     @Test
     void soloLasRutasExactasDeVerificacionQuedanExentas() throws Exception {
         MockHttpSession sesion = new MockHttpSession();
         exigeVerificacion(sesion, "ana");
-        mvc.perform(get("/listar/verify_2fa").session(sesion).with(user("ana")))
+        mvc.perform(get("/listar/verify_2fa").session(sesion).with(conSesion("ana")))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/verify_2fa"));
-        mvc.perform(get("/verify_2fa").session(sesion).with(user("ana")))
+        mvc.perform(get("/verify_2fa").session(sesion).with(conSesion("ana")))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("intentosRestantes", 5))
                 .andExpect(model().attribute("reenviosRestantes", 3));
@@ -181,7 +208,7 @@ class TwoFactorWebFlowTest {
     @Test
     void usuarioSinCorreoVuelveAlLoginSinBucle() throws Exception {
         MockHttpSession sesion = new MockHttpSession();
-        mvc.perform(get("/listar").session(sesion).with(user("dani")))
+        mvc.perform(get("/listar").session(sesion).with(conSesion("dani")))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login?2fa=sin-email"));
         assertTrue(sesion.isInvalid());
@@ -192,11 +219,11 @@ class TwoFactorWebFlowTest {
         MockHttpSession sesion = new MockHttpSession();
         exigeVerificacion(sesion, "ana"); // 111111
         for (int i = 0; i < 3; i++) {
-            mvc.perform(post("/verify_2fa/reenviar").session(sesion).with(user("ana")).with(csrf()))
+            mvc.perform(post("/verify_2fa/reenviar").session(sesion).with(conSesion("ana")).with(csrf()))
                     .andExpect(redirectedUrl("/verify_2fa"))
                     .andExpect(flash().attributeExists("info"));
         }
-        mvc.perform(post("/verify_2fa/reenviar").session(sesion).with(user("ana")).with(csrf()))
+        mvc.perform(post("/verify_2fa/reenviar").session(sesion).with(conSesion("ana")).with(csrf()))
                 .andExpect(redirectedUrl("/verify_2fa"))
                 .andExpect(flash().attributeExists("error"));
         assertEquals("/verify_2fa", enviarCodigo(sesion, "ana", "111111").getResponse().getRedirectedUrl());

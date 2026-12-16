@@ -1,5 +1,6 @@
 package com.bolsadeideas.springboot.app.controllers;
 
+import com.bolsadeideas.springboot.app.models.dao.PermisoRolRepository;
 import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.entity.Role;
@@ -49,7 +50,7 @@ class UserRolesAsignablesTest {
         controller = new UserController();
         ReflectionTestUtils.setField(controller, "userRepository", usuarios);
         ReflectionTestUtils.setField(controller, "userService", userService);
-        ReflectionTestUtils.setField(controller, "roleService", new RoleService(roles, usuarios));
+        ReflectionTestUtils.setField(controller, "roleService", new RoleService(roles, usuarios, mock(PermisoRolRepository.class)));
 
         admin = rol(1L, Role.ADMIN, true);
         tienda = rol(3L, Role.TIENDA, true);

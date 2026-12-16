@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorator="admin/admin_layout">
 
 <head>
@@ -602,10 +603,10 @@
                 <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
                     <i class="fas fa-list"></i> Pedidos
                 </a>
-                <a th:href="@{'/pedidos/formEditar/' + ${pedido.npedido}}" class="btn btn-outline-primary btn-sm">
+                <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_MODIFICAR'))" th:href="@{'/pedidos/formEditar/' + ${pedido.npedido}}" class="btn btn-outline-primary btn-sm">
                     <i class="fas fa-edit"></i> Editar
                 </a>
-                <a th:href="@{'/pedidos/copiar/' + ${pedido.npedido}}" class="btn btn-outline-info btn-sm">
+                <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))" th:href="@{'/pedidos/copiar/' + ${pedido.npedido}}" class="btn btn-outline-info btn-sm">
                     <i class="fas fa-copy"></i> Copiar
                 </a>
                 <a th:href="@{'/workshop/checklist/' + ${pedido.npedido}}" class="btn btn-outline-dark btn-sm">
@@ -614,10 +615,10 @@
                 <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
                     <i class="fas fa-images"></i> Galería
                 </a>
-                <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
+                <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
                     <i class="fas fa-user"></i> Clientes
                 </a>
-                <a th:href="@{/form}" class="btn btn-outline-primary btn-sm">
+                <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))" th:href="@{/form}" class="btn btn-outline-primary btn-sm">
                     <i class="fas fa-user-plus"></i> Nuevo Cliente
                 </a>
                 <a th:href="@{'/produccion/nueva?pedidoId=' + ${pedido.npedido}}" 

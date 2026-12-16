@@ -4,6 +4,7 @@ import com.bolsadeideas.springboot.app.models.entity.Role;
 import com.bolsadeideas.springboot.app.models.entity.User;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.service.IRoleService;
+import com.bolsadeideas.springboot.app.models.service.PermisosUsuario;
 import com.bolsadeideas.springboot.app.models.service.RoleValidacionException;
 import com.bolsadeideas.springboot.app.models.service.UserService;
 import com.bolsadeideas.springboot.app.util.paginator.PageRender;
@@ -18,7 +19,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -150,7 +150,13 @@ public class UserController {
 
     @PostMapping("/users/deactivate/{id}")
     public String deactivateUser(@PathVariable Long id) {
-        usuarioDeEmpresa(id);
+        User usuario = usuarioDeEmpresa(id);
+        // P-134 fase 2a (respuesta 3): con Usuarios configurable, solo un Administrador da de baja a otro.
+        boolean esAdministrador = usuario.getRoles().stream().anyMatch(r -> Role.ADMIN.equals(r.getNombre()));
+        if (esAdministrador && !PermisosUsuario.esAdministrador()) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Solo un Administrador puede dar de baja a otro Administrador");
+        }
         userService.deactivateUser(id);
         return "redirect:/users";
     }

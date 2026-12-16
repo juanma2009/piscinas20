@@ -22,6 +22,24 @@
 - Cada empresa (tenant) ve solo sus datos. Filtros en `util/` (tenant, vigencia de suscripción, modo de acceso).
 - Perfiles `company` (puerto 8080, cookie `COMPANYSESSION`) y `superadmin` (puerto 8081, cookie `SUPERADMINSESSION`).
 
+## Seguridad: roles y permisos por sección (P-134)
+- Roles en la tabla `roles` (Administrador, Tienda, Taller, Usuario (antiguo), personalizados; `ROLE_SUPER_ADMIN` solo para la plataforma). Permisos por sección en `permisos_rol` (global, no por empresa): Ver / Crear / Modificar por cada una de las 9 secciones de `SeccionApp`.
+- Al iniciar sesión se calculan las autoridades: roles activos + `SECCION_<X>_<NIVEL>` (`PermisoRolService`). El Administrador recibe todas por código. Se recalculan en el siguiente login.
+- Las reglas por URL viven en `util/ReglasAcceso` (lista ordenada); `SecurityConfig` las aplica y un test comprueba que ninguna ruta de controlador queda sin clasificar. Las decisiones que la URL no distingue (alta frente a edición de pedidos, baja de un Administrador) se comprueban en el controlador con `PermisosUsuario`.
+- La empresa sigue saliendo siempre del usuario autenticado (`TenantFilter`); los permisos deciden qué secciones ve, no de qué empresa.
+
+```mermaid
+flowchart LR
+  L[Login / 2FA] --> U[CustomUserDetailsService]
+  U --> P[PermisoRolService]
+  P -->|ROLE_ADMIN: todo por código| A[Autoridades de sesión]
+  P -->|resto: roles activos| T[(permisos_rol)]
+  T --> A
+  A --> TF[TenantFilter: empresa del usuario]
+  TF --> R[SecurityConfig + ReglasAcceso<br/>403 si falta la sección]
+  R --> C[Controlador / PermisosUsuario]
+```
+
 ## Perfiles de configuración
 `prod` (Heroku, todo por variables de entorno) · `dev` · `company` · `superadmin` · `test`.
 
