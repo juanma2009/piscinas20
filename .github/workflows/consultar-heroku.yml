@@ -1,0 +1,82 @@
+# Consultar Heroku en solo lectura (encargo #189).
+# Guía: docs/guias/consultar-heroku.md · Spec: docs/proyecto/specs/P-189-consultar-heroku.md
+#
+# Solo se lanza a mano (workflow_dispatch): ningún disparador de push, PR, fork
+# ni programado, para que los secretos no estén al alcance de código de ramas.
+# Lee de la app «taller» releases, registro de la release (Flyway), builds,
+# despliegues, dynos, recuentos del registro de la app y una lista cerrada de
+# consultas SQL (.github/heroku-consultas/*.sql) en transacción de solo lectura.
+# No cambia nada en Heroku ni en la base de datos.
+#
+# REPOSITORIO PÚBLICO: el registro, el resumen y el artefacto los puede ver
+# cualquiera. El script solo publica estado y recuentos, y enmascara los secretos.
+# Inputs y secretos llegan al script por env:, nunca interpolados en run:/script:.
+# El job termina siempre en verde (avisos en el resumen): es solo de consulta.
+name: Consultar Heroku
+
+on:
+  workflow_dispatch:
+    inputs:
+      consultas:
+        description: "Consultas SQL: 'todas', 'ninguna' o nombres separados por comas (sin espacios)"
+        type: string
+        required: false
+        default: "todas"
+      lineas_log:
+        description: "Líneas del registro de la app que se resumen en recuentos (0-200)"
+        type: string
+        required: false
+        default: "100"
+      release:
+        description: "Versión de la release cuyo registro se lee (vacío = la última)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  deployments: read
+
+concurrency:
+  group: consultar-heroku
+  cancel-in-progress: false
+
+jobs:
+  consultar:
+    name: Consultar Heroku (solo lectura)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.repository == 'juanma2009/piscinas20'
+    steps:
+      - name: Descargar el script y las consultas (rama por defecto)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .github/heroku-consultas
+            src/main/resources/db/migration
+
+      - name: Consultar
+        uses: actions/github-script@v7
+        env:
+          HEROKU_API_KEY_LECTURA: ${{ secrets.HEROKU_API_KEY_LECTURA }}
+          HEROKU_DB_LECTURA_URL: ${{ secrets.HEROKU_DB_LECTURA_URL }}
+          CONSULTAS: ${{ inputs.consultas }}
+          LINEAS_LOG: ${{ inputs.lineas_log }}
+          RELEASE: ${{ inputs.release }}
+          DIR_INFORME: ${{ runner.temp }}/consultar-heroku
+        with:
+          script: |
+            const main = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/consultar-heroku.js`);
+            await main({ github, context, core });
+
+      - name: Guardar el informe (lo mismo que el resumen)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: consultar-heroku-${{ github.run_id }}
+          path: ${{ runner.temp }}/consultar-heroku/
+          if-no-files-found: ignore
+          retention-days: 3
