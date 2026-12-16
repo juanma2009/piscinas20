@@ -25,6 +25,7 @@ class CustomUserDetailsServiceModeTest {
 
         CustomUserDetailsService service = new CustomUserDetailsService();
         ReflectionTestUtils.setField(service, "userRepository", users);
+        ReflectionTestUtils.setField(service, "permisoRolService", mock(IPermisoRolService.class));
         ReflectionTestUtils.setField(service, "accessMode", "company");
         assertEquals("empresa", service.loadUserByUsername("empresa").getUsername());
         assertThrows(UsernameNotFoundException.class, () -> service.loadUserByUsername("super"));

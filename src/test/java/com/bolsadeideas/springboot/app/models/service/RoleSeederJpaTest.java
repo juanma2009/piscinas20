@@ -1,6 +1,7 @@
 package com.bolsadeideas.springboot.app.models.service;
 
 import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
+import com.bolsadeideas.springboot.app.models.dao.PermisoRolRepository;
 import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @DataJpaTest
 class RoleSeederJpaTest {
     @Autowired RoleRepository roles;
+    @Autowired PermisoRolRepository permisos;
     @Autowired UserRepository usuarios;
     @Autowired EmpresaRepository empresas;
     @Autowired EntityManager em;
@@ -47,7 +49,7 @@ class RoleSeederJpaTest {
         User u = usuario("admin_a", empresa, admin);
         em.flush(); em.clear();
 
-        RoleSeeder seeder = new RoleSeeder(roles);
+        RoleSeeder seeder = new RoleSeeder(roles, permisos);
         seeder.sembrar();
         em.flush(); em.clear();
         seeder.sembrar();
@@ -80,7 +82,7 @@ class RoleSeederJpaTest {
         roles.save(tienda);
         em.flush(); em.clear();
 
-        new RoleSeeder(roles).sembrar();
+        new RoleSeeder(roles, permisos).sembrar();
         em.flush(); em.clear();
 
         Role tras = roles.findByNombre(Role.TIENDA);
@@ -90,7 +92,7 @@ class RoleSeederJpaTest {
 
     @Test
     void segundoRolConElMismoCodigoFallaPorUnique() {
-        new RoleSeeder(roles).sembrar();
+        new RoleSeeder(roles, permisos).sembrar();
         em.flush(); em.clear();
         Role duplicado = new Role();
         duplicado.setNombre(Role.TIENDA);
@@ -99,7 +101,7 @@ class RoleSeederJpaTest {
 
     @Test
     void consultasDeAsignablesYPaginaExcluyenSuperAdminEInactivos() {
-        new RoleSeeder(roles).sembrar();
+        new RoleSeeder(roles, permisos).sembrar();
         Role contable = new Role();
         contable.setNombre("ROLE_CONTABLE");
         contable.setEtiqueta("Contable");

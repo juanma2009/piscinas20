@@ -89,6 +89,9 @@ public class PedidoController {
     @Autowired
     private EmpleadoPedidoService empleadoPedidoService;
 
+    @Autowired
+    private PermisosUsuario permisosUsuario; // P-134 fase 2a: alta frente a edición en POST /pedidos/form
+
     @Value("${app.redis.queue.enabled:false}")
     private boolean redisQueueEnabled;
 
@@ -221,7 +224,7 @@ public class PedidoController {
         Pedido pedido = clienteService.findPedidoById(id);
         if (pedido == null) {
             flash.addFlashAttribute("error", "El pedido no existe en la base de datos!");
-            return "redirect:/listar";
+            return "redirect:/pedidos/listarPedidos";
         }
 
         model.addAttribute("pedido", pedido);
@@ -558,6 +561,10 @@ public class PedidoController {
             @RequestParam(name = "clienteId", required = false) Long clienteId,
             Principal principal  // ← Usuario autenticado
     ) {
+        // P-134 fase 2a: antes de cualquier escritura y fuera del try (el 403 no debe convertirse en 500).
+        // Es edición si llega el número de un pedido que existe; si no, el método crea uno nuevo.
+        Pedido pedidoAEditar = (npedido != null && npedido > 0) ? pedidoService.findOne(npedido) : null;
+        permisosUsuario.exigir(permisoParaGuardar(pedidoAEditar));
         try {
             log.info("🔵 INICIO - Guardando pedido (SOLO DATOS DEL FORMULARIO, SIN ARCHIVOS)");
             log.info("   Cliente: {} {}", pedido.getCliente() != null ? pedido.getCliente().getNombre() : "NULL", pedido.getCliente() != null ? pedido.getCliente().getId() : "");
@@ -595,7 +602,7 @@ public class PedidoController {
             boolean esActualizacion = npedido != null && npedido > 0;
 
             if (esActualizacion) {
-                Pedido pedidoExistente = pedidoService.findOne(npedido);
+                Pedido pedidoExistente = pedidoAEditar;
                 if (pedidoExistente != null) {
                     // P-115 (R6): se valida el joyero antes de modificar ningun campo del pedido.
                     empleadoPedidoService.validarYAsignarEnEdicion(pedidoExistente, empleadoUsuarioId);
@@ -685,6 +692,15 @@ public class PedidoController {
 
             return ResponseEntity.status(500).body(errorResponse);
         }
+    }
+
+    /**
+     * P-134 fase 2a: autoridad que exige {@code POST /pedidos/form}. Alta (no llega un pedido existente)
+     * → Trabajos "Crear"; edición → Trabajos "Modificar". Así el Taller (Ver y Modificar) edita pero no
+     * da de alta, aunque la URL de ambos sea la misma.
+     */
+    static String permisoParaGuardar(Pedido pedidoAEditar) {
+        return pedidoAEditar != null ? SeccionApp.TRABAJOS.authorityModificar() : SeccionApp.TRABAJOS.authorityCrear();
     }
 
     private void encolarArchivosDrive(Long npedido, Principal principal, String[] googleDriveFileIds, String googleDriveToken) {
@@ -1186,7 +1202,8 @@ public class PedidoController {
         Pedido pedido = pedidoService.findOne(pedidoId);
 
         if (cliente == null || pedido == null) {
-            return "redirect:/listar"; // o página de error
+            // P-134 fase 2a: al listado de trabajos (el Taller no tiene Clientes y recibiría 403).
+            return "redirect:/pedidos/listarPedidos";
         }
 
         return "redirect:/pedidos/formEditar/" + pedidoId;

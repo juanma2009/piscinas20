@@ -11,6 +11,7 @@ import com.bolsadeideas.springboot.app.models.service.AvisoPedidoTerminadoServic
 import com.bolsadeideas.springboot.app.models.service.EmpleadoNoValidoException;
 import com.bolsadeideas.springboot.app.models.service.EmpleadoPedidoService;
 import com.bolsadeideas.springboot.app.models.service.PedidoServiceImpl;
+import com.bolsadeideas.springboot.app.models.service.PermisosUsuario;
 import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,8 @@ class PedidoEmpleadoControllerTest {
         ReflectionTestUtils.setField(controller, "avisoPedidoTerminadoService", avisoService);
         ReflectionTestUtils.setField(controller, "empleadoPedidoService", empleadoService);
         ReflectionTestUtils.setField(controller, "archivoAdjuntoService", mock(ArchivoAdjuntoService.class));
+        // P-134 fase 2a: el permiso de alta/edición se prueba en PedidoGuardarPermisoTest.
+        ReflectionTestUtils.setField(controller, "permisosUsuario", mock(PermisosUsuario.class));
     }
 
     @AfterEach

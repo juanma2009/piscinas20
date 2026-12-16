@@ -4,7 +4,6 @@ import com.bolsadeideas.springboot.app.models.entity.Cita;
 import com.bolsadeideas.springboot.app.models.service.ICitaService;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.annotation.Secured;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.format.DateTimeFormatter;
@@ -16,7 +15,6 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/citas")
 @Log4j2
-@Secured("ROLE_ADMIN")
 public class RestCitaController {
 
     @Autowired

@@ -2,13 +2,14 @@ package com.bolsadeideas.springboot.app;
 import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorAuthenticationFilter;
 import com.bolsadeideas.springboot.app.util.TenantFilter;
 import com.bolsadeideas.springboot.app.util.AccessModeFilter;
+import com.bolsadeideas.springboot.app.util.ReglasAcceso;
 import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.ExpressionUrlAuthorizationConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -27,36 +28,23 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http, EmpresaRepository empresas, UserRepository usuarios,
             @Value("${app.access-mode:combined}") String accessMode) throws Exception {
 
-        http
+        // P-134 fase 2a: reglas por sección desde ReglasAcceso (fuente de verdad, F2.6).
+        ExpressionUrlAuthorizationConfigurer<HttpSecurity>.ExpressionInterceptUrlRegistry autorizaciones = http
                 .csrf().ignoringAntMatchers("/api/**")
                 .and()
-                .authorizeRequests()
-                .antMatchers("/css/**", "/js/**", "/images/**", "/admin/dist/**", "/admin/plugins/**", "/style.css", "/sw.js", "/favicon.ico").permitAll()
-                .antMatchers("/login", "/logout", "/signup", "/activar-cuenta**").permitAll()
-                // P-180: página de error (para que un 404 no acabe en el login) y versión desplegada
-                .antMatchers("/error", "/version").permitAll()
-                .antMatchers("/suscripcion/**").authenticated()
-                .antMatchers("/empresa/perfil/**").hasRole("ADMIN")
-                .antMatchers("/admin/dashboard-gestion/**").hasAnyRole("ADMIN", "USER")
-                // P-145: alta de usuarios y enlaces de activacion, solo ADMIN de empresa (antes de /api/**)
-                .antMatchers("/api/users/**").access("hasRole('ADMIN') and !hasRole('SUPER_ADMIN')")
-                .antMatchers("/superadmin/**").hasRole("SUPER_ADMIN")
-                .antMatchers("/users/**", "/register").hasRole("ADMIN")
-                .antMatchers("/workshop/**", "/pedidos/**").access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
-                .antMatchers("/api/auth/**").permitAll()
-                // P-126: configuración de mensajes al cliente, solo ADMIN (debe ir antes de /api/**)
-                .antMatchers("/api/configuracion/mensajes/**").hasRole("ADMIN")
-                .antMatchers("/api/**").access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
-                .antMatchers("/verify_2fa").permitAll()
-                .antMatchers(HttpMethod.GET, "/api/google/drive/preview/**").authenticated()
-                .antMatchers("/inventario/**").hasRole("ADMIN")
-                .antMatchers("/produccion/**").hasRole("ADMIN")
-                .antMatchers("/citas/**").hasRole("ADMIN")
-                .anyRequest().access("isAuthenticated() and !hasRole('SUPER_ADMIN')")
+                .authorizeRequests();
+        for (ReglasAcceso.Regla regla : ReglasAcceso.reglas()) {
+            ExpressionUrlAuthorizationConfigurer<HttpSecurity>.AuthorizedUrl url = regla.getMetodo() == null
+                    ? autorizaciones.antMatchers(regla.getPatrones())
+                    : autorizaciones.antMatchers(regla.getMetodo(), regla.getPatrones());
+            url.access(regla.getExpresion());
+        }
+
+        autorizaciones
+                .anyRequest().access(ReglasAcceso.ANY_REQUEST)
                 .and()
                 .formLogin()
                 .loginPage("/login")
-                .defaultSuccessUrl("/listar", true)
                 .failureUrl("/login?error=true")
                 .permitAll()
                 .successHandler(successHandler(usuarios))
@@ -109,9 +97,8 @@ public class SecurityConfig {
                 usuario.setUltimoAcceso(LocalDateTime.now());
                 usuarios.save(usuario);
             }
-            boolean superAdmin = authentication.getAuthorities().stream()
-                    .anyMatch(authority -> "ROLE_SUPER_ADMIN".equals(authority.getAuthority()));
-            response.sendRedirect(request.getContextPath() + (superAdmin ? "/superadmin/dashboard" : "/listar"));
+            // P-134 fase 2a: superadministrador a su panel; el resto, a su primera sección con "Ver".
+            response.sendRedirect(request.getContextPath() + ReglasAcceso.destinoTrasLogin(authentication.getAuthorities()));
         };
     }
 

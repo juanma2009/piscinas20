@@ -10,7 +10,6 @@ import com.bolsadeideas.springboot.app.models.entity.Producto;
 import com.bolsadeideas.springboot.app.models.service.InventarioJoyeriaService;
 import com.bolsadeideas.springboot.app.util.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.annotation.Secured;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -26,7 +25,6 @@ import java.util.stream.Collectors;
  */
 @Controller
 @RequestMapping("/produccion")
-@Secured("ROLE_ADMIN")
 public class OrdenProduccionController {
 
     @Autowired private InventarioJoyeriaService joyeriaService;
