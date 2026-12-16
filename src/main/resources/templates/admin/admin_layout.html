@@ -18,7 +18,7 @@
     <script th:inline="javascript">
         window.PERMISOS_SECCION = /*[[${permisosSeccion}]]*/ [];
         window.tienePermiso = function (p) {
-            return (window.PERMISOS_SECCION || []).indexOf('SECCION_' + p) >= 0;
+            return (window.PERMISOS_SECCION || []).includes('SECCION_' + p);
         };
     </script>
 

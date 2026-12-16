@@ -21,7 +21,7 @@
         #permisosPagina .permiso-celda .custom-switch .custom-control-label::before { left: 0; top: 50%; margin-top: -.5rem; }
         #permisosPagina .permiso-celda .custom-switch .custom-control-label::after { left: 2px; top: 50%; margin-top: calc(-.5rem + 2px); }
         #permisosPagina .permiso-texto { font-size: 12px; color: #6c757d; }
-        #avisoTrabajosSinModificar { font-size: 13px; }
+        #avisoTrabajosSinModificar { display: block; font-size: 13px; }
         @media (max-width: 575.98px) {
             #permisosPagina .card-body { padding: .75rem .5rem; }
             #permisosPagina .table td, #permisosPagina .table th { padding: 4px; font-size: 13px; }
@@ -101,12 +101,12 @@
                                 <td class="permiso-celda">
                                     <div class="custom-control custom-switch">
                                         <input type="checkbox" class="custom-control-input js-permiso-ver" value="true" form="permisosForm"
-                                               th:id="${'permiso_' + codigo + '_ver'}"
+                                               id="permisoVer" th:id="${'permiso_' + codigo + '_ver'}"
                                                th:name="${bloqueado ? null : pref + '.ver'}"
                                                th:checked="${bloqueado or fila.ver == true}"
                                                th:disabled="${bloqueado}"
                                                th:attr="aria-label='Ver ' + ${seccion.nombreVisible}"/>
-                                        <label class="custom-control-label" th:for="${'permiso_' + codigo + '_ver'}">
+                                        <label class="custom-control-label" for="permisoVer" th:for="${'permiso_' + codigo + '_ver'}">
                                             <span class="sr-only" th:text="'Ver ' + ${seccion.nombreVisible}">Ver</span>
                                         </label>
                                     </div>
@@ -122,12 +122,12 @@
                                 <td th:if="${tipo == 'VER_Y_EDITAR'}" colspan="2" class="permiso-celda">
                                     <div class="custom-control custom-switch">
                                         <input type="checkbox" class="custom-control-input js-permiso-editar" value="true" form="permisosForm"
-                                               th:id="${'permiso_' + codigo + '_modificar'}"
+                                               id="permisoEditar" th:id="${'permiso_' + codigo + '_modificar'}"
                                                th:name="${bloqueado ? null : pref + '.modificar'}"
                                                th:checked="${bloqueado or fila.modificar == true or fila.crear == true}"
                                                th:disabled="${bloqueado}"
                                                th:attr="aria-label='Crear y modificar ' + ${seccion.nombreVisible}"/>
-                                        <label class="custom-control-label" th:for="${'permiso_' + codigo + '_modificar'}">
+                                        <label class="custom-control-label" for="permisoEditar" th:for="${'permiso_' + codigo + '_modificar'}">
                                             <span class="sr-only" th:text="'Crear y modificar ' + ${seccion.nombreVisible}">Crear y modificar</span>
                                             <span class="permiso-texto" aria-hidden="true">Crear / modificar</span>
                                         </label>
@@ -139,12 +139,12 @@
                                     <td class="permiso-celda">
                                         <div class="custom-control custom-switch">
                                             <input type="checkbox" class="custom-control-input js-permiso-editar js-permiso-crear" value="true" form="permisosForm"
-                                                   th:id="${'permiso_' + codigo + '_crear'}"
+                                                   id="permisoCrear" th:id="${'permiso_' + codigo + '_crear'}"
                                                    th:name="${bloqueado ? null : pref + '.crear'}"
                                                    th:checked="${bloqueado or fila.crear == true}"
                                                    th:disabled="${bloqueado}"
                                                    th:attr="aria-label='Crear ' + ${seccion.nombreVisible}"/>
-                                            <label class="custom-control-label" th:for="${'permiso_' + codigo + '_crear'}">
+                                            <label class="custom-control-label" for="permisoCrear" th:for="${'permiso_' + codigo + '_crear'}">
                                                 <span class="sr-only" th:text="'Crear ' + ${seccion.nombreVisible}">Crear</span>
                                             </label>
                                         </div>
@@ -152,12 +152,12 @@
                                     <td class="permiso-celda">
                                         <div class="custom-control custom-switch">
                                             <input type="checkbox" class="custom-control-input js-permiso-editar js-permiso-modificar" value="true" form="permisosForm"
-                                                   th:id="${'permiso_' + codigo + '_modificar'}"
+                                                   id="permisoModificar" th:id="${'permiso_' + codigo + '_modificar'}"
                                                    th:name="${bloqueado ? null : pref + '.modificar'}"
                                                    th:checked="${bloqueado or fila.modificar == true}"
                                                    th:disabled="${bloqueado}"
                                                    th:attr="aria-label='Modificar ' + ${seccion.nombreVisible}"/>
-                                            <label class="custom-control-label" th:for="${'permiso_' + codigo + '_modificar'}">
+                                            <label class="custom-control-label" for="permisoModificar" th:for="${'permiso_' + codigo + '_modificar'}">
                                                 <span class="sr-only" th:text="'Modificar ' + ${seccion.nombreVisible}">Modificar</span>
                                             </label>
                                         </div>
@@ -168,10 +168,10 @@
                         </table>
                     </div>
 
-                    <p class="alert alert-warning py-2 d-none" id="avisoTrabajosSinModificar" role="status">
+                    <output class="alert alert-warning py-2 d-none" id="avisoTrabajosSinModificar">
                         <i class="fas fa-exclamation-triangle mr-1"></i>
                         Sin «Modificar» podrá crear trabajos, pero no editarlos ni adjuntarles fotos.
-                    </p>
+                    </output>
 
                     <div class="d-flex flex-wrap mt-3" style="gap: .5rem;">
                         <button th:unless="${esAdministrador}" type="submit" form="permisosForm"

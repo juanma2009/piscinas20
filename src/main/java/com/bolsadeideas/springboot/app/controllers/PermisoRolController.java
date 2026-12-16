@@ -39,6 +39,8 @@ public class PermisoRolController {
     static final String REDIRECT_LISTADO = RoleController.REDIRECT;
     /** Máximo de filas que se enlazan del POST (hay 9 secciones; evita listas enormes por índices altos). */
     static final int MAX_FILAS = 32;
+    /** Atributo flash con el mensaje de error que pinta la vista. */
+    private static final String ERROR_MESSAGE = "errorMessage";
 
     private final IPermisoRolService permisoRolService;
     private final IRoleService roleService;
@@ -61,7 +63,7 @@ public class PermisoRolController {
             role = roleService.buscarGestionable(id);
             model.addAttribute("filas", permisoRolService.permisosDe(role.getId()));
         } catch (RoleValidacionException e) {
-            flash.addFlashAttribute("errorMessage", e.getMessage());
+            flash.addFlashAttribute(ERROR_MESSAGE, e.getMessage());
             return REDIRECT_LISTADO;
         }
         model.addAttribute("role", role);
@@ -77,7 +79,7 @@ public class PermisoRolController {
         try {
             role = roleService.buscarGestionable(id);
         } catch (RoleValidacionException e) {
-            flash.addFlashAttribute("errorMessage", e.getMessage());
+            flash.addFlashAttribute(ERROR_MESSAGE, e.getMessage());
             return REDIRECT_LISTADO;
         }
         String destino = "redirect:/superadmin/roles/" + role.getId() + "/permisos";
@@ -86,7 +88,7 @@ public class PermisoRolController {
             flash.addFlashAttribute("successMessage", "Permisos de " + role.getNombreVisible()
                     + " guardados. Se aplican cuando cada usuario vuelva a iniciar sesión.");
         } catch (RoleValidacionException e) {
-            flash.addFlashAttribute("errorMessage", e.getMessage());
+            flash.addFlashAttribute(ERROR_MESSAGE, e.getMessage());
         }
         return destino;
     }
@@ -94,7 +96,7 @@ public class PermisoRolController {
     /** Índices de fila por encima de {@link #MAX_FILAS} u otras rutas de propiedad mal formadas: error, nunca 500. */
     @ExceptionHandler(InvalidPropertyException.class)
     public String datosNoValidos(RedirectAttributes flash) {
-        flash.addFlashAttribute("errorMessage", "Datos de permisos no válidos.");
+        flash.addFlashAttribute(ERROR_MESSAGE, "Datos de permisos no válidos.");
         return REDIRECT_LISTADO;
     }
 
@@ -109,10 +111,7 @@ public class PermisoRolController {
             return mapa;
         }
         for (FilaPermisoForm fila : form.getFilas()) {
-            if (fila == null) {
-                continue;
-            }
-            Optional<SeccionApp> seccion = SeccionApp.desdeCodigo(fila.getSeccion());
+            Optional<SeccionApp> seccion = fila == null ? Optional.empty() : SeccionApp.desdeCodigo(fila.getSeccion());
             if (seccion.isEmpty()) {
                 continue;
             }
