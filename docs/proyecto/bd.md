@@ -73,6 +73,7 @@ Los scripts de `db/migration/` ya **no se aplican a mano**: los aplica Flyway en
 - **Base de datos vacía** (sin tablas): no se migra nada ni se crea el historial; las tablas las crea Hibernate al arrancar y los scripts se aplican en el siguiente despliegue.
 - **La app web y los tests no ejecutan Flyway** (`spring.flyway.enabled=false` en `src/main/resources/application.properties` y `src/test/resources/application.properties`; lo comprueba `FlywayDesactivadoTest`).
 - **Emergencia**: la variable `MIGRACIONES_AUTO_DESACTIVADAS=true` hace que la fase release no migre nada (solo la pone Juanma en Heroku y crea una release nueva).
+- **Comprobar qué versiones están aplicadas en producción** (P-189): workflow «Consultar Heroku» con `consultas` = `flyway-versiones,flyway-fallidas`. Muestra las 30 últimas filas de `flyway_schema_history` (sin `installed_by`), las versiones fallidas, las líneas `Migraciones:` del registro de la última release (o de la indicada en `release`) y la sección «Flyway: repositorio frente a producción» con los scripts de `db/migration` de `master` que no están en el historial. Guía: `docs/guias/consultar-heroku.md`.
 - Versión de Flyway: la de Spring Boot 2.5.6 (7.7.3). Con PostgreSQL 16 avisa «Flyway upgrade recommended … newer than this version» pero funciona (probado en PostgreSQL 16.15).
 
 ### Cómo añadir un script a partir de ahora
@@ -221,7 +222,9 @@ Eliminados en P-140 (único uso: `DashboardServiceImpl`, sustituidos por las con
 Eliminados en P-133 por no filtrar por empresa y no tener uso (comprobado con grep en `src/main` y `src/test`, incluidas plantillas): `findByvenviadoagestor`, `findByvenviadoagestorS` (los métodos del servicio con ese nombre siguen y usan `pendientesDeEmpresa`/`contabilizadasDeEmpresa`), `findFacturaByClientid`, `count()` sobrescrito con `@Query` sobre toda la tabla, `findTotalFacturas`, `findTotalFacturasEnPeriodo` y la constante `em`.
 
 ### Consultas de diagnóstico (solo lectura, PostgreSQL)
-Para que Juanma las ejecute si quiere en producción (no modifican nada; desde aquí no se ejecutan). Añadir `and f.empresa_id = <id>` para ver una sola empresa.
+Para que Juanma las ejecute si quiere en producción (no modifican nada). Añadir `and f.empresa_id = <id>` para ver una sola empresa.
+
+**También se pueden lanzar con el workflow «Consultar Heroku»** (P-189, guía `docs/guias/consultar-heroku.md`), en una transacción de solo lectura y con la credencial `claude_lectura` (secreto `HEROKU_DB_LECTURA_URL`). Cada una es un fichero de `.github/heroku-consultas/`: consulta 1 → `facturas-sin-total`, consulta 2 → `facturas-total-descuadrado`, consulta 3 → `lineas-sin-snapshot`, consulta 4 → `productos-descuento-null` (p. ej. input `consultas` = `facturas-sin-total,facturas-total-descuadrado`). Como el repositorio es público, la **consulta 2 del workflow solo devuelve el recuento por `empresa_id`**: para ver qué facturas son (`id`, `nfactura`, importes) hay que ejecutar la versión completa de abajo directamente en producción (Juanma). Además, el workflow trae `flyway-versiones`, `flyway-fallidas` y `recuentos-tablas` (filas aproximadas por tabla).
 
 ```sql
 -- 1. Facturas sin total guardado (el listado lo calcula con getTotalAPagar)
