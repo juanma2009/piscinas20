@@ -3,7 +3,6 @@ package com.bolsadeideas.springboot.app.controllers;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,12 +97,6 @@ public class FacturaController {
     @Autowired
     private HttpServletRequest request;
 
-    private String fechadefactura;
-    private Double total;
-    private Double anticipo;
-
-    private Date date = new Date();
-
     /** P-133 (F7): 10 facturas por página, la más reciente (id mayor) primero. */
     static final int TAMANO_PAGINA = 10;
     static final Sort ORDEN_RECIENTES = Sort.by(Sort.Direction.DESC, "id");
@@ -154,7 +147,6 @@ public class FacturaController {
         PageRender<Factura> pageRender = new PageRender<Factura>("/facturas/listarFacturasContabilizadas", facturas);
         model.addAttribute("titulo", "Listado de Facturas Contabilizadas");
         model.addAttribute("facturas", facturas);
-        model.addAttribute("date", date);
         model.addAttribute("page", pageRender);
         return "factura/listarFacturaCon";
     }

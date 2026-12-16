@@ -3,6 +3,7 @@ package com.bolsadeideas.springboot.app.models.entity;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 
 import java.io.Serializable;
@@ -18,6 +19,7 @@ import javax.validation.constraints.NotNull;
 @Entity
 @Table(name = "productos")
 @Filter(name = "tenantFilter", condition = "empresa_id = :tenantId")
+@BatchSize(size = 50)
 public class Producto implements Serializable {
 
 	@Id

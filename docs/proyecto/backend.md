@@ -184,14 +184,25 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 
 - **Causa raíz del listado cortado**: con `spring.jpa.open-in-view=false`, las vistas leían `Factura.items` sin sesión (`LazyInitializationException`). `ClienteServiceImpl.findByvenviadoagestor`, `findByvenviadoagestorS`, `findByClienteAndProveedorAndTipo` y `findFacturaByIdPage` son ahora `@Transactional(readOnly = true)` y, antes de devolver, el helper privado `inicializarLineas(Page<Factura>)` inicializa cliente, líneas y el producto de las líneas sin snapshot (`precioEmitido` null). Las líneas se cargan por lotes (`@BatchSize(50)`). Siguen filtrando por `empresaActual()`.
 - `FacturaController`:
-  - `GET /facturas/listarFacturasSinContabilizar` y `GET /facturas/listarFacturasContabilizadas`: 10 por página, `id` descendente (constantes `TAMANO_PAGINA`, `ORDEN_RECIENTES`). Atributos del modelo sin cambios: `facturas` (`Page<Factura>`), `page` (`PageRender`), `titulo`, `clientes`, `tipos` (sin contabilizar), `date` (contabilizadas).
+  - `GET /facturas/listarFacturasSinContabilizar` y `GET /facturas/listarFacturasContabilizadas`: 10 por página, `id` descendente (constantes `TAMANO_PAGINA`, `ORDEN_RECIENTES`). Atributos del modelo sin cambios: `facturas` (`Page<Factura>`), `page` (`PageRender`), `titulo`, `clientes`, `tipos` (sin contabilizar). `date` (contabilizadas) eliminado en P-140.
   - `POST /facturas/buscar`: misma paginación y orden; la URL del `PageRender` pasa de `/listarFactura` (inexistente) a `/facturas/listarFacturasSinContabilizar`. Una sola consulta (antes tres). Atributos sin cambios (`facturas`, `page`, `cantidad`, `textoR`, `titulo`, `clientes`, `tipos`, `countMaterial`, `countProveedor`).
   - `GET /facturas/ver/{id}`: `totalConImpuestos` = `factura.getTotalAPagar()`; `total` = `factura.getBaseImponible()`.
   - En las plantillas usar `factura.totalAPagar` (Total) y `factura.baseImponible` (Base imponible).
 - `GET /api/factura/listarPorCliente` (`RestFacturaController`): cada elemento de `data` lleva `id`, `nfactura` (nuevo, puede ser null), `dfechaAlbaran`, `cliente.nombre`, `tipoPedido`, `subTotal` (ahora = total a pagar; se mantiene la clave por compatibilidad con `ver.html`) y `totalAPagar` (nuevo, mismo valor).
 - `FacturaPdfService`: "TOTAL A PAGAR" se pinta siempre con `getTotalAPagar()` (facturas antiguas sin `ivaTotal`: cuota 0).
 - `GestorService` (envío al gestor): el ZIP lleva `Factura.pdfEmitido` si existe (el PDF entregado al cliente); solo si no hay PDF emitido se regenera con `FacturaPdfService.generar`.
-- Pendiente (fase 2): F10–F14 de la spec (página `Integer.MAX_VALUE` en la ficha del cliente, campos de instancia en `FacturaController`, `factura/ver.html` sin uso, `/api/cliente/ver/{id}` fuera de transacción, `@SessionAttributes("factura")`).
+
+## Facturas (P-140 fase 2)
+
+Spec: `docs/proyecto/specs/P-140-facturas-fase2.md`. Entrega: `docs/proyecto/entregas/P-140.md`.
+
+- **Panel de inicio** (`DashboardServiceImpl`, `GET /admin/dashboard-gestion`): `getFacturacionTotal()`, `getFacturacionMesTotal(inicio, fin)` y `getFacturacionDia(inicio, fin)` suman el **total a pagar** de cada factura (base + IVA − retención), igual que el listado, el detalle y el PDF. Leen `IFacturaDao.lineasParaTotalesDeEmpresa[EnPeriodo]` (proyección `LineaTotalFactura`, una fila por línea; no carga `Factura` ni `pdfEmitido`) y agrupan por factura en el helper `sumarTotalesAPagar` (base con `ItemFactura.importe`, total con `Factura.calcularTotalAPagar`, acumulado en `BigDecimal` y redondeado a 2 decimales). Siguen filtrando por `empresaActual()` (`AccessDeniedException` sin tenant) y devuelven 0,0 sin facturas. Nombres y tipos sin cambios: `AdminDashboardController` y la plantilla no cambian. Las cifras suben en facturas antiguas cuyo `total` guardado no lleva IVA.
+- **Regla única** (entidades): `Factura.calcularCuotaIva`, `Factura.calcularTotalAPagar`, `ItemFactura.importe` (estáticos). `getTotalAPagar()` y `calcularImporte()` delegan en ellos. Nuevo `Factura.getCuotaIva()` (`Double`, null sin `iva` ni `ivaTotal`).
+- **PDF** (`FacturaPdfService.generar`): la línea de cuota se pinta siempre que haya `iva` o `ivaTotal`, con el valor de `getCuotaIva()` (antes solo con `ivaTotal`, y el TOTAL A PAGAR sumaba una cuota no pintada). Etiqueta: "IVA x % · cuota" para particulares con `iva`; si no, "Cuota de IVA" (ya no sale "IVA null %"). El PDF emitido guardado (`pdfEmitido`) no cambia: el arreglo se ve en los PDF regenerados.
+- **`GET /api/cliente/ver/{id}`** (`RestClienteController`, F13): devuelve `ResponseEntity`; 404 si el cliente no existe o es de otra empresa (antes 200 con cuerpo vacío). Pedidos de `PedidoService.findAllByClienteIds` (`npedido`, `ref`, `estado`) y facturas de `IClienteService.findFacturaByIdPage` (`id`, `nfactura`, `total` = total a pagar, `totalAPagar`), ambos transaccionales y filtrados por empresa. Ya no recorre `Cliente.getPedido()`/`getFacturas()` (lanzaban `LazyInitializationException` con `open-in-view=false`).
+- **`FacturaController`** (F11): sin campos de instancia `fechadefactura`, `total`, `anticipo` ni `date`; `listarFacturasContabilizadas` ya no añade `date` al modelo (ninguna plantilla lo usaba).
+- `Producto` con `@BatchSize(size = 50)`.
+- Pendientes de la fase 1: F11 y F13 hechos; F10 descartado (la tabla de la ficha del cliente es DataTables en cliente); F12 y F14 pasan a la revisión general #138. Punto 2 de #140 (datos de facturas antiguas) bloqueado hasta que Juanma revise las consultas de diagnóstico de `bd.md`.
 
 ## Manejo de errores
 
@@ -219,6 +230,7 @@ Spec: `docs/proyecto/specs/P-133-facturas.md`. Importes en la entidad (dev-bd): 
 - VigenciaEmpresaServiceTest.java
 - FacturaListadoServiceTest.java (P-133: `@DataJpaTest` sin transacción de test; listados, búsqueda y facturas del cliente leídas fuera de sesión y sin facturas de otra empresa)
 - FacturaPdfServiceTest.java y GestorPdfExportTest.java ampliados en P-133 (TOTAL A PAGAR siempre; PDF emitido en el ZIP; facturas de otra empresa no se envían)
+- P-140: DashboardFacturacionTest.java (`@DataJpaTest` + `DashboardServiceImpl`: panel = listado, tipo 68 sin cuota, periodo, aislamiento, sin tenant), RestClienteControllerTest.java (F13), FacturaDaoJpaTest.java (proyección del panel), FacturaTotalesTest.java, ItemFacturaSnapshotTest.java y FacturaPdfServiceTest.java ampliados (reglas estáticas, cuota de IVA en el PDF)
 - AccessModeFilterTest.java
 - TenantFilterVigenciaTest.java
 - P-115: UserAsignablesJpaTest.java (`models/dao/`, consulta de asignables por empresa y persistencia de `Pedido.empleadoUsuarioId`), EmpleadoPedidoServiceTest.java (reglas R1-R6 con repositorio simulado), PedidoEmpleadoControllerTest.java (modelo de `editar`, 400 sin `save` ni SMS en edición y alta)
