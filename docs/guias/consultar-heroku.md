@@ -63,13 +63,20 @@ gh api -X POST repos/juanma2009/piscinas20/actions/workflows/consultar-heroku.ym
 Si un input no es válido, la parte afectada no se ejecuta y el resumen lo explica. Por ejemplo, si un nombre de consulta no existe o tiene caracteres que no sean `a-z`, `0-9`, `-` o `,`, no se ejecuta **ninguna** consulta.
 
 ## Leer el resultado
-- **Resumen de la ejecución** (Job summary): en la página de la ejecución (GitHub → Actions → la ejecución), debajo de los jobs. La API de GitHub no lo devuelve; desde una sesión, usar el artefacto.
+- **Registro del job, grupo «Informe»** (la vía para sesiones en la nube): el script escribe en el registro el mismo informe del resumen, entre las líneas `=== INFORME CONSULTAR HEROKU ===` y `=== FIN INFORME ===`. Solo lleva el informe ya comprobado (nada de CSV crudos); si el informe se retuvo por contener un secreto, entre los delimitadores solo pone `Informe retenido`. Desde una sesión:
+  ```
+  gh api 'repos/juanma2009/piscinas20/actions/workflows/consultar-heroku.yml/runs?per_page=1' --jq '.workflow_runs[0].id'   # id de la ejecución
+  gh api repos/juanma2009/piscinas20/actions/runs/<run_id>/jobs --jq '.jobs[0].id'                                           # id del job
+  gh api repos/juanma2009/piscinas20/actions/jobs/<job_id>/logs | sed -n '/=== INFORME CONSULTAR HEROKU ===/,/=== FIN INFORME ===/p' | cut -c30-
+  ```
+  (`cut -c30-` quita la marca de tiempo que GitHub pone al principio de cada línea.)
+- **Resumen de la ejecución** (Job summary): en la página de la ejecución (GitHub → Actions → la ejecución), debajo de los jobs. La API de GitHub no lo devuelve; desde una sesión, usar el registro del job.
 - **Artefacto** `consultar-heroku-<run_id>`: `informe.md` (lo mismo que el resumen) y `consultas/<nombre>.csv` (las mismas filas que se ven en el resumen). Se borra a los **3 días**. Desde una sesión:
   ```
   gh run list --workflow consultar-heroku.yml -L 1          # id de la última ejecución
   gh run download <id> -n consultar-heroku-<id> -D /tmp/consultar-heroku
   ```
-- `gh run view --log` no sirve: el registro de la ejecución no lleva el informe.
+- El artefacto se descarga de `blob.core.windows.net`; si el proxy de la sesión lo bloquea, usar el registro del job.
 
 El job termina **siempre en verde**, porque es de consulta y no debe tapar otros checks. Si falta un secreto, la API da 401/403/5xx o falla una consulta, sale un aviso (warning) y la explicación en el resumen.
 
