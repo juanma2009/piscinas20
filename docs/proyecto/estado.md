@@ -1,23 +1,24 @@
 # Estado del proyecto
 
-_Última actualización: 2026-12-10 (daily de la tarde)._
+_Última actualización: 2026-12-15 (daily)._
 
 ## Resumen
-- **master**: `90e9d2e` (PR #144, P-115) — CI "Compilar y testear" en verde (2026-12-10).
-- **Producción**: Heroku app `taller`, desplegada `90e9d2e` con éxito (2026-12-10 07:05 UTC).
-- **Peticiones de Juanma**: 16 registradas (#114–#130) — 2 hechas (P-114, P-116), 1 en revisión (P-126 fase 1, PR del 2026-12-08), 2 esperando respuesta (P-115, P-130), 11 en cola con orden propuesto en `backlog.md`.
-- **Backlog técnico**: 15 tareas — 2 hechas (T-002, T-008), 1 esperando a Juanma, 8 pendientes, 4 bloqueadas.
+- **master**: `ceeaccc` (PR #185, P-182) — CI en verde (2026-12-14).
+- **Producción**: Heroku app `taller`, desplegada `ceeaccc` con éxito (2026-12-14 22:51 UTC); «Prueba tras el despliegue» en verde.
+- **PR de encargos esperando a Juanma**: #186 (P-140) y #187 (P-134 fase 2a). Dependabot: #105, #107, #108, #109.
+- **Desde el 10 dic** se han fusionado y desplegado, entre otros, P-115, P-118 F1, P-120 F1, P-126 F1 y F2, P-130 F1, P-134 F1, P-136, P-139, P-145 1a y 1b, P-165, P-166, P-167, P-175, P-178, P-180 y P-182.
+- **Verificación**: Maven no descarga dependencias en las sesiones en la nube (T-009); se verifica con GitHub Actions.
 
 ## Módulos implementados
 Clientes y pedidos (fotos, comentarios, PDF) · Citas con historial · Albaranes y facturas (numeración por empresa, snapshot) · Inventario y stock por lotes · Producción y checklists · Proveedores, gastos y balance · Dashboard de gestión (KPIs, Chart.js) · Multiempresa (tenant, suscripciones, superadmin, incidencias) · Gestores (envío trimestral) · Usuarios, roles, Magic Link, 2FA TOTP/SMS, Google OAuth · Google Drive, notificaciones, soporte · CI en GitHub Actions + auto-deploy Heroku.
 
 ## Riesgos
 1. 🔴 Credenciales reales en el repositorio y en su historial (T-001, #142, #146). El PR de P-145 1a quita las de Gmail, Cloudinary y Google; quedan BD, Infobip, `configVaraiblesEntorno.env` y `service-account.json`. Hay que rotarlas todas.
-1b. 🔴 Hoy no se pueden crear usuarios (#145): lo arregla el PR de P-145 1a, pero los emails no saldrán hasta configurar Brevo (`MAIL_*`) en Heroku.
+1b. 🟠 Crear usuarios ya funciona (P-145 1a y 1b), pero los emails no saldrán hasta configurar Brevo (`MAIL_*`) en Heroku.
 2. 🟠 Dyno Eco que se puede apagar (T-006).
-3. 🟡 Al guardar un pedido se responde éxito aunque falle el guardado (T-015); `/configuracion` abierto a cualquier usuario (T-014, se resuelve con P-121).
+3. 🟡 Al guardar un pedido se responde éxito aunque falle el guardado (T-015); `/configuracion` abierto a cualquier usuario (T-014: lo cierra P-134 2a, PR #187).
 
 ## Próximo hito
-**Hito 1 — Base sana**: T-002 y T-008 hechos; faltan T-007/P-115 (esperando a Juanma), T-003 y T-001 (bloqueado).
-**En curso**: P-145 paso 1a (creación de usuarios y limpieza de credenciales) en revisión; después #134 fase 1 (página de roles).
+**En revisión**: P-140 (#186) y P-134 fase 2a (#187).
+**Siguiente** (orden de Juanma): P-134 fase 2b (menú y casillas) → #138 (mismo aspecto, por bloques) → #121 (filtro del joyero y migración de ROLE_USER) → resto por número. SonarCloud de master (#171, #172) cuando Juanma lo indique.
 **Hito 2 — Nuevas secciones**: Presupuestos (P-117), Web de clientes (P-118) y Contabilidad (P-119), por fases y un PR por fase.
