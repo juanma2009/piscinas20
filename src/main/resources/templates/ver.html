@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org"
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="admin/admin_layout" lang="es">
 <head>
@@ -106,16 +107,16 @@
                 </div>
 
                 <div class="toolbar">
-                    <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_VER'))" th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-list mr-1"></i> Pedidos
                     </a>
-                    <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_VER'))" th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-images mr-1"></i> Galería
                     </a>
                     <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-users mr-1"></i> Clientes
                     </a>
-                    <a th:href="@{/form}" class="btn btn-outline-primary btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))" th:href="@{/form}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-user-plus mr-1"></i> Nuevo Cliente
                     </a>
                 </div>
@@ -235,7 +236,7 @@
 
                         <!-- Tab: Presupuestos (P-117) -->
                         <div class="tab-pane fade" id="presupuestosCliente" role="tabpanel" aria-labelledby="presupuestos-tab">
-                            <div class="d-flex justify-content-end mt-3">
+                            <div sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_PRESUPUESTOS_CREAR'))" class="d-flex justify-content-end mt-3">
                                 <a th:href="@{/presupuestos/form(clienteId=${cliente.id})}" class="btn btn-success btn-sm">
                                     <i class="fas fa-plus mr-1"></i> Nuevo presupuesto
                                 </a>
@@ -452,6 +453,12 @@
 
     // --- CARGA DE TABLAS (DataTables) ---
 
+    // P-134 2b: botones y enlaces de otras secciones solo si el usuario puede usarlos (P3: las pestañas se quedan).
+    // Sin el helper (plantilla sin layout) se muestran: el servidor decide igualmente (403).
+    function puedeEnFicha(p) {
+        return typeof window.tienePermiso !== 'function' || window.tienePermiso(p);
+    }
+
     let tablaFacturasCargada = false;
     let tablaPresupuestosCargada = false;
     let tablaCitasCargada = false;
@@ -478,7 +485,8 @@
                 { 
                     data: 'pedidoId',
                     render: function(data) {
-                        return data ? '<a href="/pedidos/ver/' + data + '">#' + data + '</a>' : '-';
+                        if (!data) return '-';
+                        return puedeEnFicha('TRABAJOS_VER') ? '<a href="/pedidos/ver/' + data + '">#' + data + '</a>' : '#' + data;
                     }
                 },
                 { 
@@ -494,6 +502,7 @@
                 {
                     data: 'id',
                     render: function(data) {
+                        if (!puedeEnFicha('CITAS_MODIFICAR')) return '';
                         return `
                             <div class="dt-actions">
                                 <a href="/citas/form/editar/${data}" class="btn btn-warning btn-sm" title="Editar"><i class="fas fa-edit"></i></a>
@@ -556,9 +565,9 @@
                     data: 'id',
                     title: 'Acciones',
                     orderable: false,
-                    render: data => `
+                    render: data => puedeEnFicha('FACTURAS_VER') ? `
                         <a href="/facturas/ver/${encodeURIComponent(data)}" class="btn btn-info btn-sm" title="Ver factura" aria-label="Ver factura"><i class="fas fa-eye"></i></a>
-                    `
+                    ` : ''
                 }
             ],
             language: window.DATATABLES_ES || {},
@@ -603,7 +612,10 @@
                 {
                     data: 'numero', title: 'Número',
                     render: (data, type, row) => type === 'display'
-                        ? `<a href="/presupuestos/ver/${encodeURIComponent(row.id)}">${escaparHtmlPresupuesto(data)}</a>` : data
+                        ? (puedeEnFicha('PRESUPUESTOS_VER')
+                            ? `<a href="/presupuestos/ver/${encodeURIComponent(row.id)}">${escaparHtmlPresupuesto(data)}</a>`
+                            : escaparHtmlPresupuesto(data))
+                        : data
                 },
                 {
                     data: 'fechaEmision', title: 'Fecha',
@@ -625,7 +637,7 @@
                 },
                 {
                     data: 'id', title: 'Acciones', orderable: false, searchable: false,
-                    render: data => `
+                    render: data => !puedeEnFicha('PRESUPUESTOS_VER') ? '' : `
                         <div class="dt-actions">
                             <a href="/presupuestos/ver/${encodeURIComponent(data)}" class="btn btn-info btn-sm" title="Ver"><i class="fas fa-eye"></i></a>
                             <a href="/presupuestos/pdf/${encodeURIComponent(data)}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm" title="PDF"><i class="fas fa-file-pdf"></i></a>
@@ -667,12 +679,19 @@
                     "title": "Acciones",
                     "render": function (data, type, row) {
                         const isFacturado = row.facturado === true || row.facturado === "true";
-                        const btnFactura = !isFacturado 
-                            ? `<a href="/facturas/form/${data}" class="btn btn-outline-success btn-sm" title="Generar Factura"><i class="fas fa-file-invoice-dollar"></i></a>`
-                            : `<button class="btn btn-success btn-sm" title="Ya facturado" disabled><i class="fas fa-check-double"></i></button>`;
+                        let btnFactura = '';
+                        if (puedeEnFicha('FACTURAS_CREAR')) {
+                            btnFactura = !isFacturado
+                                ? `<a href="/facturas/form/${data}" class="btn btn-outline-success btn-sm" title="Generar Factura"><i class="fas fa-file-invoice-dollar"></i></a>`
+                                : `<button class="btn btn-success btn-sm" title="Ya facturado" disabled><i class="fas fa-check-double"></i></button>`;
+                        }
+                        const btnVer = puedeEnFicha('TRABAJOS_VER')
+                            ? `<a href="/pedidos/ver/${data}" class="btn btn-info btn-sm" title="Ver"><i class="fas fa-eye"></i></a>` : '';
+                        const btnEditar = puedeEnFicha('TRABAJOS_MODIFICAR')
+                            ? `<a href="/pedidos/formEditar/${data}" class="btn btn-warning btn-sm" title="Editar"><i class="fas fa-pencil-alt"></i></a>` : '';
                         return `
-                            <a href="/pedidos/ver/${data}" class="btn btn-info btn-sm" title="Ver"><i class="fas fa-eye"></i></a>
-                            <a href="/pedidos/formEditar/${data}" class="btn btn-warning btn-sm" title="Editar"><i class="fas fa-pencil-alt"></i></a>
+                            ${btnVer}
+                            ${btnEditar}
                             ${btnFactura}
                         `;
                     }

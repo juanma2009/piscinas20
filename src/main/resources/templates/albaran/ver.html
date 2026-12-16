@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorator="/admin/admin_layout">
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorator="/admin/admin_layout">
 
 
 <body>
@@ -76,7 +77,7 @@
 				</div>
 				<img 
 					class="img-thumbnail rounded float-left" style="max-width: 25%;"
-					th:src="@{'/uploads/' + ${albaran.foto}}" th:alt="${albaran.foto}" />
+					th:src="@{'/albaranes/uploads/' + ${albaran.foto}}" th:alt="${albaran.foto}" />
 					
 					
 					

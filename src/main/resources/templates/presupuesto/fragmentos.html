@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org" lang="es">
 <head>
     <meta charset="utf-8"/>
     <title>Fragmentos de presupuestos</title>
@@ -20,20 +21,20 @@
 <!-- Accesos del FAB del listado (P-136). "Filtros" lo pone fragmentos/listado-plegable :: fab entre
      la parte 'antes' y la 'despues'. Mismo texto e icono que la barra de escritorio de presupuesto/listar. -->
 <th:block th:fragment="accesosListadoFab(parte)">
-    <div class="fab-item-container" th:if="${parte == 'antes'}">
+    <div sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_PRESUPUESTOS_CREAR'))" class="fab-item-container" th:if="${parte == 'antes'}">
         <span class="fab-label">Nuevo presupuesto</span>
         <a th:href="@{/presupuestos/form}" class="fab-item bg-success text-white" title="Nuevo presupuesto" aria-label="Nuevo presupuesto">
             <i class="fas fa-plus" aria-hidden="true"></i>
         </a>
     </div>
     <th:block th:if="${parte == 'despues'}">
-        <div class="fab-item-container">
+        <div class="fab-item-container" sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))">
             <span class="fab-label">Nuevo cliente</span>
             <a th:href="@{/form}" class="fab-item bg-primary text-white" title="Nuevo cliente" aria-label="Nuevo cliente">
                 <i class="fas fa-user-plus" aria-hidden="true"></i>
             </a>
         </div>
-        <div class="fab-item-container">
+        <div class="fab-item-container" sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))">
             <span class="fab-label">Clientes</span>
             <a th:href="@{/listar}" class="fab-item bg-primary text-white" title="Clientes" aria-label="Clientes">
                 <i class="fas fa-user" aria-hidden="true"></i>

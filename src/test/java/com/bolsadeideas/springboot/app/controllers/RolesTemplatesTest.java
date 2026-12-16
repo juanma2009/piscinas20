@@ -6,6 +6,8 @@ import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorVerificationService;
 import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.entity.Role;
+import com.bolsadeideas.springboot.app.models.entity.SeccionApp;
+import com.bolsadeideas.springboot.app.models.service.IPermisoRolService;
 import com.bolsadeideas.springboot.app.models.service.IRoleService;
 import com.bolsadeideas.springboot.app.models.service.IUploadFileService;
 import com.bolsadeideas.springboot.app.models.service.UserService;
@@ -49,6 +51,7 @@ class RolesTemplatesTest {
 
     @Autowired MockMvc mvc;
     @MockBean IRoleService roleService;
+    @MockBean IPermisoRolService permisoRolService;
     @MockBean EmpresaRepository empresaRepository;
     @MockBean UserRepository userRepository;
     @MockBean UserService userService;
@@ -79,6 +82,12 @@ class RolesTemplatesTest {
         superUsuario.setActive(true);
         when(userRepository.findByUsername("super")).thenReturn(superUsuario);
         when(roleService.usuariosPorRol(anyList())).thenReturn(Map.of(1L, 2L, 3L, 0L, 10L, 1L));
+        when(permisoRolService.seccionesConVer(anyList())).thenReturn(Map.of(
+                1L, List.of(SeccionApp.values()),
+                3L, List.of(SeccionApp.CLIENTES, SeccionApp.TRABAJOS, SeccionApp.PRESUPUESTOS,
+                        SeccionApp.FACTURAS, SeccionApp.CITAS),
+                9L, List.of(SeccionApp.PANEL, SeccionApp.FACTURAS),
+                10L, List.of()));
     }
 
     /** Superadministrador con el principal real (la cabecera del layout lee principal.empresaNombre). */
@@ -189,13 +198,14 @@ class RolesTemplatesTest {
     }
 
     @Test
-    void accesoRapidoAvisoDeFase2YSinConfirmNiAlert() throws Exception {
+    void accesoRapidoSinAvisoDeFase2YSinConfirmNiAlert() throws Exception {
         String html = pagina();
 
         assertTrue(html.contains("id=\"rolesBtnNuevo\""));
         assertTrue(html.contains("id=\"rolesFabNuevo\""));
-        assertTrue(html.contains("Tienda y Taller tienen de momento el mismo acceso que un usuario normal; "
-                + "los permisos por sección llegan en la fase 2."));
+        // P-134 2b: el aviso de la fase 2 se quita (ya hay permisos por sección)
+        assertFalse(html.contains("rolesAvisoFase2"));
+        assertFalse(html.contains("los permisos por sección llegan en la fase 2"));
         assertTrue(html.contains("mostrarConfirmacion"));
         assertFalse(html.contains("confirm('"));
         assertFalse(html.contains("alert('"));
@@ -216,6 +226,27 @@ class RolesTemplatesTest {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertTrue(ok.contains("Rol Contable creado con el código ROLE_CONTABLE."));
         assertTrue(ok.contains("data-tipo=\"success\""));
+    }
+
+    /** P-134 2b criterio 10: botón «Permisos» en cada fila (también Administrador) y resumen de secciones con Ver. */
+    @Test
+    void botonPermisosYResumenDeSecciones() throws Exception {
+        String html = pagina();
+        assertTrue(html.contains("<th scope=\"col\" class=\"col-hide-mobile\">Permisos</th>"));
+
+        for (long id : new long[]{1L, 3L, 9L, 10L}) {
+            String f = fila(html, id);
+            assertTrue(f.contains("href=\"/superadmin/roles/" + id + "/permisos\""), "Permisos en el rol " + id);
+            assertTrue(f.contains("fa-key"));
+        }
+        assertTrue(fila(html, 1).contains("aria-label=\"Permisos de Administrador\""));
+
+        assertTrue(fila(html, 1).contains(">Todas<"), "Administrador: Todas");
+        String tienda = fila(html, 3);
+        assertTrue(tienda.contains(">Clientes, Trabajos, +3<"), tienda);
+        assertTrue(tienda.contains("title=\"Clientes, Trabajos, Presupuestos, Facturas y albaranes, Citas\""));
+        assertTrue(fila(html, 9).contains(">Panel, Facturas y albaranes<"));
+        assertTrue(fila(html, 10).contains(">Ninguna<"));
     }
 
     /** Criterio 2: el menú de empresa ya no enlaza a la ruta antigua /admin/roles. */

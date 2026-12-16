@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org"
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{admin/admin_layout}" lang="es">
 <head>
@@ -43,14 +44,14 @@
 
             <!-- Accesos de escritorio; en móvil, los mismos en el FAB (data-mobile-fab="static": el layout no genera otro) -->
             <div class="toolbar d-none d-md-flex" data-mobile-fab="static">
-                <a th:href="@{/presupuestos/form}" class="btn btn-outline-success btn-sm" title="Nuevo presupuesto">
+                <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_PRESUPUESTOS_CREAR'))" th:href="@{/presupuestos/form}" class="btn btn-outline-success btn-sm" title="Nuevo presupuesto">
                     <i class="fas fa-plus mr-1" aria-hidden="true"></i> Nuevo presupuesto
                 </a>
                 <button th:replace="fragmentos/listado-plegable :: botonFiltros('presupuestosFiltros', ${filtrosActivos})"></button>
-                <a th:href="@{/form}" class="btn btn-outline-primary btn-sm" title="Nuevo cliente">
+                <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))" th:href="@{/form}" class="btn btn-outline-primary btn-sm" title="Nuevo cliente">
                     <i class="fas fa-user-plus mr-1" aria-hidden="true"></i> Nuevo cliente
                 </a>
-                <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm" title="Clientes">
+                <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" th:href="@{/listar}" class="btn btn-outline-primary btn-sm" title="Clientes">
                     <i class="fas fa-user mr-1" aria-hidden="true"></i> Clientes
                 </a>
             </div>
@@ -110,7 +111,7 @@
                 <div th:if="${presupuestos.totalElements == 0}" class="text-center text-muted py-5">
                     <i class="fas fa-file-signature fa-3x d-block mb-3" style="opacity:.35" aria-hidden="true"></i>
                     <p class="mb-2">No hay presupuestos con estos filtros.</p>
-                    <a th:href="@{/presupuestos/form}" class="btn btn-success btn-sm"><i class="fas fa-plus mr-1" aria-hidden="true"></i> Crear el primero</a>
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_PRESUPUESTOS_CREAR'))" th:href="@{/presupuestos/form}" class="btn btn-success btn-sm"><i class="fas fa-plus mr-1" aria-hidden="true"></i> Crear el primero</a>
                 </div>
 
                 <div class="table-responsive" th:if="${presupuestos.totalElements > 0}">
@@ -142,7 +143,7 @@
                                 <a th:href="@{'/presupuestos/pdf/' + ${p.id}}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm presupuesto-accion" title="PDF" aria-label="PDF">
                                     <i class="fas fa-file-pdf" aria-hidden="true"></i>
                                 </a>
-                                <form th:action="@{'/presupuestos/' + ${p.id} + '/duplicar'}" method="post" class="js-accion-presupuesto">
+                                <form sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_PRESUPUESTOS_MODIFICAR'))" th:action="@{'/presupuestos/' + ${p.id} + '/duplicar'}" method="post" class="js-accion-presupuesto">
                                     <button type="submit" class="btn btn-outline-secondary btn-sm presupuesto-accion" title="Duplicar" aria-label="Duplicar">
                                         <i class="fas fa-copy" aria-hidden="true"></i>
                                     </button>
