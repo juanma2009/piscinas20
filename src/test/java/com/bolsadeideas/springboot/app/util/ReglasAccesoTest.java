@@ -31,6 +31,8 @@ class ReglasAccesoTest {
                 Arguments.of(POST, "/api/auth/activar-perfil", PUBLICO),
                 Arguments.of(POST, "/verify_2fa", PUBLICO),
                 Arguments.of(GET, "/superadmin/roles", SOLO_SUPER_ADMIN),
+                Arguments.of(GET, "/superadmin/roles/1/permisos", SOLO_SUPER_ADMIN),
+                Arguments.of(POST, "/superadmin/roles/1/permisos", SOLO_SUPER_ADMIN),
                 Arguments.of(GET, "/suscripcion/vencida", AUTENTICADO),
                 // Solo Administrador (criterio 9)
                 Arguments.of(GET, "/empresa/perfil", SOLO_ADMIN),
@@ -98,6 +100,7 @@ class ReglasAccesoTest {
                 // Presupuestos
                 Arguments.of(GET, "/presupuestos/listar", ver(PRESUPUESTOS)),
                 Arguments.of(GET, "/presupuestos/form", crear(PRESUPUESTOS)),
+                Arguments.of(GET, "/presupuestos/form/", crear(PRESUPUESTOS)),
                 Arguments.of(GET, "/presupuestos/editar/1", modificar(PRESUPUESTOS)),
                 Arguments.of(POST, "/presupuestos/1/duplicar", modificar(PRESUPUESTOS)),
                 // Facturas (criterio 8)
@@ -121,6 +124,9 @@ class ReglasAccesoTest {
                 // Inventario
                 Arguments.of(GET, "/inventario", ver(INVENTARIO)),
                 Arguments.of(GET, "/inventario/compras/nueva", crear(INVENTARIO)),
+                Arguments.of(GET, "/inventario/compras/nueva/", crear(INVENTARIO)),
+                Arguments.of(GET, "/produccion/nueva", crear(INVENTARIO)),
+                Arguments.of(GET, "/produccion/nueva/", crear(INVENTARIO)),
                 Arguments.of(GET, "/produccion/1/cerrar", modificar(INVENTARIO)),
                 Arguments.of(GET, "/materiales/form", crear(INVENTARIO)),
                 Arguments.of(GET, "/materiales/form/1", modificar(INVENTARIO)),
@@ -135,6 +141,7 @@ class ReglasAccesoTest {
                 // Usuarios
                 Arguments.of(GET, "/users", ver(USUARIOS)),
                 Arguments.of(GET, "/users/new", crear(USUARIOS)),
+                Arguments.of(GET, "/users/new/", crear(USUARIOS)),
                 Arguments.of(POST, "/register", crear(USUARIOS)),
                 Arguments.of(POST, "/api/users/crear-pendiente", crear(USUARIOS)),
                 Arguments.of(POST, "/users/deactivate/1", modificar(USUARIOS)),

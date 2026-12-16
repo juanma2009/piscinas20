@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.models.entity;
 
 import org.springframework.security.core.GrantedAuthority;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -46,6 +47,9 @@ public enum SeccionApp {
     private static final List<SeccionApp> ORDEN_ENTRADA = Collections.unmodifiableList(Arrays.asList(
             CLIENTES, TRABAJOS, PRESUPUESTOS, FACTURAS, CITAS, INVENTARIO, PANEL, CONFIGURACION, USUARIOS));
 
+    /** Todas las autoridades de sección (Ver, Crear y Modificar; Panel solo Ver), en el orden del enum. */
+    private static final List<String> TODAS_LAS_AUTORIDADES = Collections.unmodifiableList(calcularTodas());
+
     private final String nombreVisible;
     private final String icono;
     private final String urlEntrada;
@@ -84,6 +88,28 @@ public enum SeccionApp {
 
     public String authorityModificar() {
         return PREFIJO_AUTORIDAD + name() + "_MODIFICAR";
+    }
+
+    /**
+     * Autoridades {@code SECCION_*} que corresponden a tener todas las casillas marcadas (las del
+     * Administrador, F2.5): Ver, Crear y Modificar de cada sección salvo las de {@link Casillas#SOLO_VER},
+     * que solo dan Ver. Lista inmutable en el orden del enum. Estático para usarlo sin beans
+     * ({@code PermisoRolService.autoridadesDe} y {@code VistaPermisosAdvice}).
+     */
+    public static List<String> todasLasAutoridades() {
+        return TODAS_LAS_AUTORIDADES;
+    }
+
+    private static List<String> calcularTodas() {
+        List<String> todas = new ArrayList<>();
+        for (SeccionApp s : values()) {
+            todas.add(s.authorityVer());
+            if (s.getCasillas() != Casillas.SOLO_VER) {
+                todas.add(s.authorityCrear());
+                todas.add(s.authorityModificar());
+            }
+        }
+        return todas;
     }
 
     /**

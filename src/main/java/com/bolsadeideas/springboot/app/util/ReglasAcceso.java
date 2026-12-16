@@ -26,7 +26,8 @@ import java.util.stream.Collectors;
  *
  * <p>Los patrones de una sola ruta fuera de un prefijo de sección se escriben con {@code /**}
  * (p. ej. {@code /listar/**}) para que {@code /listar/} no caiga en {@link #ANY_REQUEST}: Spring MVC
- * atiende la barra final con el mismo controlador.
+ * atiende la barra final con el mismo controlador. Por lo mismo, las reglas de alta con ruta exacta llevan
+ * también su variante con barra final (fase 2b, QA 3): {@code /presupuestos/form/} exige Crear, no Ver.
  */
 public final class ReglasAcceso {
 
@@ -271,7 +272,7 @@ public final class ReglasAcceso {
                 post(crearOModificar(trabajos), "/pedidos/form"));
 
         seccion(r, presupuestos, p("/presupuestos/**", "/api/presupuesto/**"),
-                get(crear(presupuestos), "/presupuestos/form"),
+                get(crear(presupuestos), "/presupuestos/form", "/presupuestos/form/"),
                 get(modificar(presupuestos), "/presupuestos/editar/**"));
 
         seccion(r, facturas, p("/facturas/**", "/albaranes/**", "/balance/**", "/api/factura/**", "/api/albaran/**"),
@@ -287,8 +288,8 @@ public final class ReglasAcceso {
 
         seccion(r, inventario, p("/inventario/**", "/produccion/**", "/materiales/**", "/proveedor/**"),
                 post(ver(inventario), "/materiales/buscar", "/proveedor/buscar"),
-                get(crear(inventario), "/inventario/compras/nueva", "/produccion/nueva", "/materiales/form",
-                        "/proveedor/form"),
+                get(crear(inventario), "/inventario/compras/nueva", "/inventario/compras/nueva/", "/produccion/nueva",
+                        "/produccion/nueva/", "/materiales/form", "/proveedor/form"),
                 get(modificar(inventario), "/produccion/*/cerrar", "/materiales/form/**", "/materiales/eliminar/**",
                         "/proveedor/form/**", "/proveedor/eliminar/**"));
 
@@ -297,7 +298,7 @@ public final class ReglasAcceso {
                 get(modificar(configuracion), "/metodo/form/**", "/metodo/eliminar/**"));
 
         seccion(r, usuarios, p("/users/**", "/register/**", "/api/users/**"),
-                get(crear(usuarios), "/users/new"),
+                get(crear(usuarios), "/users/new", "/users/new/"),
                 post(crear(usuarios), "/register", "/api/users/crear-pendiente"));
 
         return r;

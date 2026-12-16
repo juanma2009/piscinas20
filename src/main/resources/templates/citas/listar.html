@@ -41,22 +41,22 @@
                     </div>
 
                     <div class="toolbar d-none d-md-flex">
-                        <a th:href="@{/citas/form}" class="btn btn-success btn-sm">
+                        <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CITAS_CREAR'))" th:href="@{/citas/form}" class="btn btn-success btn-sm">
                             <i class="fas fa-plus mr-1"></i> Nueva Cita
                         </a>
-                        <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
+                        <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_VER'))" th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
                             <i class="fas fa-list mr-1"></i> Pedidos
                         </a>
-                        <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
+                        <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_VER'))" th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
                             <i class="fas fa-images mr-1"></i> Galería
                         </a>
-                        <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
+                        <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
                             <i class="fas fa-users mr-1"></i> Clientes
                         </a>
-                        <a th:href="@{/proveedor/listarProveedor}" class="btn btn-outline-info btn-sm">
+                        <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_INVENTARIO_VER'))" th:href="@{/proveedor/listarProveedor}" class="btn btn-outline-info btn-sm">
                             <i class="fas fa-truck mr-1"></i> Proveedores
                         </a>
-                        <a th:href="@{/materiales/listarMaterial}" class="btn btn-outline-info btn-sm">
+                        <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_INVENTARIO_VER'))" th:href="@{/materiales/listarMaterial}" class="btn btn-outline-info btn-sm">
                             <i class="fas fa-boxes mr-1"></i> Inventario
                         </a>
                         <button type="button" class="btn btn-outline-primary btn-sm" id="toggleBusqueda">
@@ -127,8 +127,12 @@
                                             th:text="${#temporals.format(cita.fechaCita, 'dd/MM/yyyy HH:mm')}"></td>
                                         <td>
                                             <a th:if="${cita.cliente != null}" th:href="@{'/ver/' + ${cita.cliente.id}}"
+                                                sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))"
                                                 th:text="${cita.cliente.nombre + ' ' + cita.cliente.apellido}"
                                                 class="font-weight-bold text-primary"></a>
+                                            <span th:if="${cita.cliente != null}" sec:authorize="!(!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER')))"
+                                                th:text="${cita.cliente.nombre + ' ' + cita.cliente.apellido}"
+                                                class="font-weight-bold"></span>
                                         </td>
                                         <td class="text-center">
                                             <span th:if="${cita.tipo != null}"
@@ -139,9 +143,13 @@
                                         </td>
                                         <td class="text-center">
                                             <a th:if="${cita.pedido != null}"
+                                                sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_VER'))"
                                                 th:href="@{'/pedidos/ver/' + ${cita.pedido.npedido}}"
                                                 th:text="${cita.pedido.ref != null ? cita.pedido.ref : '#' + cita.pedido.npedido}"
                                                 class="badge badge-dark p-2"></a>
+                                            <span th:if="${cita.pedido != null}" sec:authorize="!(!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_VER')))"
+                                                th:text="${cita.pedido.ref != null ? cita.pedido.ref : '#' + cita.pedido.npedido}"
+                                                class="badge badge-secondary p-2"></span>
                                             <span th:if="${cita.pedido == null}">-</span>
                                         </td>
                                         <td class="text-center">
@@ -155,11 +163,11 @@
                                         <td th:text="${cita.observacion}" class="text-wrap" style="max-width: 250px;">
                                         </td>
                                         <td class="text-center" style="white-space: nowrap;">
-                                            <a th:href="@{'/citas/form/editar/' + ${cita.id}}"
+                                            <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CITAS_MODIFICAR'))" th:href="@{'/citas/form/editar/' + ${cita.id}}"
                                                 class="btn btn-outline-warning btn-sm mr-1" title="Editar">
                                                 <i class="fas fa-edit"></i>
                                             </a>
-                                            <a th:href="@{'/citas/eliminar/' + ${cita.id}}"
+                                            <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CITAS_MODIFICAR'))" th:href="@{'/citas/eliminar/' + ${cita.id}}"
                                                 class="btn btn-outline-danger btn-sm" title="Eliminar"
                                                 onclick="return confirm('¿Seguro que desea eliminar esta cita?');">
                                                 <i class="fas fa-trash"></i>

@@ -229,7 +229,9 @@ public class RoleService implements IRoleService {
     }
 
     /** Carga un rol de la página de gestión (ROLE_SUPER_ADMIN no se gestiona desde aquí). */
-    private Role buscarGestionable(Long id) {
+    @Override
+    @Transactional(readOnly = true)
+    public Role buscarGestionable(Long id) {
         Role role = id == null ? null : roleRepository.findById(id).orElse(null);
         if (role == null || Role.SUPER_ADMIN.equals(role.getNombre())) {
             throw new RoleValidacionException("El rol no existe.");

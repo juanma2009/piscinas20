@@ -34,7 +34,8 @@ class CustomUserDetailsServicePermisosTest {
         permisos = mock(PermisoRolRepository.class);
         service = new CustomUserDetailsService();
         ReflectionTestUtils.setField(service, "userRepository", users);
-        ReflectionTestUtils.setField(service, "permisoRolService", new PermisoRolService(permisos));
+        ReflectionTestUtils.setField(service, "permisoRolService", new PermisoRolService(permisos,
+                mock(com.bolsadeideas.springboot.app.models.dao.RoleRepository.class)));
         ReflectionTestUtils.setField(service, "accessMode", "company");
 
         tienda = new Role();

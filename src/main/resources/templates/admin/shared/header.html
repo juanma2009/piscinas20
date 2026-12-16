@@ -48,7 +48,7 @@ html, body {
             <a class="nav-link px-3" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a>
         </li>
         <li class="nav-item d-flex align-items-center">
-            <a class="navbar-brand d-flex align-items-center py-0" href="/" th:href="@{/}" style="gap: 0.75rem; margin-right: 0;">
+            <a class="navbar-brand d-flex align-items-center py-0" href="/" th:href="@{${urlInicio ?: '/'}}" style="gap: 0.75rem; margin-right: 0;">
                 <span class="d-none d-sm-inline font-weight-bold" style="color: #004085; letter-spacing: -0.5px;">Taller Artesanal <span style="color: #0062cc;">Joyería</span></span>
                 <span class="d-inline d-sm-none font-weight-bold" style="color: #004085;">TAJ</span>
                 <div class="company-tag d-flex align-items-center ml-2" 
@@ -93,7 +93,8 @@ html, body {
                     <a class="dropdown-item" th:href="@{/user/profile}">
                         <i class="fas fa-user-circle mr-2"></i> Perfil
                     </a>
-                    <a class="dropdown-item" th:href="@{/configuracion}">
+                    <a class="dropdown-item" th:href="@{/configuracion}"
+                       sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CONFIGURACION_VER'))">
                         <i class="fas fa-list-ul mr-2"></i> Personalizar Opciones
                     </a>
                     <div class="dropdown-divider"></div>
