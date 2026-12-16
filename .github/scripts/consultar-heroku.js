@@ -20,6 +20,10 @@
 //  - Los inputs llegan por variables de entorno y se validan con lista blanca.
 //  - psql se lanza con execFile (sin shell); la conexión va en variables PG* del
 //    proceso hijo, nunca en argumentos.
+//  - El informe ya comprobado se publica en el Job summary, en el artefacto y,
+//    tal cual, en el registro del job (grupo «Informe», entre
+//    «=== INFORME CONSULTAR HEROKU ===» y «=== FIN INFORME ===»), para poder
+//    leerlo con `gh api .../actions/jobs/<id>/logs`. Nunca CSV crudos.
 //  - El job termina SIEMPRE en verde: los problemas se avisan con core.warning.
 
 'use strict';
@@ -28,6 +32,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const childProcess = require('child_process');
+const crypto = require('crypto');
 
 const APP = 'taller';
 const API = 'https://api.heroku.com';
@@ -826,6 +831,28 @@ class ConsultaHeroku {
   }
 }
 
+const INICIO_INFORME_LOG = '=== INFORME CONSULTAR HEROKU ===';
+const FIN_INFORME_LOG = '=== FIN INFORME ===';
+
+/**
+ * Escribe en el registro del job el MISMO informe ya comprobado (resumen), entre
+ * delimitadores fáciles de buscar, dentro del grupo «Informe». Los comandos de
+ * flujo de trabajo (líneas «::...») quedan desactivados mientras se escribe, para
+ * que un texto del informe no pueda actuar como comando del runner.
+ * Si el informe se retuvo, solo se escribe «Informe retenido».
+ */
+function publicarEnRegistro(core, md, retenido) {
+  const lineas = retenido ? ['Informe retenido'] : String(md).replace(/\n$/, '').split('\n');
+  const testigo = crypto.randomBytes(16).toString('hex');
+  if (core.startGroup) core.startGroup('Informe');
+  core.info(`::stop-commands::${testigo}`);
+  core.info(INICIO_INFORME_LOG);
+  for (const l of lineas) core.info(l);
+  core.info(FIN_INFORME_LOG);
+  core.info(`::${testigo}::`);
+  if (core.endGroup) core.endGroup();
+}
+
 async function main({ github, context, core }, pruebas = {}) {
   // `pruebas` solo lo usan los tests (env, fetchFn, execFileFn, dormir simulados).
   const c = new ConsultaHeroku({ github, context, core, env: process.env, ...pruebas });
@@ -839,17 +866,22 @@ async function main({ github, context, core }, pruebas = {}) {
     c.csv = {};
   }
   const fugas = c.textosPublicados(md).flatMap((t) => secretosEnTexto(t, c.secretos));
-  if (fugas.length) {
+  const retenido = fugas.length > 0;
+  if (retenido) {
     c.aviso('Consultar Heroku: el informe contenía un valor secreto y no se publica.');
     md = `# Consultar Heroku (solo lectura)\n\n${AVISO_PUBLICO}\n\nInforme retenido: contenía un valor secreto. Revisar el script.\n`;
     c.csv = {};
   }
   c.escribirArtefacto(md);
   if (core.summary) await core.summary.addRaw(md, true).write();
+  publicarEnRegistro(core, md, retenido);
   return { informe: md, dirInforme: c.dirInforme };
 }
 
 module.exports = main;
+module.exports.publicarEnRegistro = publicarEnRegistro;
+module.exports.INICIO_INFORME_LOG = INICIO_INFORME_LOG;
+module.exports.FIN_INFORME_LOG = FIN_INFORME_LOG;
 module.exports.ConsultaHeroku = ConsultaHeroku;
 module.exports.ErrorApi = ErrorApi;
 module.exports.validarInputs = validarInputs;
