@@ -7,11 +7,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
@@ -20,6 +24,9 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Autowired
     private UserRepository userRepository; // Usa tu repositorio o servicio para obtener el usuario
+
+    @Autowired
+    private IPermisoRolService permisoRolService; // P-134 fase 2a: autoridades SECCION_*
 
     @Value("${app.access-mode:combined}")
     private String accessMode;
@@ -56,13 +63,17 @@ public class CustomUserDetailsService implements UserDetailsService {
         
         Long empresaId = (user.getEmpresa() != null) ? user.getEmpresa().getId() : null;
         String empresaNombre = (user.getEmpresa() != null) ? user.getEmpresa().getNombre() : "Sin Empresa";
+
+        // P-134 fase 2a: roles activos + permisos por sección de esos roles (una vez por login, D6).
+        List<GrantedAuthority> autoridades = new ArrayList<>(user.getGrantedAuthorities());
+        autoridades.addAll(permisoRolService.autoridadesDe(user.getRoles()));
         
         return new CustomUserDetails(
                 user.getUsername(),
                 user.getPassword(),
                 user.isActive(),
                 true, true, true,
-                user.getGrantedAuthorities(),
+                autoridades,
                 empresaId,
                 empresaNombre,
                 user.getNombre(),

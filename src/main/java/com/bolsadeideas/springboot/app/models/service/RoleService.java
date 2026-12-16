@@ -1,5 +1,6 @@
 package com.bolsadeideas.springboot.app.models.service;
 
+import com.bolsadeideas.springboot.app.models.dao.PermisoRolRepository;
 import com.bolsadeideas.springboot.app.models.dao.RoleRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.entity.Role;
@@ -33,10 +34,13 @@ public class RoleService implements IRoleService {
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
+    private final PermisoRolRepository permisoRolRepository;
 
-    public RoleService(RoleRepository roleRepository, UserRepository userRepository) {
+    public RoleService(RoleRepository roleRepository, UserRepository userRepository,
+                       PermisoRolRepository permisoRolRepository) {
         this.roleRepository = roleRepository;
         this.userRepository = userRepository;
+        this.permisoRolRepository = permisoRolRepository;
     }
 
     /**
@@ -160,6 +164,8 @@ public class RoleService implements IRoleService {
                     : "tienen " + usuarios + " usuarios") + ".");
         }
         try {
+            // P-134 fase 2a: sus permisos por sección primero (en H2 no hay ON DELETE CASCADE).
+            permisoRolRepository.deleteByRole_Id(role.getId());
             roleRepository.delete(role);
             roleRepository.flush();
         } catch (DataIntegrityViolationException e) {

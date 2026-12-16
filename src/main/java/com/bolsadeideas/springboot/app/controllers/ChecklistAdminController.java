@@ -6,7 +6,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,7 +15,6 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/checklist-admin")
-@PreAuthorize("hasRole('ROLE_ADMIN')")
 public class ChecklistAdminController {
 
     private static final Logger log = LoggerFactory.getLogger(ChecklistAdminController.class);

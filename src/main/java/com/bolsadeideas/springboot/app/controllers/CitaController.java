@@ -7,7 +7,6 @@ import com.bolsadeideas.springboot.app.models.service.*;
 
 import javax.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.annotation.Secured;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -21,7 +20,6 @@ import java.util.Map;
 @Controller
 @RequestMapping("/citas")
 @SessionAttributes("cita")
-@Secured("ROLE_ADMIN")
 public class CitaController {
 
     @Autowired
