@@ -5,6 +5,8 @@ import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorMessageService;
 import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorVerificationService;
 import com.bolsadeideas.springboot.app.models.dao.EmpresaRepository;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
+import com.bolsadeideas.springboot.app.models.entity.Role;
+import com.bolsadeideas.springboot.app.models.service.IPermisoRolService;
 import com.bolsadeideas.springboot.app.models.service.IRoleService;
 import com.bolsadeideas.springboot.app.models.service.IUploadFileService;
 import com.bolsadeideas.springboot.app.models.service.UserService;
@@ -29,9 +31,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * P-134 criterios 2 y 3: /superadmin/roles solo para SUPER_ADMIN, con la SecurityConfig real en la instancia
  * superadmin. La vista "roles/roles" se sustituye por una vista vacía (BeanNameViewResolver) para no depender
- * de la plantilla; su renderizado lo prueba el frontend.
+ * de la plantilla; su renderizado lo prueba el frontend. Fase 2b: también /superadmin/roles/{id}/permisos
+ * (vista "roles/permisos" igual de vacía).
  */
-@WebMvcTest(controllers = RoleController.class)
+@WebMvcTest(controllers = {RoleController.class, PermisoRolController.class})
 @Import({SecurityConfig.class, TwoFactorVerificationService.class, RoleSecurityTest.VistaVacia.class})
 @TestPropertySource(properties = "app.access-mode=superadmin")
 class RoleSecurityTest {
@@ -40,6 +43,7 @@ class RoleSecurityTest {
 
     @Autowired MockMvc mvc;
     @MockBean IRoleService roleService;
+    @MockBean IPermisoRolService permisoRolService;
     @MockBean EmpresaRepository empresaRepository;
     @MockBean UserRepository userRepository;
     @MockBean UserService userService;
@@ -50,6 +54,15 @@ class RoleSecurityTest {
     static class VistaVacia {
         @Bean(name = "roles/roles")
         View rolesView() {
+            return vacia();
+        }
+
+        @Bean(name = "roles/permisos")
+        View permisosView() {
+            return vacia();
+        }
+
+        private static View vacia() {
             return new View() {
                 @Override
                 public String getContentType() {
@@ -110,4 +123,68 @@ class RoleSecurityTest {
         verifyNoInteractions(roleService);
     }
 
+
+    // ------------------------------------------------------------------ fase 2b: pantalla de casillas
+
+    private static final String URL_PERMISOS = "/superadmin/roles/4/permisos";
+
+    private void rolTaller() {
+        Role taller = new Role();
+        taller.setId(4L);
+        taller.setNombre(Role.TALLER);
+        taller.setEtiqueta("Taller");
+        when(roleService.buscarGestionable(4L)).thenReturn(taller);
+    }
+
+    @Test
+    @WithMockUser(roles = "SUPER_ADMIN")
+    void permisosSuperAdminRecibe200Y302() throws Exception {
+        rolTaller();
+        mvc.perform(get(URL_PERMISOS)).andExpect(status().isOk());
+        mvc.perform(post(URL_PERMISOS).with(csrf()).param("filas[0].seccion", "CLIENTES").param("filas[0].ver", "true"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(URL_PERMISOS));
+        verify(permisoRolService).permisosDe(4L);
+        verify(permisoRolService).guardar(eq(4L), anyMap());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void permisosAdminRecibe403() throws Exception {
+        mvc.perform(get(URL_PERMISOS)).andExpect(status().isForbidden());
+        mvc.perform(post(URL_PERMISOS).with(csrf()).param("filas[0].seccion", "CLIENTES")).andExpect(status().isForbidden());
+        verifyNoInteractions(permisoRolService, roleService);
+    }
+
+    @Test
+    @WithMockUser(roles = "TIENDA")
+    void permisosUsuarioDeEmpresaRecibe403() throws Exception {
+        mvc.perform(get(URL_PERMISOS)).andExpect(status().isForbidden());
+        mvc.perform(post(URL_PERMISOS).with(csrf())).andExpect(status().isForbidden());
+        verifyNoInteractions(permisoRolService, roleService);
+    }
+
+    @Test
+    @WithMockUser(username = "contable", authorities = {"ROLE_CONTABLE", "SECCION_USUARIOS_MODIFICAR",
+            "SECCION_CONFIGURACION_MODIFICAR"})
+    void permisosNingunaSeccionAbreLaPantalla() throws Exception {
+        mvc.perform(get(URL_PERMISOS)).andExpect(status().isForbidden());
+        mvc.perform(post(URL_PERMISOS).with(csrf())).andExpect(status().isForbidden());
+        verifyNoInteractions(permisoRolService, roleService);
+    }
+
+    @Test
+    void permisosAnonimoVaAlLogin() throws Exception {
+        mvc.perform(get(URL_PERMISOS))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("**/login"));
+        verifyNoInteractions(permisoRolService);
+    }
+
+    @Test
+    @WithMockUser(roles = "SUPER_ADMIN")
+    void permisosPostSinCsrfSeRechaza() throws Exception {
+        mvc.perform(post(URL_PERMISOS).param("filas[0].seccion", "CLIENTES")).andExpect(status().isForbidden());
+        verifyNoInteractions(permisoRolService);
+    }
 }

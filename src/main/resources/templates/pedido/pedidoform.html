@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
     layout:decorate="admin/admin_layout">
 
 <head>
@@ -253,10 +254,10 @@
                     <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-images mr-1"></i> Galería
                     </a>
-                    <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-user mr-1"></i> Clientes
                     </a>
-                    <a th:href="@{/pedidos/form}" class="btn btn-success btn-sm">
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))" th:href="@{/pedidos/form}" class="btn btn-success btn-sm">
                         <i class="fas fa-plus mr-1"></i> Nuevo Pedido
                     </a>
                     <a th:if="${pedido.npedido != null}" th:href="@{/workshop/checklist/{id}(id=${pedido.npedido})}"
@@ -328,7 +329,7 @@
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <button type="button" id="btnNuevoCliente"
+                                                <button sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))" type="button" id="btnNuevoCliente"
                                                     class="btn btn-success btn-sm" title="Crear nuevo cliente rápido"
                                                     style="height:38px;padding:0 10px;white-space:nowrap;flex-shrink:0;"
                                                     data-toggle="modal" data-target="#modalNuevoCliente">
@@ -670,7 +671,7 @@
                                 <button type="button" class="btn btn-success btn-lg" id="btnIrChecklist">
                                     <i class="fas fa-clipboard-check mr-2"></i>Ir al Checklist
                                 </button>
-                                <button type="button" class="btn btn-primary btn-lg" id="btnNuevoPedido">
+                                <button sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))" type="button" class="btn btn-primary btn-lg" id="btnNuevoPedido">
                                     <i class="fas fa-plus-circle mr-2"></i>Crear Otro Pedido
                                 </button>
                                 <button type="button" class="btn btn-secondary btn-lg" id="btnVolverLista">
@@ -679,10 +680,10 @@
                                 <button type="button" class="btn btn-info btn-lg" id="btnIrGaleria">
                                     <i class="fas fa-images mr-2"></i>Ir a Galería
                                 </button>
-                                <button type="button" class="btn btn-secondary btn-lg" id="btnIrClientes">
+                                <button sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" type="button" class="btn btn-secondary btn-lg" id="btnIrClientes">
                                     <i class="fas fa-users mr-2"></i>Ir a Clientes
                                 </button>
-                                <button type="button" class="btn btn-warning btn-lg" id="btnCrearCita">
+                                <button sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CITAS_CREAR'))" type="button" class="btn btn-warning btn-lg" id="btnCrearCita">
                                     <i class="fas fa-calendar-plus mr-2"></i>Crear Cita para este Pedido
                                 </button>
                             </div>
