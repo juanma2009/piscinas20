@@ -118,7 +118,10 @@ function psqlFake(respuestas = {}) {
 }
 
 function coreFake() {
-  const core = { avisos: [], secretos: [], info() {} };
+  const core = { avisos: [], secretos: [], registro: [] };
+  core.info = (m) => core.registro.push(m);
+  core.startGroup = (n) => core.registro.push(`[grupo ${n}]`);
+  core.endGroup = () => core.registro.push('[fin grupo]');
   core.warning = (m) => core.avisos.push(m);
   core.setSecret = (s) => core.secretos.push(s);
   core.setFailed = () => { throw new Error('setFailed no debe usarse: el job termina siempre en verde'); };
@@ -563,6 +566,47 @@ test('QA 1: si el informe contiene un secreto que no se pudo ocultar (partido po
   assert.ok(!core.summary.texto.includes(DB_PASS.slice(6)));
   assert.deepEqual(fs.readdirSync(path.join(dirInforme, 'consultas')), [], 'sin CSV');
   assert.ok(core.avisos.some((a) => /no se publica/.test(a)));
+});
+
+/** Líneas del registro entre los delimitadores del informe (sin incluirlos). */
+function informeEnRegistro(core) {
+  const i = core.registro.indexOf(main.INICIO_INFORME_LOG);
+  const f = core.registro.indexOf(main.FIN_INFORME_LOG);
+  assert.ok(i >= 0 && f > i, 'el informe va entre los delimitadores');
+  return core.registro.slice(i + 1, f);
+}
+
+test('Registro: el informe comprobado sale en el registro del job, en el grupo Informe, entre delimitadores', async () => {
+  const core = coreFake();
+  const dirInforme = fs.mkdtempSync(path.join(os.tmpdir(), 'informe-'));
+  await main({ github: githubFake(), context: { repo: { owner: 'o', repo: 'r' } }, core }, {
+    env: { ...CON_TODO, CONSULTAS: 'recuentos-tablas', LINEAS_LOG: '0', DIR_CONSULTAS, DIR_MIGRACIONES, DIR_INFORME: dirInforme },
+    fetchFn: heroku(), execFileFn: psqlFake(), dormir: async () => {},
+  });
+  const lineas = informeEnRegistro(core);
+  assert.equal(lineas.join('\n') + '\n', core.summary.texto, 'el registro lleva el MISMO informe que el resumen');
+  assert.equal(core.registro[0], '[grupo Informe]');
+  assert.equal(core.registro[core.registro.length - 1], '[fin grupo]');
+  // Comandos del runner desactivados mientras se escribe el informe.
+  const parar = core.registro[1].match(/^::stop-commands::([0-9a-f]{32})$/);
+  assert.ok(parar, 'desactiva los comandos de flujo de trabajo');
+  assert.equal(core.registro[core.registro.length - 2], `::${parar[1]}::`);
+  const todo = core.registro.join('\n');
+  for (const s of [TOKEN, DB_PASS]) assert.ok(!todo.includes(s), 'sin secretos en el registro');
+  assert.ok(!todo.includes('filas_aprox'), 'sin CSV crudos en el registro');
+});
+
+test('Registro: si el informe contiene un secreto, en el registro solo sale «Informe retenido»', async () => {
+  const core = coreFake();
+  const dirInforme = fs.mkdtempSync(path.join(os.tmpdir(), 'informe-'));
+  const partido = `${DB_PASS.slice(0, 6)}\n${DB_PASS.slice(6)}`;
+  await main({ github: githubFake(), context: { repo: { owner: 'o', repo: 'r' } }, core }, {
+    env: { ...CON_TODO, CONSULTAS: 'recuentos-tablas', LINEAS_LOG: '0', DIR_CONSULTAS, DIR_MIGRACIONES, DIR_INFORME: dirInforme },
+    fetchFn: heroku(), execFileFn: psqlFake({ pg_stat_user_tables: { stdout: `tabla,filas_aprox\n"${partido}",1\n` } }), dormir: async () => {},
+  });
+  assert.deepEqual(informeEnRegistro(core), ['Informe retenido']);
+  const todo = core.registro.join('\n');
+  assert.ok(!todo.includes(DB_PASS.slice(0, 6)) && !todo.includes(DB_PASS.slice(6)), 'ni un trozo del secreto en el registro');
 });
 
 test('QA 2: descripciones de release solo de patrones seguros; el resto, texto genérico', () => {
