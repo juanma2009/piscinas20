@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="es" xmlns:th="http://www.thymeleaf.org"
+<html lang="es" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{admin/admin_layout}">
 <head>
@@ -87,19 +88,19 @@
                        title="Descargar PDF" aria-label="Descargar PDF">
                         <i class="fas fa-download mr-1" aria-hidden="true"></i> Descargar PDF
                     </a>
-                    <button type="button" id="btnEnviarGestor" class="btn btn-outline-success btn-sm" th:if="${!conta}"
+                    <button sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_FACTURAS_MODIFICAR'))" type="button" id="btnEnviarGestor" class="btn btn-outline-success btn-sm" th:if="${!conta}"
                             title="Enviar al gestor" aria-label="Enviar al gestor"
                             th:attr="data-gestor-nombre=${gestorConfirmacion != null ? gestorConfirmacion.nombre : ''},
                                      data-gestor-correo=${gestorConfirmacion != null ? gestorConfirmacion.email : ''},
                                      data-gestor-listo=${gestorConfirmacion != null and gestorConfirmacion.id != null and gestorConfirmacion.activo and gestorConfirmacion.email != null and gestorConfirmacion.nombre != null}">
                         <i class="fas fa-paper-plane mr-1" aria-hidden="true"></i> Enviar al gestor
                     </button>
-                    <a class="btn btn-outline-primary btn-sm" th:if="${factura.npedido != null}" th:href="@{'/pedidos/ver/' + ${factura.npedido}}"
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_VER'))" class="btn btn-outline-primary btn-sm" th:if="${factura.npedido != null}" th:href="@{'/pedidos/ver/' + ${factura.npedido}}"
                        th:with="etiquetaPedido=${'Pedido #' + (factura.numeroPedidoEmitido != null ? factura.numeroPedidoEmitido : factura.npedido)}"
                        th:title="${etiquetaPedido}" th:attr="aria-label=${etiquetaPedido}">
                         <i class="fas fa-tag mr-1" aria-hidden="true"></i> <span th:text="${etiquetaPedido}" th:remove="tag">Pedido #1</span>
                     </a>
-                    <a class="btn btn-outline-primary btn-sm" th:if="${factura.cliente != null}" th:href="@{'/ver/' + ${factura.cliente.id}}"
+                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" class="btn btn-outline-primary btn-sm" th:if="${factura.cliente != null}" th:href="@{'/ver/' + ${factura.cliente.id}}"
                        title="Cliente" aria-label="Cliente">
                         <i class="fas fa-user mr-1" aria-hidden="true"></i> Cliente
                     </a>
@@ -340,7 +341,10 @@
                 const boton = this;
                 if (boton.getAttribute('data-gestor-listo') !== 'true') {
                     window.mostrarMensaje('Gestor sin configurar',
-                        'Configura un gestor activo con nombre y correo antes de enviar. <a href="/gestor">Revisar gestor</a>',
+                        'Configura un gestor activo con nombre y correo antes de enviar. '
+                            + ((typeof window.tienePermiso !== 'function' || window.tienePermiso('CONFIGURACION_VER'))
+                                ? '<a href="/gestor">Revisar gestor</a>'
+                                : 'Pide al administrador que configure el gestor.'),
                         'warning');
                     return;
                 }

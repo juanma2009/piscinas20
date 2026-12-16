@@ -2,6 +2,7 @@ package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.models.dto.RoleForm;
 import com.bolsadeideas.springboot.app.models.entity.Role;
+import com.bolsadeideas.springboot.app.models.service.IPermisoRolService;
 import com.bolsadeideas.springboot.app.models.service.IRoleService;
 import com.bolsadeideas.springboot.app.models.service.RoleValidacionException;
 import org.springframework.stereotype.Controller;
@@ -27,9 +28,11 @@ public class RoleController {
     static final String REDIRECT = "redirect:/superadmin/roles";
 
     private final IRoleService roleService;
+    private final IPermisoRolService permisoRolService;
 
-    public RoleController(IRoleService roleService) {
+    public RoleController(IRoleService roleService, IPermisoRolService permisoRolService) {
         this.roleService = roleService;
+        this.permisoRolService = permisoRolService;
     }
 
     @GetMapping
@@ -38,6 +41,8 @@ public class RoleController {
         model.addAttribute("titulo", "Gestión de roles");
         model.addAttribute("roles", roles);
         model.addAttribute("usuariosPorRol", roleService.usuariosPorRol(roles));
+        // P-134 fase 2b: secciones con "Ver" de cada rol (una sola consulta; Administrador = todas).
+        model.addAttribute("resumenPermisos", permisoRolService.seccionesConVer(roles));
         if (!model.containsAttribute("roleForm")) {
             model.addAttribute("roleForm", new RoleForm());
         }
@@ -53,12 +58,13 @@ public class RoleController {
         try {
             Role role = roleService.crear(form.getEtiqueta(), form.getDescripcion(),
                     form.getEstado() == null || form.getEstado());
-            flash.addFlashAttribute("successMessage", "Rol " + role.getNombreVisible() + " creado con el código "
-                    + role.getNombre() + ".");
+            flash.addFlashAttribute("successMessage", "Rol " + role.getNombreVisible()
+                    + " creado. Ahora marca sus permisos.");
+            // P-134 fase 2b: tras crear, a su pantalla de casillas (un rol nuevo no tiene ningún permiso).
+            return role.getId() == null ? REDIRECT : REDIRECT + "/" + role.getId() + "/permisos";
         } catch (RoleValidacionException e) {
             return error(flash, e.getMessage());
         }
-        return REDIRECT;
     }
 
     /** Edita nombre visible, descripción y estado. Un parámetro {@code nombre} se ignora (RoleForm no lo tiene). */

@@ -111,7 +111,9 @@ public class FacturaPdfService {
             importe(importes, "Descuentos", subtotal - factura.getBaseImponible());
             importe(importes, "Base imponible", factura.getBaseImponible());
             if (factura.getIva() != null && !particular) texto(importes, "Tipo de IVA", factura.getIva() + " %");
-            if (factura.getIvaTotal() != null) importe(importes, particular ? "IVA " + factura.getIva() + " % · cuota" : "Cuota de IVA", factura.getIvaTotal());
+            // P-140: la cuota que suma en TOTAL A PAGAR se pinta siempre (ivaTotal o, si falta, base × iva / 100).
+            Double cuota = factura.getCuotaIva();
+            if (cuota != null) importe(importes, particular && factura.getIva() != null ? "IVA " + factura.getIva() + " % · cuota" : "Cuota de IVA", cuota);
             double retencion = factura.getRetencionIrpf() == null ? 0 : FISCAL.retencion(factura).doubleValue();
             if (factura.getRetencionIrpf() != null) importe(importes, "Retención IRPF (" + factura.getRetencionIrpf() + " %)", -retencion);
             // Siempre se pinta (P-133, F4): base + cuota de IVA - retención (Factura.getTotalAPagar; total guardado solo sin líneas).

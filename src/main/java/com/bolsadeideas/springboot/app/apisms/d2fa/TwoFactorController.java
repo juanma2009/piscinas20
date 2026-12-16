@@ -1,5 +1,6 @@
 package com.bolsadeideas.springboot.app.apisms.d2fa;
 
+import com.bolsadeideas.springboot.app.util.ReglasAcceso;
 import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorVerificationService.ResultadoEnvio;
 import com.bolsadeideas.springboot.app.apisms.d2fa.TwoFactorVerificationService.ResultadoVerificacion;
 import com.bolsadeideas.springboot.app.models.entity.User;
@@ -154,10 +155,8 @@ public class TwoFactorController {
         return auth;
     }
 
-    /** Misma regla de destino que el inicio de sesión. */
+    /** Misma regla de destino que el inicio de sesión (P-134 fase 2a: página de entrada por sección). */
     private static String destino(Authentication auth) {
-        boolean superAdmin = auth.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
-        return superAdmin ? "/superadmin/dashboard" : "/listar";
+        return ReglasAcceso.destinoTrasLogin(auth.getAuthorities());
     }
 }

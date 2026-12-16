@@ -33,6 +33,7 @@ _Generado del código el 2026-12-07 y actualizado el 2026-12-10 (P-115, P-145 pa
 - `OrdenProduccion` → tabla `orden_produccion`
 - `OrdenProduccionLote` → tabla `orden_produccion_lote`
 - `Pedido` → tabla `PEDIDO` (ver apartado "Pedido: joyero asignado (P-115)")
+- `PermisoRol` → tabla `permisos_rol` (P-134 fase 2): permisos Ver/Crear/Modificar de un rol en una sección (`SeccionApp`). Sin `empresa_id` (global). Ver apartado "Permisos por sección (P-134, fase 2a)".
 - `PlantillaMensaje` → tabla `plantillas_mensaje` (P-126): una fila por empresa y tipo de mensaje. Columnas `id`, `empresa_id` (FK a `empresas`, NOT NULL), `tipo` (enum `TipoMensaje` como texto, 50), `activa` (boolean NOT NULL), `texto` (varchar 1000, nulo = texto por defecto), `fecha_modificacion` (se rellena en `@PrePersist`/`@PreUpdate`). Restricción única `uk_plantillas_mensaje_empresa_tipo (empresa_id, tipo)`, índice `ix_plantillas_mensaje_empresa` y `@Filter tenantFilter`. Si una empresa no tiene fila se usan los valores por defecto del enum (`PlantillaMensaje.porDefecto(tipo)`, no persistido).
 - `Producto` → tabla `productos`
 - `Proveedor` → tabla `PROVEEDOR`
@@ -57,7 +58,7 @@ ActivationTokenRepository AlbaranDao ArchivoAdjuntoDao ArchivoAdjuntoRepository 
 
 `PlantillaMensajeRepository`: `Optional<PlantillaMensaje> findByEmpresaIdAndTipo(Long empresaId, TipoMensaje tipo)` y `List<PlantillaMensaje> findByEmpresaId(Long empresaId)`. El `empresaId` sale de `TenantContext` o de la empresa del pedido, nunca de la petición.
 
-`RoleRepository` (P-134): `findByNombreIgnoreCase`, `findByEstadoTrueAndNombreNotOrderByEtiquetaAsc` (asignables) y `findByNombreNotOrderBySistemaDescEtiquetaAsc` (página). `UserRepository.countByRoles_Id(Long roleId)`: recuento global a propósito (solo lo ve el superadministrador; no devuelve usuarios).
+`RoleRepository` (P-134): `findByNombreIgnoreCase`, `findByEstadoTrueAndNombreNotOrderByEtiquetaAsc` (asignables) y `findByNombreNotOrderBySistemaDescEtiquetaAsc` (página). `PermisoRolRepository` (P-134 fase 2): ver apartado "Permisos por sección". `UserRepository.countByRoles_Id(Long roleId)`: recuento global a propósito (solo lo ve el superadministrador; no devuelve usuarios).
 
 `CorreoEnvioRepository` (P-145 1b): `Page<CorreoEnvio> findByEmpresaId(Long empresaId, Pageable)` (`@Query` con `c.empresa.id = :empresaId` explícito, más recientes primero: `fecha desc, id desc`), `List<CorreoEnvio> findTop50ByEmpresaIdOrderByFechaDescIdDesc(Long empresaId)` (pantalla de Configuración) y `Page<CorreoEnvio> findDePlataforma(Pageable)` (envíos sin empresa, solo superadmin/soporte). El `empresaId` sale de `TenantContext`, nunca de la petición.
 
@@ -72,6 +73,7 @@ Los scripts de `db/migration/` ya **no se aplican a mano**: los aplica Flyway en
 - **Base de datos vacía** (sin tablas): no se migra nada ni se crea el historial; las tablas las crea Hibernate al arrancar y los scripts se aplican en el siguiente despliegue.
 - **La app web y los tests no ejecutan Flyway** (`spring.flyway.enabled=false` en `src/main/resources/application.properties` y `src/test/resources/application.properties`; lo comprueba `FlywayDesactivadoTest`).
 - **Emergencia**: la variable `MIGRACIONES_AUTO_DESACTIVADAS=true` hace que la fase release no migre nada (solo la pone Juanma en Heroku y crea una release nueva).
+- **Comprobar qué versiones están aplicadas en producción** (P-189): workflow «Consultar Heroku» con `consultas` = `flyway-versiones,flyway-fallidas`. Muestra las 30 últimas filas de `flyway_schema_history` (sin `installed_by`), las versiones fallidas, las líneas `Migraciones:` del registro de la última release (o de la indicada en `release`) y la sección «Flyway: repositorio frente a producción» con los scripts de `db/migration` de `master` que no están en el historial. Guía: `docs/guias/consultar-heroku.md`.
 - Versión de Flyway: la de Spring Boot 2.5.6 (7.7.3). Con PostgreSQL 16 avisa «Flyway upgrade recommended … newer than this version» pero funciona (probado en PostgreSQL 16.15).
 
 ### Cómo añadir un script a partir de ahora
@@ -102,8 +104,9 @@ Todos idempotentes (revisados uno a uno en P-166 y ejecutados dos veces sobre Po
 - V1019__auditoria_eventos.sql (P-120 F1)
 - V1020__invalidar_codigos_2fa.sql (S-2FA: deja a NULL `users.secret`, no toca `clientes`; la app ya no escribe esa columna, así que repetirlo no cambia nada)
 
-Siguiente número libre: `V1021__`. Reservados: `V1010` (P-133 fase 2 / #140), `V1011`–`V1012` (P-134; `V1011` en el PR #160), `V1014`–`V1015` (P-118). Gracias a `outOfOrder` se pueden fusionar en cualquier orden.
-- V1011__roles_catalogo.sql (P-134 fase 1): columnas `roles.etiqueta` y `roles.sistema`, códigos normalizados a `ROLE_<MAYÚSCULAS>` (se para si hay duplicados), crea `ROLE_TIENDA` y `ROLE_TALLER`, deja activos y `sistema = true` los cinco roles del sistema y añade `uk_roles_nombre`. No toca `user_roles`. Idempotente, en transacción; se aplica a mano **antes** de desplegar la fase 1. `V1011` usado; `V1012` sigue reservado para la fase 2 de P-134.
+Siguiente número libre: `V1021__`. Reservados: `V1010` (P-133 fase 2 / #140), `V1014`–`V1015` (P-118). Gracias a `outOfOrder` se pueden fusionar en cualquier orden.
+- V1011__roles_catalogo.sql (P-134 fase 1): columnas `roles.etiqueta` y `roles.sistema`, códigos normalizados a `ROLE_<MAYÚSCULAS>` (se para si hay duplicados), crea `ROLE_TIENDA` y `ROLE_TALLER`, deja activos y `sistema = true` los cinco roles del sistema y añade `uk_roles_nombre`. No toca `user_roles`. Idempotente, en transacción; lo aplica Flyway en la fase release.
+- V1012__permisos_rol.sql (P-134 fase 2): crea `permisos_rol` (la crea él mismo: corre antes que Hibernate), sustituye cualquier FK de `role_id` sin `ON DELETE CASCADE` por `fk_permisos_rol_role` (cascada), añade `uk_permisos_rol_role_seccion` y siembra los permisos iniciales de Tienda, Taller y Usuario (antiguo) **solo en los roles sin ninguna fila**. No toca `roles` ni `user_roles`. Probado dos veces en PostgreSQL 16.15 (tabla nueva, tabla previa con una fila personalizada de Taller que no se toca, y tabla creada por Hibernate con FK sin cascada y otro nombre): la segunda pasada no cambia nada (mismo md5 de `permisos_rol`, `roles` y `user_roles`).
 
 ### Scripts manuales (`src/main/resources/db/manual/`, fuera de Flyway)
 - `add_sort_order_to_checklist_item_instance.sql`: columna `sort_order` y relleno desde la plantilla (histórico; Hibernate ya crea la columna).
@@ -121,6 +124,7 @@ Siguiente número libre: `V1021__`. Reservados: `V1010` (P-133 fase 2 / #140), `
 - TenantIsolationJpaTest.java
 - UserListadoJpaTest.java (P-145, `models/dao/`: `findListadoByEmpresa` devuelve activos y pendientes de la empresa indicada, no los de otra empresa ni los dados de baja; `findActiveUsersByEmpresa` sigue sin pendientes; `findByUserId` devuelve el token del usuario o vacío)
 - UserAsignablesJpaTest.java (P-115, `models/dao/`, lo escribe dev-backend con `UserRepository.findAsignablesByEmpresaId`: aislamiento por empresa, solo activos con status `ACTIVO` o nulo, y persistencia de `Pedido.empleadoUsuarioId` y del texto histórico `empleado`)
+- PermisoRolSeederJpaTest.java (P-134 fase 2, `models/service/`: permisos iniciales del seeder, idempotencia, no pisa casillas, repositorio de `permisos_rol`, UNIQUE, sección desconocida leída como null y coherencia con `V1012`)
 - RoleSeederJpaTest.java (P-134, `models/service/`: dos ejecuciones de `RoleSeeder` dejan cinco roles del sistema activos sin duplicar, `ROLE_ADMIN` inactivo pasa a activo sin perder su usuario, no pisa una etiqueta editada, `uk_roles_nombre` rechaza un segundo `ROLE_TIENDA`, y consultas de asignables/página)
 
 - CorreoEnvioJpaTest.java (P-145 1b, `models/dao/`: paginación y orden por empresa sin ver otras empresas ni los envíos de plataforma, `tenantFilter` activo solo devuelve los de la empresa, `findDePlataforma`, destinatario enmascarado y error sin contraseña/token/enlace y recortado a 255)
@@ -203,16 +207,24 @@ Sin cambios de esquema ni de datos: no hay script SQL. `ddl-auto` no toca nada (
   - Retención: base × `retencion_irpf` / 100 a 2 decimales `HALF_UP` (0 si es null).
   - Única excepción: factura **sin líneas** (base 0) con `total` guardado → devuelve el `total` guardado (facturas antiguas sin líneas).
   - Motivo (fallo en producción tras PR #135): la factura 68 tiene base 56,00, `iva_total` 11,76 y `total` guardado 56,00 (sin IVA); con "el total guardado gana" el listado y la pantalla mostraban 56,00 € en vez de 67,76 €. Sin cambios de datos ni de esquema: la columna `total` sigue como está.
-  - El dashboard (`IFacturaDao.totalDeEmpresa`/`totalDeEmpresaEnPeriodo`) sigue sumando la columna `total` guardada: en facturas como la 68 no coincide con lo que se muestra. La consulta de diagnóstico 2 las localiza.
+  - P-140: el panel de inicio ya suma lo mismo que el listado: `DashboardServiceImpl` aplica `Factura.calcularTotalAPagar` por factura sobre la proyección `IFacturaDao.lineasParaTotalesDeEmpresa[EnPeriodo]` (ver abajo). La consulta de diagnóstico 2 sigue sirviendo para localizar facturas cuyo `total` guardado no cuadra (punto 2 de #140, pendiente de Juanma).
+  - Reglas estáticas (P-140, una sola regla para entidad y panel): `Factura.calcularCuotaIva(base, iva, ivaTotal)`, `Factura.calcularTotalAPagar(base, total, iva, ivaTotal, retencionIrpf)` e `ItemFactura.importe(cantidad, precioEmitido, descuentoEmitido, precioProducto, descuentoProducto)`. `getTotalAPagar()` y `calcularImporte()` delegan en ellas. Nuevo getter `Factura.getCuotaIva()` (`Double`, null sin `iva` ni `iva_total`), sin columna.
 - `getSubTotal()`: `@Deprecated`, igual a `getBaseImponible()` (lo usan JSON y plantillas antiguas).
+- `Producto` lleva `@BatchSize(size = 50)` a nivel de clase (P-140): los proxies de producto de las líneas sin snapshot se cargan por lotes. Sin cambios de columnas.
 - `items` lleva `@BatchSize(size = 50)`: al recorrer una página de facturas las líneas se cargan en lotes, no una consulta por factura (sigue haciendo falta sesión abierta: lo resuelve el servicio).
 
 ### `IFacturaDao`
 Todas las consultas que quedan filtran por empresa salvo `findDetalleById` (lo usa el servicio, que comprueba la empresa después) y los heredados de `PagingAndSortingRepository` (`findById`, `findAll`, `count`), que no deben usarse sin empresa.
+- `lineasParaTotalesDeEmpresa(empresaId)` y `lineasParaTotalesDeEmpresaEnPeriodo(empresaId, desde, hasta)` (P-140): proyección por constructor JPQL a `models/dto/LineaTotalFactura` (`facturaId`, `total`, `iva`, `ivaTotal`, `retencionIrpf`, `cantidad`, `precioEmitido`, `descuentoEmitido`, `precioProducto`, `descuentoProducto`) con `left join f.items i left join i.producto p`, filtro `f.empresa.id = ?1` (y `f.createAt between ?2 and ?3` en la de periodo) y `order by f.id, i.id`. Una fila por línea; las facturas sin líneas salen con una fila de campos de línea a null. No carga entidades `Factura` (no lee `pdf_emitido`). Solo la usa el panel de inicio.
+
+Eliminados en P-140 (único uso: `DashboardServiceImpl`, sustituidos por las consultas anteriores; grep en `src/main` y `src/test` sin resultados): `totalDeEmpresa` y `totalDeEmpresaEnPeriodo` (sumaban la columna `total` guardada).
+
 Eliminados en P-133 por no filtrar por empresa y no tener uso (comprobado con grep en `src/main` y `src/test`, incluidas plantillas): `findByvenviadoagestor`, `findByvenviadoagestorS` (los métodos del servicio con ese nombre siguen y usan `pendientesDeEmpresa`/`contabilizadasDeEmpresa`), `findFacturaByClientid`, `count()` sobrescrito con `@Query` sobre toda la tabla, `findTotalFacturas`, `findTotalFacturasEnPeriodo` y la constante `em`.
 
 ### Consultas de diagnóstico (solo lectura, PostgreSQL)
-Para que Juanma las ejecute si quiere en producción (no modifican nada; desde aquí no se ejecutan). Añadir `and f.empresa_id = <id>` para ver una sola empresa.
+Para que Juanma las ejecute si quiere en producción (no modifican nada). Añadir `and f.empresa_id = <id>` para ver una sola empresa.
+
+**También se pueden lanzar con el workflow «Consultar Heroku»** (P-189, guía `docs/guias/consultar-heroku.md`), en una transacción de solo lectura y con la credencial `claude_lectura` (secreto `HEROKU_DB_LECTURA_URL`). Cada una es un fichero de `.github/heroku-consultas/`: consulta 1 → `facturas-sin-total`, consulta 2 → `facturas-total-descuadrado`, consulta 3 → `lineas-sin-snapshot`, consulta 4 → `productos-descuento-null` (p. ej. input `consultas` = `facturas-sin-total,facturas-total-descuadrado`). Como el repositorio es público, la **consulta 2 del workflow solo devuelve el recuento por `empresa_id`**: para ver qué facturas son (`id`, `nfactura`, importes) hay que ejecutar la versión completa de abajo directamente en producción (Juanma). Además, el workflow trae `flyway-versiones`, `flyway-fallidas` y `recuentos-tablas` (filas aproximadas por tabla).
 
 ```sql
 -- 1. Facturas sin total guardado (el listado lo calcula con getTotalAPagar)
@@ -259,8 +271,27 @@ Tabla `roles` (`Role`), común a todos los talleres (sin `empresa_id`, decisión
 
 - Se elimina la relación inversa `Role.users` (cargaba en EAGER todos los usuarios de todas las empresas); no cambia la tabla. `equals`/`hashCode` por `id`.
 - Constantes en `Role`: `SUPER_ADMIN`, `ADMIN`, `TIENDA`, `TALLER`, `USER`, `PREFIJO` y `ROLES_SISTEMA` (código → nombre visible por defecto).
-- `RoleSeeder` (`CommandLineRunner`) hace lo mismo que `V1011` al arrancar, salvo el renombrado de códigos; no pisa una etiqueta ya editada ni toca `user_roles`.
+- `RoleSeeder` (`CommandLineRunner`) hace lo mismo que `V1011` (y desde la fase 2, que `V1012`) al arrancar, salvo el renombrado de códigos; no pisa una etiqueta ya editada ni toca `user_roles`.
 - Producción: `V1011` lo aplica Flyway en la fase release (P-166). Si se para por roles sin nombre o duplicados, Heroku no activa la versión y el motivo sale en el log de release: corregir a mano y volver a desplegar. Después, comprobar el login de un administrador.
+
+## Permisos por sección (P-134, fase 2a)
+
+Tabla `permisos_rol` (`PermisoRol`), común a todos los talleres (sin `empresa_id` ni `tenantFilter`, decisión D3b: los permisos de un rol valen igual en todas las empresas; solo los escribe el superadministrador). **Denegar por defecto**: sin fila o con `ver = false` no hay acceso.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | bigserial PK | |
+| `role_id` | bigint NOT NULL, FK `fk_permisos_rol_role` → `roles(id)` ON DELETE CASCADE | `@ManyToOne(LAZY)`. En H2 (`ddl-auto`) no hay cascada: borrar antes con `deleteByRole_Id`. |
+| `seccion` | varchar(30) NOT NULL | Nombre de `SeccionApp` (`PANEL`, `CLIENTES`, `TRABAJOS`, `PRESUPUESTOS`, `FACTURAS`, `CITAS`, `INVENTARIO`, `CONFIGURACION`, `USUARIOS`). |
+| `ver`, `crear`, `modificar` | boolean NOT NULL DEFAULT false | En secciones de casilla única `crear = modificar`; en `PANEL` ambas a false. |
+| | UNIQUE `uk_permisos_rol_role_seccion (role_id, seccion)` | |
+
+- `SeccionApp` (enum): nombre visible, icono, URL de entrada, `Casillas` (`SOLO_VER`, `VER_Y_EDITAR`, `VER_CREAR_MODIFICAR`), autoridades `SECCION_<X>_VER|_CREAR|_MODIFICAR`, `desdeCodigo(String)` y el estático `urlEntrada(autoridades)` (página tras el login).
+- La sección se mapea con `SeccionAppConverter` (equivale a `@Enumerated(STRING)`): un valor que ya no exista en el enum se lee como `null` con WARN en vez de romper la carga. **Quien lea filas debe ignorar las de `seccion == null`.**
+- `PermisoRolRepository`: `findByRole_IdIn(Collection<Long>)` (login; no llamarlo con colección vacía), `findByRole_Id(Long)` (pantalla 2b), `existsByRole_Id(Long)` (seeder), `deleteByRole_Id(Long)` (`@Modifying` JPQL, requiere transacción).
+- Permisos iniciales (`RoleSeeder.PERMISOS_INICIALES`, iguales a `V1012`): Tienda V/C/M en Clientes, Trabajos, Presupuestos, Facturas y Citas; Taller V y M (sin C) en Trabajos; Usuario (antiguo) V en Panel y V/C/M en Clientes, Trabajos, Presupuestos y Facturas. Administrador y superadministrador sin filas. Solo se siembra un rol sin ninguna fila (no pisa cambios).
+- Test: `PermisoRolSeederJpaTest` (siembra, dos ejecuciones, no pisa casillas, rol personalizado sin filas, repositorio, UNIQUE, sección desconocida, y que la lista de `V1012` coincide con la del seeder).
+- Producción: `V1012` lo aplica Flyway en la fase release; no hay paso manual. Tras desplegar, comprobar el login de un administrador y de un usuario `ROLE_USER`.
 
 ## Tienda online (P-118 F1)
 
