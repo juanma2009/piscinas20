@@ -103,6 +103,12 @@ Efecto secundario: cada ejecución deja un «deployment» del entorno `heroku-le
 - **Nunca se usa la credencial principal** de la base de datos (`DATABASE_URL`).
 - En los dos casos el resumen dice qué falta y quién lo crea.
 
+### Configuración actual (16 dic 2026)
+- **Environment** `heroku-lectura` limitado a `master`: configurado por Juanma.
+- **`HEROKU_API_KEY_LECTURA`**: creado desde la web de Heroku (Account settings → Applications → Authorizations → Create authorization), con **caducidad de 30 días**. Ese token tiene **permiso total**, porque la web no deja elegir solo lectura. Cuando caduque, o antes, se sustituye por uno creado con `heroku authorizations:create --scope read …` y se revoca el de la web. Si el resumen dice que el token es inválido (401), probablemente ha caducado: **Bloqueado — necesita a Juanma**.
+- **`HEROKU_DB_LECTURA_URL`**: **no se configura**. Heroku Postgres está en el plan **Essential-0**, que no permite crear la credencial `claude_lectura`. El workflow omite las consultas SQL y lo avisa. No es un fallo.
+- **Recuentos de tablas y diagnóstico de facturas (#140, consultas de `docs/proyecto/bd.md`)**: mientras no haya credencial de lectura, **el jefe de proyecto se los pide a Juanma** (comentario en el issue y tarjeta en «⏳ Esperan a Juanma»). Juanma los ejecuta como hasta ahora con `heroku pg:psql -a taller` o con Dataclips (data.heroku.com) y comparte solo los recuentos, sin datos personales. Si algún día se pasa a Standard o superior, se crea `claude_lectura` siguiendo la tabla de arriba.
+
 ## Medidas de seguridad
 - **Solo se lanza a mano** (`workflow_dispatch`). No hay disparadores `push`, `pull_request` ni programados. El script y las consultas se descargan de la rama por defecto, con `persist-credentials: false`.
 - **Secretos en el Environment `heroku-lectura`, limitado a `master`.** Un `workflow_dispatch` usa el YAML de la rama elegida al lanzarlo, y el `ref:` del checkout solo fija el script, no el YAML. Por eso la barrera es el Environment: una ejecución desde otra rama no recibe los secretos (GitHub la rechaza al no cumplir la regla de ramas).
