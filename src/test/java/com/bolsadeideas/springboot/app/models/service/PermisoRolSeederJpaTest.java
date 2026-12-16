@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * P-134 fase 2: permisos iniciales de RoleSeeder (F2.4), repositorio de permisos_rol y coherencia
  * con V1012__permisos_rol.sql (el script es de PostgreSQL y no se ejecuta en H2; se compara su lista).
+ * Fase 2b (F2b.8.2): {@code PermisoRolService.guardar} contra la base de datos real (H2).
  */
 @DataJpaTest
 class PermisoRolSeederJpaTest {
@@ -207,5 +209,89 @@ class PermisoRolSeederJpaTest {
         }
         assertEquals(esperadasF24(), enSeeder);
         assertEquals(enSeeder, enScript);
+    }
+
+    // ------------------------------------------------------------------ fase 2b
+
+    private PermisoRolService servicio() {
+        return new PermisoRolService(permisos, roles);
+    }
+
+    @Test
+    void criterio7TallerTodoDesmarcadoNoSeVuelveASembrar() {
+        sembrarYLimpiar();
+        Long taller = roles.findByNombre(Role.TALLER).getId();
+
+        servicio().guardar(taller, Map.of());
+        em.flush();
+        em.clear();
+
+        List<PermisoRol> filas = permisos.findByRole_Id(taller);
+        assertEquals(SeccionApp.values().length, filas.size());
+        assertTrue(filas.stream().noneMatch(p -> p.isVer() || p.isCrear() || p.isModificar()));
+
+        sembrarYLimpiar(); // como al reiniciar la aplicación
+
+        filas = permisos.findByRole_Id(taller);
+        assertEquals(SeccionApp.values().length, filas.size());
+        assertTrue(filas.stream().noneMatch(p -> p.isVer() || p.isCrear() || p.isModificar()));
+        assertTrue(servicio().permisosDe(taller).stream().noneMatch(f -> f.isVer()));
+    }
+
+    @Test
+    void guardarDosVecesLoMismoNoDuplicaNiCambia() {
+        sembrarYLimpiar();
+        Long tienda = roles.findByNombre(Role.TIENDA).getId();
+        Map<SeccionApp, boolean[]> casillas = new EnumMap<>(SeccionApp.class);
+        casillas.put(SeccionApp.CLIENTES, new boolean[]{false, true, false}); // se normaliza a ver+crear+modificar
+        casillas.put(SeccionApp.PANEL, new boolean[]{true, true, true});      // Panel: solo ver
+
+        servicio().guardar(tienda, casillas);
+        em.flush();
+        em.clear();
+        Set<String> primera = filas();
+        long total = permisos.count();
+
+        servicio().guardar(tienda, casillas);
+        em.flush();
+        em.clear();
+
+        assertEquals(primera, filas());
+        assertEquals(total, permisos.count());
+        assertEquals(SeccionApp.values().length, permisos.findByRole_Id(tienda).size());
+        assertTrue(primera.contains("ROLE_TIENDA:CLIENTES:true:true:true"));
+        assertTrue(primera.contains("ROLE_TIENDA:PANEL:true:false:false"));
+        assertTrue(primera.contains("ROLE_TIENDA:CITAS:false:false:false"));
+        // Los demás roles no se tocan.
+        assertTrue(primera.contains("ROLE_TALLER:TRABAJOS:true:false:true"));
+    }
+
+    @Test
+    void guardarConservaLaFilaDeSeccionDesconocida() {
+        sembrarYLimpiar();
+        Long taller = roles.findByNombre(Role.TALLER).getId();
+        em.createNativeQuery("UPDATE permisos_rol SET seccion = 'SECCION_BORRADA' WHERE role_id = :id")
+                .setParameter("id", taller).executeUpdate();
+        em.clear();
+
+        servicio().guardar(taller, Map.of(SeccionApp.TRABAJOS, new boolean[]{true, false, true}));
+        em.flush();
+        em.clear();
+
+        // 9 secciones + la desconocida, que no se borra.
+        assertEquals(SeccionApp.values().length + 1, permisos.findByRole_Id(taller).size());
+    }
+
+    @Test
+    void seccionesConVerConDatosSembrados() {
+        sembrarYLimpiar();
+        List<Role> todos = roles.findByNombreNotOrderBySistemaDescEtiquetaAsc(Role.SUPER_ADMIN);
+
+        Map<Long, List<SeccionApp>> r = servicio().seccionesConVer(todos);
+
+        assertEquals(List.of(SeccionApp.TRABAJOS), r.get(roles.findByNombre(Role.TALLER).getId()));
+        assertEquals(List.of(SeccionApp.CLIENTES, SeccionApp.TRABAJOS, SeccionApp.PRESUPUESTOS, SeccionApp.FACTURAS,
+                SeccionApp.CITAS), r.get(roles.findByNombre(Role.TIENDA).getId()));
+        assertEquals(List.of(SeccionApp.values()), r.get(roles.findByNombre(Role.ADMIN).getId()));
     }
 }

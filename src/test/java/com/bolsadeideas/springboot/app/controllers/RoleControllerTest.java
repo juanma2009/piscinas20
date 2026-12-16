@@ -1,6 +1,8 @@
 package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.models.entity.Role;
+import com.bolsadeideas.springboot.app.models.entity.SeccionApp;
+import com.bolsadeideas.springboot.app.models.service.IPermisoRolService;
 import com.bolsadeideas.springboot.app.models.service.IRoleService;
 import com.bolsadeideas.springboot.app.models.service.RoleValidacionException;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,16 +19,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** P-134 fase 1: /superadmin/roles con RoleForm y mensajes flash (MockMvc standalone, sin plantillas). */
+/**
+ * P-134 fase 1: /superadmin/roles con RoleForm y mensajes flash (MockMvc standalone, sin plantillas).
+ * Fase 2b: resumen de permisos en el listado y, tras crear, a la pantalla de casillas del rol nuevo.
+ */
 class RoleControllerTest {
 
     IRoleService servicio;
+    IPermisoRolService permisos;
     MockMvc mvc;
 
     @BeforeEach
     void preparar() {
         servicio = mock(IRoleService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new RoleController(servicio)).build();
+        permisos = mock(IPermisoRolService.class);
+        mvc = MockMvcBuilders.standaloneSetup(new RoleController(servicio, permisos)).build();
     }
 
     private static Role rol(Long id, String nombre, String etiqueta, boolean estado) {
@@ -43,13 +50,16 @@ class RoleControllerTest {
         Role tienda = rol(3L, Role.TIENDA, "Tienda", true);
         when(servicio.listarGestionables()).thenReturn(List.of(tienda));
         when(servicio.usuariosPorRol(List.of(tienda))).thenReturn(Map.of(3L, 2L));
+        when(permisos.seccionesConVer(List.of(tienda))).thenReturn(Map.of(3L, List.of(SeccionApp.CLIENTES)));
 
         mvc.perform(get("/superadmin/roles"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("roles/roles"))
                 .andExpect(model().attribute("roles", List.of(tienda)))
                 .andExpect(model().attribute("usuariosPorRol", Map.of(3L, 2L)))
+                .andExpect(model().attribute("resumenPermisos", Map.of(3L, List.of(SeccionApp.CLIENTES))))
                 .andExpect(model().attributeExists("roleForm"));
+        verify(permisos, times(1)).seccionesConVer(List.of(tienda));
     }
 
     @Test
@@ -59,8 +69,8 @@ class RoleControllerTest {
         mvc.perform(post("/superadmin/roles").param("etiqueta", "Contable").param("descripcion", "Cuentas")
                         .param("nombre", "ROLE_HACK").param("sistema", "true"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/superadmin/roles"))
-                .andExpect(flash().attribute("successMessage", "Rol Contable creado con el código ROLE_CONTABLE."));
+                .andExpect(redirectedUrl("/superadmin/roles/9/permisos"))
+                .andExpect(flash().attribute("successMessage", "Rol Contable creado. Ahora marca sus permisos."));
         verify(servicio).crear("Contable", "Cuentas", true);
     }
 
@@ -69,7 +79,7 @@ class RoleControllerTest {
         when(servicio.crear("Contable", null, false)).thenReturn(rol(9L, "ROLE_CONTABLE", "Contable", false));
 
         mvc.perform(post("/superadmin/roles").param("etiqueta", "Contable").param("_estado", "on"))
-                .andExpect(redirectedUrl("/superadmin/roles"))
+                .andExpect(redirectedUrl("/superadmin/roles/9/permisos"))
                 .andExpect(flash().attributeExists("successMessage"));
         verify(servicio).crear("Contable", null, false);
     }
