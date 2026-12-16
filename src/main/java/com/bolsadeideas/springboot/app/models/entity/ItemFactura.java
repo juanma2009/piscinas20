@@ -46,15 +46,29 @@ public class ItemFactura implements Serializable {
 	}
 
 	public Double calcularImporte() {
+		Double precioProducto = producto == null ? null : producto.getPrecio();
+		Integer descuentoProducto = producto == null ? null : producto.getDescuento();
+		return importe(cantidad, precioEmitido, descuentoEmitido, precioProducto, descuentoProducto);
+	}
+
+	/**
+	 * Regla única del importe de una línea (P-140): la usan {@link #calcularImporte()} y el panel de inicio
+	 * (que lee los campos con una proyección sin cargar entidades). Snapshot ({@code precioEmitido}) si hay
+	 * precio emitido y cantidad; si no, precio y descuento actuales del producto (descuento null = 0).
+	 * Devuelve 0 si falta la cantidad o el precio.
+	 */
+	public static double importe(Integer cantidad, Double precioEmitido, Double descuentoEmitido,
+			Double precioProducto, Integer descuentoProducto) {
 		if (precioEmitido != null && cantidad != null) {
 			double descuento = descuentoEmitido == null ? 0 : descuentoEmitido;
 			return cantidad.doubleValue() * precioEmitido * (1 - descuento / 100);
 		}
-		if (producto == null || producto.getPrecio() == null || cantidad == null) {
+		if (precioProducto == null || cantidad == null) {
 			return 0.0;
 		}
-		Double descuento = producto.getPrecio() * producto.getDescuento() / 100;
-		Double precioConDescuento = producto.getPrecio() - descuento;
+		int porcentaje = descuentoProducto == null ? 0 : descuentoProducto;
+		Double descuento = precioProducto * porcentaje / 100;
+		Double precioConDescuento = precioProducto - descuento;
 		return cantidad.doubleValue() * precioConDescuento;
 	}
 

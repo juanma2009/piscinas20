@@ -73,6 +73,7 @@ Los scripts de `db/migration/` ya **no se aplican a mano**: los aplica Flyway en
 - **Base de datos vacía** (sin tablas): no se migra nada ni se crea el historial; las tablas las crea Hibernate al arrancar y los scripts se aplican en el siguiente despliegue.
 - **La app web y los tests no ejecutan Flyway** (`spring.flyway.enabled=false` en `src/main/resources/application.properties` y `src/test/resources/application.properties`; lo comprueba `FlywayDesactivadoTest`).
 - **Emergencia**: la variable `MIGRACIONES_AUTO_DESACTIVADAS=true` hace que la fase release no migre nada (solo la pone Juanma en Heroku y crea una release nueva).
+- **Comprobar qué versiones están aplicadas en producción** (P-189): workflow «Consultar Heroku» con `consultas` = `flyway-versiones,flyway-fallidas`. Muestra las 30 últimas filas de `flyway_schema_history` (sin `installed_by`), las versiones fallidas, las líneas `Migraciones:` del registro de la última release (o de la indicada en `release`) y la sección «Flyway: repositorio frente a producción» con los scripts de `db/migration` de `master` que no están en el historial. Guía: `docs/guias/consultar-heroku.md`.
 - Versión de Flyway: la de Spring Boot 2.5.6 (7.7.3). Con PostgreSQL 16 avisa «Flyway upgrade recommended … newer than this version» pero funciona (probado en PostgreSQL 16.15).
 
 ### Cómo añadir un script a partir de ahora
@@ -206,16 +207,24 @@ Sin cambios de esquema ni de datos: no hay script SQL. `ddl-auto` no toca nada (
   - Retención: base × `retencion_irpf` / 100 a 2 decimales `HALF_UP` (0 si es null).
   - Única excepción: factura **sin líneas** (base 0) con `total` guardado → devuelve el `total` guardado (facturas antiguas sin líneas).
   - Motivo (fallo en producción tras PR #135): la factura 68 tiene base 56,00, `iva_total` 11,76 y `total` guardado 56,00 (sin IVA); con "el total guardado gana" el listado y la pantalla mostraban 56,00 € en vez de 67,76 €. Sin cambios de datos ni de esquema: la columna `total` sigue como está.
-  - El dashboard (`IFacturaDao.totalDeEmpresa`/`totalDeEmpresaEnPeriodo`) sigue sumando la columna `total` guardada: en facturas como la 68 no coincide con lo que se muestra. La consulta de diagnóstico 2 las localiza.
+  - P-140: el panel de inicio ya suma lo mismo que el listado: `DashboardServiceImpl` aplica `Factura.calcularTotalAPagar` por factura sobre la proyección `IFacturaDao.lineasParaTotalesDeEmpresa[EnPeriodo]` (ver abajo). La consulta de diagnóstico 2 sigue sirviendo para localizar facturas cuyo `total` guardado no cuadra (punto 2 de #140, pendiente de Juanma).
+  - Reglas estáticas (P-140, una sola regla para entidad y panel): `Factura.calcularCuotaIva(base, iva, ivaTotal)`, `Factura.calcularTotalAPagar(base, total, iva, ivaTotal, retencionIrpf)` e `ItemFactura.importe(cantidad, precioEmitido, descuentoEmitido, precioProducto, descuentoProducto)`. `getTotalAPagar()` y `calcularImporte()` delegan en ellas. Nuevo getter `Factura.getCuotaIva()` (`Double`, null sin `iva` ni `iva_total`), sin columna.
 - `getSubTotal()`: `@Deprecated`, igual a `getBaseImponible()` (lo usan JSON y plantillas antiguas).
+- `Producto` lleva `@BatchSize(size = 50)` a nivel de clase (P-140): los proxies de producto de las líneas sin snapshot se cargan por lotes. Sin cambios de columnas.
 - `items` lleva `@BatchSize(size = 50)`: al recorrer una página de facturas las líneas se cargan en lotes, no una consulta por factura (sigue haciendo falta sesión abierta: lo resuelve el servicio).
 
 ### `IFacturaDao`
 Todas las consultas que quedan filtran por empresa salvo `findDetalleById` (lo usa el servicio, que comprueba la empresa después) y los heredados de `PagingAndSortingRepository` (`findById`, `findAll`, `count`), que no deben usarse sin empresa.
+- `lineasParaTotalesDeEmpresa(empresaId)` y `lineasParaTotalesDeEmpresaEnPeriodo(empresaId, desde, hasta)` (P-140): proyección por constructor JPQL a `models/dto/LineaTotalFactura` (`facturaId`, `total`, `iva`, `ivaTotal`, `retencionIrpf`, `cantidad`, `precioEmitido`, `descuentoEmitido`, `precioProducto`, `descuentoProducto`) con `left join f.items i left join i.producto p`, filtro `f.empresa.id = ?1` (y `f.createAt between ?2 and ?3` en la de periodo) y `order by f.id, i.id`. Una fila por línea; las facturas sin líneas salen con una fila de campos de línea a null. No carga entidades `Factura` (no lee `pdf_emitido`). Solo la usa el panel de inicio.
+
+Eliminados en P-140 (único uso: `DashboardServiceImpl`, sustituidos por las consultas anteriores; grep en `src/main` y `src/test` sin resultados): `totalDeEmpresa` y `totalDeEmpresaEnPeriodo` (sumaban la columna `total` guardada).
+
 Eliminados en P-133 por no filtrar por empresa y no tener uso (comprobado con grep en `src/main` y `src/test`, incluidas plantillas): `findByvenviadoagestor`, `findByvenviadoagestorS` (los métodos del servicio con ese nombre siguen y usan `pendientesDeEmpresa`/`contabilizadasDeEmpresa`), `findFacturaByClientid`, `count()` sobrescrito con `@Query` sobre toda la tabla, `findTotalFacturas`, `findTotalFacturasEnPeriodo` y la constante `em`.
 
 ### Consultas de diagnóstico (solo lectura, PostgreSQL)
-Para que Juanma las ejecute si quiere en producción (no modifican nada; desde aquí no se ejecutan). Añadir `and f.empresa_id = <id>` para ver una sola empresa.
+Para que Juanma las ejecute si quiere en producción (no modifican nada). Añadir `and f.empresa_id = <id>` para ver una sola empresa.
+
+**También se pueden lanzar con el workflow «Consultar Heroku»** (P-189, guía `docs/guias/consultar-heroku.md`), en una transacción de solo lectura y con la credencial `claude_lectura` (secreto `HEROKU_DB_LECTURA_URL`). Cada una es un fichero de `.github/heroku-consultas/`: consulta 1 → `facturas-sin-total`, consulta 2 → `facturas-total-descuadrado`, consulta 3 → `lineas-sin-snapshot`, consulta 4 → `productos-descuento-null` (p. ej. input `consultas` = `facturas-sin-total,facturas-total-descuadrado`). Como el repositorio es público, la **consulta 2 del workflow solo devuelve el recuento por `empresa_id`**: para ver qué facturas son (`id`, `nfactura`, importes) hay que ejecutar la versión completa de abajo directamente en producción (Juanma). Además, el workflow trae `flyway-versiones`, `flyway-fallidas` y `recuentos-tablas` (filas aproximadas por tabla).
 
 ```sql
 -- 1. Facturas sin total guardado (el listado lo calcula con getTotalAPagar)

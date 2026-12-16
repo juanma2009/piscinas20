@@ -1,11 +1,14 @@
 package com.bolsadeideas.springboot.app.controllers;
 
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
+import com.bolsadeideas.springboot.app.models.entity.Factura;
 import com.bolsadeideas.springboot.app.models.service.IClienteService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.bolsadeideas.springboot.app.models.service.PedidoService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -17,8 +20,13 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/cliente")
 public class RestClienteController {
 
-    @Autowired
-    private IClienteService clienteService;
+    private final IClienteService clienteService;
+    private final PedidoService pedidoService;
+
+    public RestClienteController(IClienteService clienteService, PedidoService pedidoService) {
+        this.clienteService = clienteService;
+        this.pedidoService = pedidoService;
+    }
 
     @GetMapping("/listar")
     public Map<String, Object> listar(@RequestParam(name = "page", defaultValue = "0") int page) {
@@ -43,10 +51,17 @@ public class RestClienteController {
         return response;
     }
 
+    /**
+     * P-140 (F13): ficha del cliente con sus pedidos y facturas de la empresa actual. No recorre las colecciones
+     * perezosas del cliente (open-in-view=false): pedidos y facturas salen de servicios transaccionales que filtran
+     * por empresa. {@code total} = total a pagar (base + IVA − retención). 404 si el cliente no es de la empresa.
+     */
     @GetMapping("/ver/{id}")
-    public Map<String, Object> ver(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> ver(@PathVariable Long id) {
         Cliente c = clienteService.findOne(id);
-        if (c == null) return null;
+        if (c == null) {
+            return ResponseEntity.notFound().build();
+        }
 
         Map<String, Object> response = new HashMap<>();
         response.put("id", c.getId());
@@ -57,8 +72,7 @@ public class RestClienteController {
         response.put("direccion", c.getDireccion());
         response.put("foto", c.getFoto());
 
-        // Pedidos del cliente
-        List<Map<String, Object>> pedidos = c.getPedido().stream().map(p -> {
+        List<Map<String, Object>> pedidos = pedidoService.findAllByClienteIds(id).stream().map(p -> {
             Map<String, Object> pMap = new HashMap<>();
             pMap.put("npedido", p.getNpedido());
             pMap.put("ref", p.getRef());
@@ -67,15 +81,19 @@ public class RestClienteController {
         }).collect(Collectors.toList());
         response.put("pedidos", pedidos);
 
-        // Facturas del cliente
-        List<Map<String, Object>> facturas = c.getFacturas().stream().map(f -> {
+        Page<Factura> paginaFacturas = clienteService.findFacturaByIdPage(id,
+                PageRequest.of(0, Integer.MAX_VALUE, Sort.by(Sort.Direction.DESC, "id")));
+        List<Map<String, Object>> facturas = paginaFacturas.getContent().stream().map(f -> {
             Map<String, Object> fMap = new HashMap<>();
+            Double totalAPagar = f.getTotalAPagar();
             fMap.put("id", f.getId());
-            fMap.put("total", f.getSubTotal());
+            fMap.put("nfactura", f.getNfactura());
+            fMap.put("total", totalAPagar);
+            fMap.put("totalAPagar", totalAPagar);
             return fMap;
         }).collect(Collectors.toList());
         response.put("facturas", facturas);
 
-        return response;
+        return ResponseEntity.ok(response);
     }
 }

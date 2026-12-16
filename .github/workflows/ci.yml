@@ -71,5 +71,57 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Pruebas de la fusión automática y de urgentes de la Sala (sin red)
-        run: node --test .github/scripts/fusion-automatica.test.js .github/scripts/urgentes-sala.test.js .github/scripts/prueba-despliegue.test.js
+      - name: Pruebas de la fusión automática, urgentes de la Sala, prueba tras el despliegue y consultar Heroku (sin red)
+        run: node --test .github/scripts/fusion-automatica.test.js .github/scripts/urgentes-sala.test.js .github/scripts/prueba-despliegue.test.js .github/scripts/consultar-heroku.test.js
+
+  consultas-heroku:
+    # P-189: las consultas de .github/heroku-consultas contra un PostgreSQL 16 de
+    # servicio con datos ficticios. Usuario y claves son ficticios de este job,
+    # no secretos: la base de datos solo existe mientras dura el job.
+    name: Probar consultas de Heroku
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: admin_ci
+          POSTGRES_PASSWORD: admin_ficticio_ci
+          POSTGRES_DB: taller_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U admin_ci -d taller_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cargar el esquema mínimo y crear el rol de solo lectura
+        env:
+          PGHOST: localhost
+          PGUSER: admin_ci
+          PGPASSWORD: admin_ficticio_ci
+          PGDATABASE: taller_ci
+        run: |
+          psql -X -q -v ON_ERROR_STOP=1 -f .github/heroku-consultas/pruebas/esquema-minimo.sql
+          psql -X -q -v ON_ERROR_STOP=1 \
+            -c "create role consulta_ci_ro login password 'clave_ficticia_ci'" \
+            -c "grant connect on database taller_ci to consulta_ci_ro" \
+            -c "grant usage on schema public to consulta_ci_ro" \
+            -c "grant select on all tables in schema public to consulta_ci_ro"
+
+      - name: Consultas con PostgreSQL (solo lectura, 25006, 57014, sin datos personales)
+        env:
+          CONSULTAR_HEROKU_PG_URL: postgres://consulta_ci_ro:clave_ficticia_ci@localhost:5432/taller_ci?sslmode=disable
+          CONSULTAR_HEROKU_PG_ADMIN_URL: postgres://admin_ci:admin_ficticio_ci@localhost:5432/taller_ci?sslmode=disable
+        run: node --test .github/scripts/consultar-heroku.pg.test.js

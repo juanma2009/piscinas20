@@ -1,8 +1,11 @@
 package com.bolsadeideas.springboot.app.models.service;
 
 import com.bolsadeideas.springboot.app.models.dao.*;
+import com.bolsadeideas.springboot.app.models.dto.LineaTotalFactura;
 import com.bolsadeideas.springboot.app.models.entity.Cita;
 import com.bolsadeideas.springboot.app.models.entity.Cliente;
+import com.bolsadeideas.springboot.app.models.entity.Factura;
+import com.bolsadeideas.springboot.app.models.entity.ItemFactura;
 import com.bolsadeideas.springboot.app.models.entity.OrdenProduccion;
 import com.bolsadeideas.springboot.app.models.entity.Pedido;
 import com.bolsadeideas.springboot.app.util.TenantContext;
@@ -11,10 +14,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -30,8 +36,7 @@ public class DashboardServiceImpl implements IDashboardService {
     @Override
     @Transactional(readOnly = true)
     public Double getFacturacionTotal() {
-        Double total = facturaDao.totalDeEmpresa(empresaActual());
-        return total != null ? total : 0.0;
+        return sumarTotalesAPagar(facturaDao.lineasParaTotalesDeEmpresa(empresaActual()));
     }
 
     @Override
@@ -88,8 +93,7 @@ public class DashboardServiceImpl implements IDashboardService {
     @Override
     @Transactional(readOnly = true)
     public Double getFacturacionDia(Date inicio, Date fin) {
-        Double total = facturaDao.totalDeEmpresaEnPeriodo(empresaActual(), inicio, fin);
-        return total != null ? total : 0.0;
+        return sumarTotalesAPagar(facturaDao.lineasParaTotalesDeEmpresaEnPeriodo(empresaActual(), inicio, fin));
     }
 
     @Override
@@ -106,8 +110,7 @@ public class DashboardServiceImpl implements IDashboardService {
     @Override
     @Transactional(readOnly = true)
     public Double getFacturacionMesTotal(Date inicio, Date fin) {
-        Double total = facturaDao.totalDeEmpresaEnPeriodo(empresaActual(), inicio, fin);
-        return total != null ? total : 0.0;
+        return sumarTotalesAPagar(facturaDao.lineasParaTotalesDeEmpresaEnPeriodo(empresaActual(), inicio, fin));
     }
 
     @Override
@@ -137,6 +140,29 @@ public class DashboardServiceImpl implements IDashboardService {
             System.err.println("API Gem Logic ERROR: " + e.getMessage());
             return "{\"success\": false, \"error\": \"" + e.getMessage() + "\"}";
         }
+    }
+
+    /**
+     * P-140: suma el total a pagar de cada factura (misma regla que Factura.getTotalAPagar, listado y PDF)
+     * a partir de la proyección por línea. Las filas llegan ordenadas por factura y línea.
+     */
+    static Double sumarTotalesAPagar(List<LineaTotalFactura> filas) {
+        BigDecimal suma = BigDecimal.ZERO;
+        int i = 0;
+        while (i < filas.size()) {
+            LineaTotalFactura cabecera = filas.get(i);
+            Long facturaId = cabecera.getFacturaId();
+            double base = 0.0;
+            while (i < filas.size() && Objects.equals(filas.get(i).getFacturaId(), facturaId)) {
+                LineaTotalFactura l = filas.get(i);
+                base += ItemFactura.importe(l.getCantidad(), l.getPrecioEmitido(), l.getDescuentoEmitido(),
+                        l.getPrecioProducto(), l.getDescuentoProducto());
+                i++;
+            }
+            suma = suma.add(BigDecimal.valueOf(Factura.calcularTotalAPagar(base, cabecera.getTotal(),
+                    cabecera.getIva(), cabecera.getIvaTotal(), cabecera.getRetencionIrpf())));
+        }
+        return suma.setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
     private Long empresaActual() {
