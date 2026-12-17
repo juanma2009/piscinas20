@@ -5,6 +5,7 @@ import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.dto.UserCreationDTO;
 import com.bolsadeideas.springboot.app.models.entity.ActivationToken;
 import com.bolsadeideas.springboot.app.models.entity.Empresa;
+import com.bolsadeideas.springboot.app.models.entity.Role;
 import com.bolsadeideas.springboot.app.models.entity.User;
 import com.bolsadeideas.springboot.app.models.entity.UserStatus;
 import com.bolsadeideas.springboot.app.util.SecurityUtils;
@@ -152,5 +153,115 @@ class InvitacionUsuarioServiceTest {
         verify(correo).enviar(eq(TipoCorreo.ACTIVACION), eq(1L), eq("ana@example.test"), eq(ActivacionEmail.ASUNTO), html.capture());
         assertTrue(html.getValue().contains("https://app.test/activar-cuenta?token=tok123"));
         assertTrue(html.getValue().contains("Ana &lt;b&gt;"));
+    }
+
+    // --- Reenviar contraseña desde el superadministrador ---
+
+    private static User administrador(Long id, Long empresaId, UserStatus status, boolean activo) {
+        User u = pendiente(id, empresaId);
+        u.setStatus(status);
+        u.setActive(activo);
+        Role admin = new Role();
+        admin.setNombre(Role.ADMIN);
+        u.addRole(admin);
+        return u;
+    }
+
+    @Test
+    void superadminRegeneraElEnlaceDeUnAdministradorPendienteSinEmpresaEnSesion() {
+        User u = administrador(5L, 1L, UserStatus.PENDIENTE_ACTIVACION, false);
+        when(usuarios.findByIdWithEmpresa(5L)).thenReturn(Optional.of(u));
+        when(tokens.findByUserId(5L)).thenReturn(Optional.empty());
+
+        InvitacionUsuarioService.AccesoAdministrador acceso = servicio.regenerarTokenAdministrador(1L, 5L);
+
+        assertFalse(acceso.restablecer());
+        assertEquals(1L, acceso.invitacion().empresaId());
+        ArgumentCaptor<ActivationToken> captor = ArgumentCaptor.forClass(ActivationToken.class);
+        verify(tokens).save(captor.capture());
+        assertEquals(SecurityUtils.hashToken(acceso.invitacion().tokenPlano()), captor.getValue().getTokenHash());
+        assertFalse(captor.getValue().isUsed());
+        verify(usuarios, never()).findByIdAndEmpresaId(any(), any());
+    }
+
+    @Test
+    void superadminEnviaContrasenaNuevaAUnAdministradorActivoSinTocarSuCuenta() {
+        User u = administrador(5L, 1L, UserStatus.ACTIVO, true);
+        when(usuarios.findByIdWithEmpresa(5L)).thenReturn(Optional.of(u));
+
+        InvitacionUsuarioService.AccesoAdministrador acceso = servicio.regenerarTokenAdministrador(1L, 5L);
+
+        assertTrue(acceso.restablecer());
+        verify(tokens).save(any(ActivationToken.class));
+        assertEquals(UserStatus.ACTIVO, u.getStatus());
+        assertTrue(u.isActive());
+        verify(usuarios, never()).save(any());
+    }
+
+    @Test
+    void superadminNoEnviaAUnAdministradorDesactivadoNiBloqueado() {
+        User desactivado = administrador(5L, 1L, UserStatus.ACTIVO, false);
+        when(usuarios.findByIdWithEmpresa(5L)).thenReturn(Optional.of(desactivado));
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> servicio.regenerarTokenAdministrador(1L, 5L));
+        assertTrue(ex.getMessage().contains("desactivado"));
+
+        User bloqueado = administrador(6L, 1L, UserStatus.BLOQUEADO, true);
+        when(usuarios.findByIdWithEmpresa(6L)).thenReturn(Optional.of(bloqueado));
+        assertThrows(IllegalStateException.class, () -> servicio.regenerarTokenAdministrador(1L, 6L));
+
+        verify(tokens, never()).save(any());
+    }
+
+    @Test
+    void superadminSoloVeAdministradoresDeEsaEmpresa() {
+        User deOtraEmpresa = administrador(5L, 2L, UserStatus.ACTIVO, true);
+        when(usuarios.findByIdWithEmpresa(5L)).thenReturn(Optional.of(deOtraEmpresa));
+        assertThrows(UsuarioNoEncontradoException.class, () -> servicio.regenerarTokenAdministrador(1L, 5L));
+
+        User noAdministrador = pendiente(6L, 1L);
+        when(usuarios.findByIdWithEmpresa(6L)).thenReturn(Optional.of(noAdministrador));
+        assertThrows(UsuarioNoEncontradoException.class, () -> servicio.regenerarTokenAdministrador(1L, 6L));
+
+        when(usuarios.findByIdWithEmpresa(7L)).thenReturn(Optional.empty());
+        assertThrows(UsuarioNoEncontradoException.class, () -> servicio.regenerarTokenAdministrador(1L, 7L));
+
+        verify(tokens, never()).save(any());
+    }
+
+    @Test
+    void superadminNoGeneraEnlaceSiElAdministradorNoTieneCorreo() {
+        User u = administrador(5L, 1L, UserStatus.ACTIVO, true);
+        u.setEmail(" ");
+        when(usuarios.findByIdWithEmpresa(5L)).thenReturn(Optional.of(u));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> servicio.regenerarTokenAdministrador(1L, 5L));
+        assertTrue(ex.getMessage().contains("correo válido"));
+        verify(tokens, never()).save(any());
+    }
+
+    @Test
+    void enviarContrasenaNuevaUsaSuTipoAsuntoYEnlace() {
+        when(correo.enviar(any(), any(), anyString(), anyString(), anyString())).thenReturn(ResultadoEnvio.ok());
+        InvitacionUsuarioService.Invitacion inv = new InvitacionUsuarioService.Invitacion(5L, 1L, "ana@example.test",
+                "Ana", "tok123", LocalDateTime.now());
+
+        assertTrue(servicio.enviarAccesoAdministrador(new InvitacionUsuarioService.AccesoAdministrador(inv, true)).enviado());
+
+        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
+        verify(correo).enviar(eq(TipoCorreo.RESTABLECER_CONTRASENA), eq(1L), eq("ana@example.test"),
+                eq(ActivacionEmail.ASUNTO_RESTABLECER), html.capture());
+        assertTrue(html.getValue().contains("https://app.test/activar-cuenta?token=tok123"));
+        assertTrue(html.getValue().contains("contraseña actual sigue funcionando"));
+    }
+
+    @Test
+    void enviarAccesoDeUnPendienteEsElCorreoDeActivacion() {
+        when(correo.enviar(any(), any(), anyString(), anyString(), anyString())).thenReturn(ResultadoEnvio.ok());
+        InvitacionUsuarioService.Invitacion inv = new InvitacionUsuarioService.Invitacion(5L, 1L, "ana@example.test",
+                "Ana", "tok123", LocalDateTime.now());
+
+        servicio.enviarAccesoAdministrador(new InvitacionUsuarioService.AccesoAdministrador(inv, false));
+
+        verify(correo).enviar(eq(TipoCorreo.ACTIVACION), eq(1L), eq("ana@example.test"), eq(ActivacionEmail.ASUNTO), anyString());
     }
 }
