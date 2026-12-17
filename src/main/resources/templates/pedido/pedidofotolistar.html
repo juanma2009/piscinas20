@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+    xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
     layout:decorator="admin/admin_layout">
 
 <head>
@@ -10,7 +11,9 @@
 
     <title>Galería de Imágenes</title>
 
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css">
+    <!-- P-138: aspecto común de los listados y filtros plegables (fragmentos/listado-plegable) -->
+    <link rel="stylesheet" th:href="@{/css/listado-plegable.css}"/>
+    <link rel="stylesheet" th:href="@{/css/listados.css}"/>
 
     <script th:inline="javascript">
         /*<![CDATA[*/
@@ -18,56 +21,8 @@
         /*]]>*/
     </script>
     <style>
-        /* ========= Look “Pedidos” ========= */
-        .card {
-            border-radius: 10px;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, .08);
-        }
-
-        .card-header {
-            background: linear-gradient(135deg, #0062cc, #004085);
-            color: #fff;
-            font-weight: 700;
-            text-transform: uppercase;
-            padding: 15px;
-            border-top-left-radius: 10px;
-            border-top-right-radius: 10px;
-        }
-
-        .card-header:hover {
-            background-color: #0056b3;
-            /* Tono más oscuro de azul */
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
-            /* Sombra más pronunciada */
-        }
-
-        /* ========= Toolbar ========= */
-        .toolbar {
-            display: flex;
-            flex-wrap: wrap;
-            gap: .5rem;
-            align-items: center;
-            padding: .75rem 1rem;
-            width: 100%;
-            background-color: #fff;
-        }
-
-        .toolbar .btn {
-            width: auto !important;
-            /* Reset de flex/min-width para ser como el resto de la app */
-        }
-
+        /* P-138: tarjeta, cabecera, barra y FAB vienen de /css/style.css y /css/listado-plegable.css */
         @media (max-width: 1024px) {
-            .toolbar {
-                justify-content: flex-start;
-                padding: .75rem .5rem;
-                margin-left: 0 !important;
-                /* Evita el margen que empuja a la derecha */
-            }
-            .toolbar .btn {
-                padding: 10px 18px !important;
-                font-size: 16px !important;
-            }
             .form-actions .btn {
                 padding: 10px 20px !important;
                 font-size: 16px !important;
@@ -180,38 +135,12 @@
             letter-spacing: 0.5px;
         }
 
-        /* ===================================
-    FILTROS COLAPSABLES
-    =================================== */
-        #formBusqueda {
-            overflow: hidden;
-            max-height: 0;
-            transition: max-height .4s ease-in-out;
-            margin-top: .75rem;
-        }
-
-        /* abierto */
-        #formBusqueda.is-open {
-            max-height: 2000px;
-            /* suficiente para todos los campos */
-        }
-
         /* Contenedor responsive para cuadrícula/tabla */
         .table-responsive-custom {
             width: 100%;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
         }
-
-        /* cerrado */
-        #formBusqueda.is-closed {
-            max-height: 0;
-        }
-
-        /* ===================================
-    DESKTOP
-    =================================== */
-        @media (min-width: 769px) {}
 
         /* ===================================
     📱 MÓVIL Y TABLET (CRÍTICO)
@@ -231,21 +160,6 @@
                 padding-right: 5px !important;
             }
 
-            /* 🔑 deja crecer el formulario */
-            #formBusqueda {
-                overflow: visible !important;
-                max-height: none !important;
-                transition: none !important;
-            }
-
-            #formBusqueda.is-closed {
-                display: none;
-            }
-
-            #formBusqueda.is-open {
-                display: block;
-            }
-
             .wrapper,
             .content-wrapper {
                 height: auto !important;
@@ -255,150 +169,28 @@
             }
         }
 
-        /* ===== Layout horizontal del formulario (desktop) ===== */
-        @media (min-width: 769px) {
-
-            #formBusqueda .form-row,
-            #formBusqueda .row {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 1rem;
-            }
-
-            #formBusqueda .form-group {
-                flex: 1 1 220px;
-                /* columnas fluidas */
-                min-width: 220px;
-            }
-        }
-
-        /* ===================================
-       🔘 SPEED DIAL / FAB (Móviles)
-       =================================== */
-        .fab-wrapper {
-            position: fixed;
-            bottom: 25px;
-            right: 25px;
-            z-index: 1040;
-        }
-
-        .fab-btn {
-            width: 56px;
-            height: 56px;
-            border-radius: 50%;
-            border: none;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-size: 1.5rem;
-            cursor: pointer;
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-        }
-
-        .fab-btn.active {
-            transform: rotate(45deg);
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-        }
-
-        .fab-menu {
-            position: absolute;
-            bottom: 70px;
-            right: 0px;
-            display: flex;
-            flex-direction: column-reverse;
-            /* Se abren hacia arriba */
-            gap: 12px;
-            opacity: 0;
-            visibility: hidden;
-            transform: translateY(20px) scale(0.9);
-            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            pointer-events: none;
-        }
-
-        .fab-menu.show {
-            opacity: 1;
-            visibility: visible;
-            transform: translateY(0) scale(1);
-            pointer-events: auto;
-        }
-
-        .fab-item {
-            width: 48px;
-            height: 48px;
-            border-radius: 50%;
-            border: none;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-size: 1.1rem;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-            cursor: pointer;
-            transition: transform 0.2s ease;
-            text-decoration: none;
-        }
-
-        .fab-item:hover,
-        .fab-item:active {
-            transform: scale(1.1);
-            text-decoration: none;
-            color: white;
-        }
-
-        /* Etiquetas del FAB Menu */
-        .fab-item-container {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 12px;
-        }
-
-        .fab-label {
-            background-color: white;
-            color: #333;
-            padding: 5px 12px;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-            white-space: nowrap;
-        }
     </style>
 </head>
 
 <body class="hold-transition sidebar-mini">
 
     <div layout:fragment="content">
-        <div class="container-fluid px-2 px-md-3">
+        <div class="container-fluid px-2 px-md-3 listado-comun listado-galeria">
             <section class="content-header">
                 <div class="card">
 
-                    <div class="card-header bg-primary text-white">
-                        <i class="fas fa-images mr-2"></i> Galería de Imágenes
-                    </div>
+                    <div th:replace="fragmentos/pantalla :: cabecera('fa-images', 'Galería de Imágenes')"></div>
 
-                    <div class="toolbar d-none d-md-flex">
-                        <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
-                            <i class="fas fa-list"></i> Pedidos
-                        </a>
-                        <a th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
-                            <i class="fas fa-user"></i> Clientes
-                        </a>
-                        <a th:href="@{/pedidos/form}" class="btn btn-outline-success btn-sm">
-                            <i class="fas fa-plus mr-1"></i> Nuevo Pedido
-                        </a>
-                        <a th:href="@{/form}" class="btn btn-outline-primary btn-sm">
-                            <i class="fas fa-user-plus"></i> Nuevo Cliente
-                        </a>
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="toggleBusqueda">
-                            <i class="fas fa-filter mr-1"></i> Filtros
-                        </button>
+                    <!-- Accesos de escritorio; en móvil, los mismos en el FAB (data-mobile-fab="static": el layout no genera otro) -->
+                    <div class="toolbar d-none d-md-flex" data-mobile-fab="static">
+                        <th:block th:replace="pedido/fragmentos :: accesosBarra('galeria', 'galeriaFiltros')"></th:block>
                     </div>
 
                     <div class="card-body">
 
-                        <!-- ✅ FORM ORIGINAL (no lo rompo) -->
-                        <form id="formBusqueda" method="post" th:action="@{'/pedidos/buscarFoto'}" class="row mt-3">
+                        <!-- Filtros plegables (P-138). Sin resultados se abren al cargar (script), como antes. -->
+                        <div id="galeriaFiltros-panel" class="listado-filtros">
+                        <form id="formBusqueda" method="post" th:action="@{'/pedidos/buscarFoto'}" class="row mx-0 listado-filtros-cuerpo" role="search" aria-label="Filtros de la galería">
 
                             <div class="col-12 col-md-6 col-lg-3 mb-2">
                                 <label for="cliente" class="form-label">Cliente</label>
@@ -495,6 +287,7 @@
                                 </button>
                             </div>
                         </form>
+                        </div>
 
                         <div th:if="${busquedaRealizada == true}">
 
@@ -558,52 +351,8 @@
         </div><!-- /card -->
         </section>
 
-        <!-- ================= FAB MENU (Solo Móvil) ================= -->
-        <div class="fab-wrapper d-block d-md-none">
-            <div class="fab-menu" id="fabMenu">
-
-                <div class="fab-item-container">
-                    <span class="fab-label">Nuevo Pedido</span>
-                    <a th:href="@{/pedidos/form}" class="fab-item bg-success text-white" title="Nuevo Pedido">
-                        <i class="fas fa-edit"></i>
-                    </a>
-                </div>
-
-                <div class="fab-item-container">
-                    <span class="fab-label">Filtros</span>
-                    <button type="button" class="fab-item bg-warning text-dark border-0" id="fabToggleBusqueda"
-                        title="Filtros">
-                        <i class="fas fa-filter"></i>
-                    </button>
-                </div>
-
-                <div class="fab-item-container">
-                    <span class="fab-label">Nuevo Cliente</span>
-                    <a th:href="@{/form}" class="fab-item bg-success text-white" title="Nuevo Cliente">
-                        <i class="fas fa-user-plus"></i>
-                    </a>
-                </div>
-
-                <div class="fab-item-container">
-                    <span class="fab-label">Clientes</span>
-                    <a th:href="@{/listar}" class="fab-item bg-info text-white" title="Clientes">
-                        <i class="fas fa-user"></i>
-                    </a>
-                </div>
-
-                <div class="fab-item-container">
-                    <span class="fab-label">Pedidos</span>
-                    <a th:href="@{/pedidos/listarPedidos}" class="fab-item bg-primary text-white" title="Pedidos">
-                        <i class="fas fa-list"></i>
-                    </a>
-                </div>
-
-            </div>
-            <!-- Botón Principal -->
-            <button class="fab-btn bg-primary text-white" id="fabMainBtn">
-                <i class="fas fa-plus"></i>
-            </button>
-        </div>
+        <!-- FAB de móvil: los mismos accesos que la barra (pedido/fragmentos) -->
+        <div th:replace="fragmentos/listado-plegable :: fab('galeriaFiltros', 'Acciones de la galería', 0, ~{pedido/fragmentos :: accesosFab('antes', 'galeria', 'galeriaFiltros')}, ~{pedido/fragmentos :: accesosFab('despues', 'galeria', 'galeriaFiltros')})"></div>
 
     </div>
     </div>
@@ -624,7 +373,7 @@
                         tipoSel.empty().append('<option value="" disabled selected>Seleccione un tipo</option>');
                         if (data[pieza]) {
                             data[pieza].forEach(t => {
-                                tipoSel.append(`<option value="${t}">${t}</option>`);
+                                tipoSel.append($('<option>').val(t).text(t));
                             });
                         }
                     }).fail((xhr, s, e) => {
@@ -632,76 +381,14 @@
                     });
                 });
 
-                let isToggling = false;
-
-                // 2. Filter Toggle (Responsive)
+                // 2. Filtros plegables (P-138): los abre/cierra fragmentos/listado-plegable (barra y FAB).
+                // Estado inicial como antes: plegados si hay resultados; desplegados si no los hay.
                 const formBusqueda = document.getElementById("formBusqueda");
-                const btnToggle = document.getElementById("toggleBusqueda");
+                const panelFiltros = document.getElementById("galeriaFiltros-panel");
                 const estadoBusqueda = document.getElementById("estado-busqueda");
-
-                if (formBusqueda && btnToggle) {
-                    const hayResultados = estadoBusqueda?.dataset.resultados === "true";
-
-                    function esMovil() {
-                        return window.innerWidth <= 768;
-                    }
-
-                    function abrirFiltros() {
-                        isToggling = true;
-                        if (esMovil()) {
-                            formBusqueda.style.display = "flex";
-                            formBusqueda.style.maxHeight = "none";
-                        } else {
-                            formBusqueda.style.display = "flex";
-                            formBusqueda.style.maxHeight = formBusqueda.scrollHeight + "px";
-                        }
-                        formBusqueda.classList.remove("is-closed");
-                        formBusqueda.classList.add("is-open");
-                        btnToggle.textContent = "Ocultar Filtros";
-
-                        // Desbloqueamos después de la animación (0.4s en el CSS)
-                        setTimeout(() => { isToggling = false; }, 450);
-                    }
-
-                    function cerrarFiltros() {
-                        isToggling = true;
-                        if (esMovil()) {
-                            formBusqueda.style.display = "none";
-                        } else {
-                            formBusqueda.style.maxHeight = "0px";
-                        }
-                        formBusqueda.classList.remove("is-open");
-                        formBusqueda.classList.add("is-closed");
-                        btnToggle.textContent = "Mostrar Filtros";
-
-                        setTimeout(() => { isToggling = false; }, 450);
-                    }
-
-                    btnToggle.addEventListener("click", function () {
-                        if (formBusqueda.classList.contains("is-closed")) {
-                            abrirFiltros();
-                        } else {
-                            cerrarFiltros();
-                        }
-                    });
-
-                    // Initial state
-                    if (hayResultados) {
-                        cerrarFiltros();
-                    } else {
-                        abrirFiltros();
-                    }
-
-                    window.addEventListener('resize', function () {
-                        if (formBusqueda.classList.contains("is-open")) {
-                            if (!esMovil()) {
-                                formBusqueda.style.maxHeight = formBusqueda.scrollHeight + "px";
-                            } else {
-                                formBusqueda.style.maxHeight = "none";
-                                formBusqueda.style.display = "flex";
-                            }
-                        }
-                    });
+                const hayResultados = estadoBusqueda?.dataset.resultados === "true";
+                if (panelFiltros && !hayResultados && !panelFiltros.classList.contains("abierto") && window.ListadoPlegable) {
+                    window.ListadoPlegable.alternar("galeriaFiltros-panel");
                 }
 
                 // 3. INFINITE SCROLL LOGIC
@@ -719,8 +406,7 @@
                 const endOfResults = document.getElementById('end-of-results');
 
                 const observer = new IntersectionObserver((entries) => {
-                    // Solo cargamos si no estamos animando la interfaz (abrir/cerrar filtros)
-                    if (entries[0].isIntersecting && !isLoading && !isLastPage && !isToggling) {
+                    if (entries[0].isIntersecting && !isLoading && !isLastPage) {
                         loadMorePhotos();
                     }
                 }, { threshold: 0.1 });
@@ -769,19 +455,26 @@
                     });
                 }
 
+                // Texto seguro para meter en HTML (P-138)
+                function esc(valor) {
+                    return String(valor == null ? '' : valor)
+                        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                }
+
                 function createPhotoCard(p) {
                     const statusClass = (p.estado === 'Terminado' || p.estado === 'Finalizado') ? 'bg-success' : (p.estado === 'Pendiente' ? 'bg-danger' : 'bg-warning');
                     return `
                     <div class="pedido-card photo-item">
-                        <img src="${p.imageUrl || '/images/spring.png'}" alt="Imagen del Pedido">
+                        <img src="${esc(p.imageUrl || '/images/spring.png')}" alt="Imagen del Pedido">
                         <div class="pedido-card-content">
                             <div class="pedido-info">
-                                <div><b>Cliente:</b> ${p.clienteNombre} ${p.clienteApellido}</div>
+                                <div><b>Cliente:</b> ${esc(p.clienteNombre)} ${esc(p.clienteApellido)}</div>
 
-                                <div><b>Pieza:</b> ${p.pieza} - ${p.tipo}</div>
-                                <div class="badge-status ${statusClass}">${p.estado}</div>
+                                <div><b>Pieza:</b> ${esc(p.pieza)} - ${esc(p.tipo)}</div>
+                                <div class="badge-status ${statusClass}">${esc(p.estado)}</div>
                             </div>
-                            <a href="/pedidos/ver/${p.npedido}" class="stretched-link" title="Ver Detalles"></a>
+                            <a href="/pedidos/ver/${encodeURIComponent(p.npedido)}" class="stretched-link" title="Ver Detalles"></a>
                         </div>
                     </div>`;
                 }
@@ -800,33 +493,9 @@
                     });
                 }
 
-                // 5. FAB (Floating Action Button) Logic
-                const fabMainBtn = document.getElementById('fabMainBtn');
-                const fabMenu = document.getElementById('fabMenu');
-                const fabToggleBusqueda = document.getElementById('fabToggleBusqueda');
-
-                if (fabMainBtn && fabMenu) {
-                    fabMainBtn.addEventListener('click', function (e) {
-                        e.preventDefault();
-                        fabMainBtn.classList.toggle('active');
-                        fabMenu.classList.toggle('show');
-                    });
-                }
-
-                if (fabToggleBusqueda) {
-                    fabToggleBusqueda.addEventListener('click', function (e) {
-                        e.preventDefault();
-                        // Ejecuta el botón original de filtros oculto
-                        document.getElementById('toggleBusqueda').click();
-                        // Cierra el menú FAB interactuando como si clickara de nuevo
-                        fabMainBtn.click();
-
-                        // Asegurarnos de cerrar el teclado en móviles
-                        document.activeElement.blur();
-                    });
-                }
             });
         </script>
+        <script th:src="@{/js/listado-plegable.js}"></script>
     </div>
 </body>
 

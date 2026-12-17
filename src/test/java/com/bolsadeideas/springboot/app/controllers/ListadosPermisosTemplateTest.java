@@ -173,9 +173,11 @@ class ListadosPermisosTemplateTest {
     @Test
     void pedidosDelAdministradorComoHoyYUsuarioAntiguoSinCrearMaterial() throws Exception {
         String admin = contenido("/prueba/pedidos", ADMIN);
-        for (String h : new String[]{"/listar", "/materiales/form", "/pedidos/form", "/form"}) {
+        for (String h : new String[]{"/listar", "/pedidos/form", "/form"}) {
             assertTrue(enlace(admin, h), "Administrador: falta " + h);
         }
+        // P-138: "Crear Material" no es un acceso de la pantalla de pedidos (tampoco para el Administrador)
+        assertFalse(enlace(admin, "/materiales/form"), "P-138: sin Crear Material");
         String antiguo = contenido("/prueba/pedidos", USUARIO_ANTIGUO);
         assertFalse(enlace(antiguo, "/materiales/form"), "QA 1: sin Crear Material");
         assertTrue(enlace(antiguo, "/pedidos/form"));

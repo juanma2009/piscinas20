@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title>Fragmentos comunes de pantalla (P-138)</title>
+</head>
+<body>
+<!--
+    Piezas comunes de todas las pantallas de administración (P-138, guía en docs/proyecto/frontend.md).
+
+    cabecera(icono, titulo)
+        Cabecera de la tarjeta: degradado azul y mayúsculas (lo pone .card-header de /css/style.css).
+        "icono" son las clases de Font Awesome sin "fas" (p. ej. 'fa-list'); "titulo" se escapa (th:text).
+        Uso: <div th:replace="fragmentos/pantalla :: cabecera('fa-list', 'Listado de trabajos')"></div>
+
+    accesoBarra(href, icono, texto, color, id)
+        Acceso rápido de la barra de herramientas (.toolbar). Un <a> btn-outline-<color> btn-sm con icono y
+        texto. Sin data-mobile-fab="static" en la barra, el FAB dinámico del layout copia el mismo acceso en
+        móvil (mismo texto, icono y color). "id" es obligatorio y único en la página (así lo encuentran las
+        pruebas y el FAB). Colores: ver "Colores de las acciones" en la guía.
+        Si el acceso depende de permisos, envolverlo: <th:block sec:authorize="..."><a th:replace="..."></a></th:block>
+        (th:replace se procesa antes que sec:authorize: en el mismo elemento la condición se perdería).
+
+    accesoFab(href, icono, texto, color, id)
+        El mismo acceso dentro del FAB propio de un listado (fragmentos/listado-plegable :: fab, barra con
+        data-mobile-fab="static"). Mismo texto, icono y color que en la barra; "id" único (p. ej. sufijo "Fab").
+-->
+
+<div th:fragment="cabecera(icono, titulo)" class="card-header">
+    <i class="fas mr-2" th:classappend="${icono}" aria-hidden="true"></i> <span th:text="${titulo}">Título</span>
+</div>
+
+<a th:fragment="accesoBarra(href, icono, texto, color, id)" th:id="${id}" th:href="${href}"
+   class="btn btn-sm" th:classappend="${'btn-outline-' + color}" th:title="${texto}">
+    <i class="fas mr-1" th:classappend="${icono}" aria-hidden="true"></i> <th:block th:text="${texto}">Acceso</th:block>
+</a>
+
+<div th:fragment="accesoFab(href, icono, texto, color, id)" class="fab-item-container">
+    <span class="fab-label" th:text="${texto}">Acceso</span>
+    <a th:id="${id}" th:href="${href}" class="fab-item border-0"
+       th:classappend="${'bg-' + color + (color == 'warning' ? ' text-dark' : ' text-white')}"
+       th:title="${texto}" th:attr="aria-label=${texto}">
+        <i class="fas" th:classappend="${icono}" aria-hidden="true"></i>
+    </a>
+</div>
+
+</body>
+</html>
