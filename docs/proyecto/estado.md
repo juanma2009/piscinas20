@@ -1,12 +1,12 @@
 # Estado del proyecto
 
-_Última actualización: 2026-12-15 (daily)._
+_Última actualización: 2026-12-16 (daily)._
 
 ## Resumen
-- **master**: `ceeaccc` (PR #185, P-182) — CI en verde (2026-12-14).
-- **Producción**: Heroku app `taller`, desplegada `ceeaccc` con éxito (2026-12-14 22:51 UTC); «Prueba tras el despliegue» en verde.
-- **PR de encargos esperando a Juanma**: #186 (P-140) y #187 (P-134 fase 2a). Dependabot: #105, #107, #108, #109.
-- **Desde el 10 dic** se han fusionado y desplegado, entre otros, P-115, P-118 F1, P-120 F1, P-126 F1 y F2, P-130 F1, P-134 F1, P-136, P-139, P-145 1a y 1b, P-165, P-166, P-167, P-175, P-178, P-180 y P-182.
+- **master**: `f170f10` (PR #186, P-140) — CI en verde (2026-12-15).
+- **Producción**: Heroku app `taller`, desplegada `f170f10` con éxito (2026-12-15 07:39 UTC); «Prueba tras el despliegue» en verde.
+- **PR de encargos esperando a Juanma**: #187 (P-134 fase 2a), #190 (P-189, Heroku en solo lectura) y #191 (P-134 fase 2b, depende de #187); documentación #188 y el de la daily del 16-dic. Dependabot: #105, #107, #108, #109.
+- **Desde el 10 dic** se han fusionado y desplegado, entre otros, P-115, P-118 F1, P-120 F1, P-126 F1 y F2, P-130 F1, P-134 F1, P-136, P-139, P-140, P-145 1a y 1b, P-165, P-166, P-167, P-175, P-178, P-180 y P-182.
 - **Verificación**: Maven no descarga dependencias en las sesiones en la nube (T-009); se verifica con GitHub Actions.
 
 ## Módulos implementados
@@ -19,6 +19,6 @@ Clientes y pedidos (fotos, comentarios, PDF) · Citas con historial · Albaranes
 3. 🟡 Al guardar un pedido se responde éxito aunque falle el guardado (T-015); `/configuracion` abierto a cualquier usuario (T-014: lo cierra P-134 2a, PR #187).
 
 ## Próximo hito
-**En revisión**: P-140 (#186) y P-134 fase 2a (#187).
-**Siguiente** (orden de Juanma): P-134 fase 2b (menú y casillas) → #138 (mismo aspecto, por bloques) → #121 (filtro del joyero y migración de ROLE_USER) → resto por número. SonarCloud de master (#171, #172) cuando Juanma lo indique.
+**En revisión**: P-134 fase 2a (#187) y 2b (#191), P-189 (#190).
+**Siguiente** (orden de Juanma): P-134 fase 2c (Usuarios para no administradores) → #138 (mismo aspecto, por bloques) → #121 (filtro del joyero y migración de ROLE_USER) → resto por número. SonarCloud de master (#171, #172) cuando Juanma lo indique.
 **Hito 2 — Nuevas secciones**: Presupuestos (P-117), Web de clientes (P-118) y Contabilidad (P-119), por fases y un PR por fase.
