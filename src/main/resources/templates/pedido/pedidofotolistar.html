@@ -360,6 +360,13 @@
     <!-- ================= SCRIPTS ================= -->
     <div layout:fragment="script">
         <script th:inline="javascript">
+            // Texto seguro para meter en HTML (P-138)
+            function esc(valor) {
+                return String(valor ?? '')
+                    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+                    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+            }
+
             $(document).ready(function () {
                 // 1. Piece -> Type AJAX
                 const piezaSel = $('#pieza'), tipoSel = $('#tipo');
@@ -453,13 +460,6 @@
                         isLoading = false;
                         loadingSpinner.style.display = 'none';
                     });
-                }
-
-                // Texto seguro para meter en HTML (P-138)
-                function esc(valor) {
-                    return String(valor == null ? '' : valor)
-                        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                 }
 
                 function createPhotoCard(p) {

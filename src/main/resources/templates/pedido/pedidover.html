@@ -598,19 +598,19 @@
             <div th:replace="fragmentos/pantalla :: cabecera('fa-info-circle', 'Detalles del Pedido')"></div>
             <!-- Accesos rápidos (P-138): los de esta ficha. En móvil, el FAB dinámico del layout copia estos mismos. -->
             <div class="toolbar">
-                <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', 'pedidoVerBtnPedidos')"></a>
+                <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', 'pedidoVerBtnPedidos')"></th:block>
                 <th:block th:if="${pedido.cliente != null}" sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))">
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{'/ver/' + ${pedido.cliente.id}}, 'fa-user', 'Ficha del cliente', 'primary', 'pedidoVerBtnCliente')"></a>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{'/ver/' + ${pedido.cliente.id}}, 'fa-user', 'Ficha del cliente', 'primary', 'pedidoVerBtnCliente')"></th:block>
                 </th:block>
                 <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_MODIFICAR'))">
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{'/pedidos/formEditar/' + ${pedido.npedido}}, 'fa-edit', 'Editar', 'primary', 'pedidoVerBtnEditar')"></a>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{'/pedidos/formEditar/' + ${pedido.npedido}}, 'fa-edit', 'Editar', 'primary', 'pedidoVerBtnEditar')"></th:block>
                 </th:block>
                 <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))">
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{'/pedidos/copiar/' + ${pedido.npedido}}, 'fa-copy', 'Copiar', 'info', 'pedidoVerBtnCopiar')"></a>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{'/pedidos/copiar/' + ${pedido.npedido}}, 'fa-copy', 'Copiar', 'info', 'pedidoVerBtnCopiar')"></th:block>
                 </th:block>
-                <a th:replace="fragmentos/pantalla :: accesoBarra(@{'/workshop/checklist/' + ${pedido.npedido}}, 'fa-clipboard-list', 'Checklist', 'dark', 'pedidoVerBtnChecklist')"></a>
+                <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{'/workshop/checklist/' + ${pedido.npedido}}, 'fa-clipboard-list', 'Checklist', 'dark', 'pedidoVerBtnChecklist')"></th:block>
                 <th:block sec:authorize="hasRole('ADMIN')">
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{'/produccion/nueva?pedidoId=' + ${pedido.npedido}}, 'fa-fire', 'Abrir Orden', 'danger', 'pedidoVerBtnOrden')"></a>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{'/produccion/nueva?pedidoId=' + ${pedido.npedido}}, 'fa-fire', 'Abrir Orden', 'danger', 'pedidoVerBtnOrden')"></th:block>
                 </th:block>
                 <button type="button" id="pedidoVerBtnTutorial" class="btn btn-tutorial-toggle btn-sm ml-auto" onclick="$('#tutorialPedido').slideToggle()">
                     <i class="fas fa-graduation-cap" aria-hidden="true"></i> ¿Cómo pasarlo a taller?

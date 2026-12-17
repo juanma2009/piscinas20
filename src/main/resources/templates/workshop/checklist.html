@@ -24,8 +24,8 @@
                 </div>
                 <!-- Accesos rápidos (P-138): la ficha del pedido y el listado. En móvil, el FAB dinámico del layout copia estos mismos. -->
                 <div class="toolbar p-3">
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/ver/{id}(id=${pedido.npedido})}, 'fa-eye', 'Ficha del pedido', 'primary', 'checklistBtnFicha')"></a>
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', 'checklistBtnPedidos')"></a>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/ver/{id}(id=${pedido.npedido})}, 'fa-eye', 'Ficha del pedido', 'primary', 'checklistBtnFicha')"></th:block>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', 'checklistBtnPedidos')"></th:block>
                 </div>
 
                 <div class="card-body">

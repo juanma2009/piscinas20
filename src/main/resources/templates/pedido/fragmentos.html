@@ -21,20 +21,20 @@
 
 <th:block th:fragment="accesosBarra(actual, idFiltros)">
     <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))">
-        <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/form}, 'fa-plus', 'Nuevo pedido', 'success', ${idFiltros + '-nuevo'})"></a>
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/form}, 'fa-plus', 'Nuevo pedido', 'success', ${idFiltros + '-nuevo'})"></th:block>
     </th:block>
     <button th:replace="fragmentos/listado-plegable :: botonFiltros(${idFiltros}, 0)"></button>
     <th:block th:if="${actual == 'listado'}">
-        <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarFotosPedidos}, 'fa-images', 'Galería', 'info', ${idFiltros + '-hermano'})"></a>
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarFotosPedidos}, 'fa-images', 'Galería', 'info', ${idFiltros + '-hermano'})"></th:block>
     </th:block>
     <th:block th:if="${actual == 'galeria'}">
-        <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', ${idFiltros + '-hermano'})"></a>
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', ${idFiltros + '-hermano'})"></th:block>
     </th:block>
     <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))">
-        <a th:replace="fragmentos/pantalla :: accesoBarra(@{/form}, 'fa-user-plus', 'Nuevo cliente', 'success', ${idFiltros + '-nuevo-cliente'})"></a>
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/form}, 'fa-user-plus', 'Nuevo cliente', 'success', ${idFiltros + '-nuevo-cliente'})"></th:block>
     </th:block>
     <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))">
-        <a th:replace="fragmentos/pantalla :: accesoBarra(@{/listar}, 'fa-user', 'Clientes', 'primary', ${idFiltros + '-clientes'})"></a>
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/listar}, 'fa-user', 'Clientes', 'primary', ${idFiltros + '-clientes'})"></th:block>
     </th:block>
 </th:block>
 

@@ -182,16 +182,16 @@
 
             // Texto seguro para meter en HTML (los datos del pedido vienen del servidor, pero los escribe el usuario).
             function esc(valor) {
-                return String(valor == null ? "" : valor)
-                    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-                    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+                return String(valor ?? "")
+                    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+                    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
             }
 
             // Respuesta que no es JSON (página de login) o 401: la sesión ha caducado.
             function esSesionCaducada(xhr) {
                 const texto = (xhr && xhr.responseText) || "";
                 const tipo = (xhr && xhr.getResponseHeader && xhr.getResponseHeader("Content-Type")) || "";
-                return (xhr && xhr.status === 401) || tipo.indexOf("text/html") !== -1 || texto.trim().charAt(0) === "<";
+                return (xhr && xhr.status === 401) || tipo.includes("text/html") || texto.trim().charAt(0) === "<";
             }
 
             function avisarError(xhr, accion) {
@@ -467,11 +467,12 @@
                 .off("click.pedidos", "a[data-pedido-confirmar]")
                 .on("click.pedidos", "a[data-pedido-confirmar]", function (e) {
                     e.preventDefault();
-                    const enlace = this;
-                    const baja = enlace.getAttribute("data-pedido-confirmar") === "baja";
-                    const detalle = "<br><br>Referencia: " + esc(enlace.getAttribute("data-ref")) +
-                        "<br>Cliente: " + esc(enlace.getAttribute("data-cliente")) +
-                        "<br>Número: " + esc(enlace.getAttribute("data-numero"));
+                    const enlace = e.currentTarget;
+                    const datos = enlace.dataset;
+                    const baja = datos.pedidoConfirmar === "baja";
+                    const detalle = "<br><br>Referencia: " + esc(datos.ref) +
+                        "<br>Cliente: " + esc(datos.cliente) +
+                        "<br>Número: " + esc(datos.numero);
                     const titulo = baja ? "¿Dar de baja el pedido?" : "¿Reactivar el pedido?";
                     const cuerpo = (baja ? "El pedido dejará de aparecer entre los activos. Es reversible." : "El pedido volverá a estar activo.") + detalle;
                     if (typeof window.mostrarConfirmacion !== "function") {

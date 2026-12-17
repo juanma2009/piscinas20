@@ -24,9 +24,9 @@
                 </div>
                 <!-- Accesos rápidos (P-138). En móvil, el FAB dinámico del layout copia estos mismos. -->
                 <div class="toolbar p-3">
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{/workshop/checklist/{id}(id=${pedido.npedido})}, 'fa-arrow-left', 'Volver al checklist', 'primary', 'checklistDetalleBtnVolver')"></a>
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/ver/{id}(id=${pedido.npedido})}, 'fa-eye', 'Ficha del pedido', 'primary', 'checklistDetalleBtnFicha')"></a>
-                    <a th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', 'checklistDetalleBtnPedidos')"></a>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/workshop/checklist/{id}(id=${pedido.npedido})}, 'fa-arrow-left', 'Volver al checklist', 'primary', 'checklistDetalleBtnVolver')"></th:block>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/ver/{id}(id=${pedido.npedido})}, 'fa-eye', 'Ficha del pedido', 'primary', 'checklistDetalleBtnFicha')"></th:block>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', 'checklistDetalleBtnPedidos')"></th:block>
                 </div>
 
                 <div class="card-body">
