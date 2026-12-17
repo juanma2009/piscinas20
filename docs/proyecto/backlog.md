@@ -5,7 +5,7 @@ Las tareas T-xxx son propuestas: el equipo solo las ejecuta cuando Juanma las en
 Espejo en Trello: tablero "Taller Joyería (piscinas20)".
 
 ## Peticiones de Juanma
-_Actualizado: 2026-12-16 (daily). Hoy: P-134 fase 2b en revisión (PR #191, depende de #187); P-140 hecho (#186, desplegado `f170f10`). 2026-12-15: P-134 fase 2a (PR #187) y P-140 (PR #186) en revisión; P-178, P-180 y P-182 hechos (#181, #183, #185). Anterior (2026-12-10): Orden de Juanma: #145 (correo, por delante) → #134 → #139 → #136 / #138 → #140 → #118 → el resto por número. #146 fases 1 y 2 después de #134._
+_Actualizado: 2026-12-17 (daily). Hoy: P-134 fase 2c En revisión (PR #196); P-138 bloque 1 En revisión (PR #197); P-195 (verificar PR y corregir Trello) Hecho. 2026-12-16: P-134 fase 2b en revisión (PR #191, depende de #187); P-140 hecho (#186, desplegado `f170f10`). 2026-12-15: P-134 fase 2a (PR #187) y P-140 (PR #186) en revisión; P-178, P-180 y P-182 hechos (#181, #183, #185). Anterior (2026-12-10): Orden de Juanma: #145 (correo, por delante) → #134 → #139 → #136 / #138 → #140 → #118 → el resto por número. #146 fases 1 y 2 después de #134._
 Tamaño: S (1 PR) · M (2–3 PR) · L (3–4 PR) · XL (4 o más PR).
 La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga Juanma: si no indica otra cosa, se trabaja en este orden.
 
@@ -13,10 +13,12 @@ La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga J
 |---|---|---|---|---|---|---|
 | — | P-114 | Procfile correcto para Heroku (T-002) | S | Hecho (2026-12-07, desplegado `8b05fe3`) | — | #124 |
 | — | P-116 | No ocultar errores en clientes, facturas y albaranes (T-008) | S | Hecho (2026-12-07, desplegado `8b05fe3`) | — | #124 |
-| — | P-115 | Asignar el pedido a un joyero de la empresa (T-007) | S | Hecho (2026-12-10, desplegado `90e9d2e`; falta confirmar `V1016` aplicado en Heroku) | Relacionado con P-121 (roles) | #144 |
+| — | P-115 | Asignar el pedido a un joyero de la empresa (T-007) | S | Hecho (2026-12-10, desplegado `90e9d2e`; `V1016` aplicado: Flyway en versión 1020 el 17-dic) | Relacionado con P-121 (roles) | #144 |
 | 0 | P-145 | Correo de envío: arreglar la creación de usuarios ("Fallo de conexión"), Brevo y correo por empresa | L (paso 1a, 1b, 2, 3) | Paso 1a En revisión (PR) — spec `specs/P-145-correo.md`; 1b pendiente; Brevo y variables en Heroku: Bloqueado — necesita a Juanma | #142, #146 | #147 |
 | 0 | P-142 / P-146 | Quitar credenciales del código (Gmail, Cloudinary, Google: `cred.json`, `google.oauth.*`) | S | Parte del equipo En revisión (mismo PR que P-145 1a). Rotar/anular claves: Bloqueado — necesita a Juanma. Quedan `configVaraiblesEntorno.env`, `service-account.json`, defaults de BD e Infobip (pregunta P1) | T-001 | #147 |
-| 1 | P-134 | Página de Roles y permisos por sección | M (fase 1, 2a, 2b) | Fase 1 Hecho (#160). Fase 2a En revisión (PR #187, QA Apto con observaciones). Fase 2b (menú y pantalla de casillas) En revisión (PR #191, depende de #187). Fase 2c (Usuarios para no administradores) pendiente | Prerrequisito de P-121 | #160, #187, #191 |
+| 1 | P-134 | Página de Roles y permisos por sección | M (fase 1, 2a, 2b, 2c) | Fase 1 Hecho (#160). Fases 2a y 2b Hecho (#187, #191, desplegadas el 16-dic, `V1012` aplicado). Fase 2c (Usuarios para no administradores) En revisión (PR #196, QA Apto con observaciones; 4 preguntas para Juanma en el issue) | Prerrequisito de P-121 | #160, #187, #191, #196 |
+| 1 | P-138 | Mismo aspecto en todas las pantallas y accesos rápidos coherentes | L (5 bloques) | Inventario, guía de estilo y bloque 1 (pedidos) En revisión (PR #197). Bloques 2–5 pendientes | Después de P-134 2b (permisos en botones) | #197 |
+| — | P-195 | Verificar en GitHub el estado real de los PR y corregir el tablero de Trello (desde la Sala) | S | Hecho (2026-12-17): todos los PR revisados fusionados; Trello corregido (informe en el issue) | — | PR de la daily |
 | 1 | P-140 | Facturas fase 2: panel con total con IVA, cuota de IVA en PDF, F11/F13 | M | Hecho (2026-12-15, desplegado `f170f10`). Punto 2 (facturas antiguas): Bloqueado — necesita a Juanma | Continuación de P-133 | #186 |
 | — | P-178 / P-180 / P-182 | QA obligatorio en la fusión · prueba tras desplegar · rutina lanza los workflows de la Sala | S c/u | Hecho (2026-12-14, desplegado `ceeaccc`) | — | #181, #183, #185 |
 | 2 | P-146 | Fotos: Google Picker (`drive.file`) para todas las empresas y carpetas por empresa en Cloudinary | L (3 fases) | Pendiente — después de #134 | P-118 | — |
