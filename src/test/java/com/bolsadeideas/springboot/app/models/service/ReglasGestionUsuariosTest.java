@@ -91,14 +91,16 @@ class ReglasGestionUsuariosTest {
         assertFalse(reglas.puedeGestionar(usuario(admin), false));
         assertFalse(reglas.puedeGestionar(usuario(basico, admin), false));
         assertFalse(reglas.puedeGestionar(usuario(superAdmin), false));
-        assertThrows(AccessDeniedException.class, () -> reglas.exigirGestionar(usuario(admin), false));
+        User conAdmin = usuario(admin);
+        assertThrows(AccessDeniedException.class, () -> reglas.exigirGestionar(conAdmin, false));
     }
 
     @Test
     void sinModificarNoGestionaANadie() {
         como("ROLE_TIENDA", "SECCION_TRABAJOS_VER", "SECCION_USUARIOS_VER", "SECCION_USUARIOS_CREAR");
         assertFalse(reglas.puedeGestionar(usuario(vacio), false));
-        assertThrows(AccessDeniedException.class, () -> reglas.exigirGestionar(usuario(basico), false));
+        User conBasico = usuario(basico);
+        assertThrows(AccessDeniedException.class, () -> reglas.exigirGestionar(conBasico, false));
     }
 
     @Test
@@ -116,11 +118,14 @@ class ReglasGestionUsuariosTest {
     void noAdministradorSoloAsignaRolesIncluidosEnLosSuyos() {
         como("ROLE_TIENDA", "SECCION_TRABAJOS_VER", "SECCION_USUARIOS_MODIFICAR");
         reglas.comprobarRolesAsignables(List.of(basico, vacio), false);
+        List<Role> conContable = List.of(basico, contable);
         RoleValidacionException e = assertThrows(RoleValidacionException.class,
-                () -> reglas.comprobarRolesAsignables(List.of(basico, contable), false));
+                () -> reglas.comprobarRolesAsignables(conContable, false));
         assertEquals("No puedes asignar el rol CONTABLE: tiene permisos que tú no tienes.", e.getMessage());
-        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(List.of(admin), false));
-        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(List.of(superAdmin), false));
+        List<Role> soloAdmin = List.of(admin);
+        List<Role> soloSuper = List.of(superAdmin);
+        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(soloAdmin, false));
+        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(soloSuper, false));
         assertEquals(List.of(basico, vacio),
                 reglas.filtrarAsignables(List.of(admin, basico, contable, vacio), false));
     }
@@ -129,14 +134,16 @@ class ReglasGestionUsuariosTest {
     void conSoloCrearAsignaEnElAltaRolesIncluidosEnLosSuyos() {
         como("ROLE_TIENDA", "SECCION_USUARIOS_VER", "SECCION_USUARIOS_CREAR");
         reglas.comprobarRolesAsignables(List.of(vacio), false);
-        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(List.of(basico), false));
+        List<Role> soloBasico = List.of(basico);
+        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(soloBasico, false));
         assertEquals(List.of(vacio), reglas.filtrarAsignables(List.of(vacio, basico), false));
     }
 
     @Test
     void superadministradorNoAsignaPorEstaVia() {
         como("ROLE_SUPER_ADMIN");
-        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(List.of(vacio), false));
+        List<Role> soloVacio = List.of(vacio);
+        assertThrows(RoleValidacionException.class, () -> reglas.comprobarRolesAsignables(soloVacio, false));
     }
 
     @Test

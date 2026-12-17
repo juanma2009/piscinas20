@@ -99,7 +99,7 @@ public class ReglasGestionUsuarios {
             return roles;
         }
         Set<String> propias = autoridadesSesion();
-        return roles.stream().filter(r -> puedeAsignar(r, propias)).collect(Collectors.toList());
+        return roles.stream().filter(r -> puedeAsignar(r, propias)).toList();
     }
 
     private boolean puedeAsignar(Role role, Set<String> propias) {

@@ -157,8 +157,7 @@ class UserGestionNoAdminTest {
     }
 
     private static RequestPostProcessor como(User u, String... autoridades) {
-        List<SimpleGrantedAuthority> lista = Arrays.stream(autoridades).map(SimpleGrantedAuthority::new)
-                .collect(Collectors.toList());
+        List<SimpleGrantedAuthority> lista = Arrays.stream(autoridades).map(SimpleGrantedAuthority::new).toList();
         return user(new CustomUserDetails(u.getUsername(), "x", lista, u.getEmpresa().getId(),
                 u.getEmpresa().getNombre()));
     }

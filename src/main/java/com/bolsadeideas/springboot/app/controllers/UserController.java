@@ -38,6 +38,9 @@ public class UserController {
 
     Logger log = LoggerFactory.getLogger(UserController.class);
 
+    private static final String ROLES_LIST = "rolesList";
+    private static final String TITULO_PERFIL = "Perfil del Usuario";
+
     @Autowired
     private UserRepository userRepository;
 
@@ -65,7 +68,7 @@ public class UserController {
         User user = new User();
         model.addAttribute("titulo", "Crear Usuarios");
         model.addAttribute("user", user);
-        model.addAttribute("rolesList", rolesOfrecidos(principal));
+        model.addAttribute(ROLES_LIST, rolesOfrecidos(principal));
         return "user/create_user_with_role";
     }
 
@@ -86,7 +89,7 @@ public class UserController {
         if (userService.userExists(user.getUsername())) {
             log.info("El usuario ya existe.");
             model.addAttribute("errorMessage", "El usuario ya existe.");
-            model.addAttribute("rolesList", rolesOfrecidos(principal));
+            model.addAttribute(ROLES_LIST, rolesOfrecidos(principal));
             return "user/create_user_with_role";
         }
 
@@ -105,7 +108,7 @@ public class UserController {
             }
         } catch (RoleValidacionException e) {
             model.addAttribute("errorMessage", e.getMessage());
-            model.addAttribute("rolesList", rolesOfrecidos(principal));
+            model.addAttribute(ROLES_LIST, rolesOfrecidos(principal));
             return "user/create_user_with_role";
         }
         user.setRoles(userRoles); 
@@ -196,7 +199,7 @@ public class UserController {
         boolean actorAdmin = esAdministrador(currentUser);
         User userToEdit = usuarioAEditar(userId, currentUser, actorAdmin);
 
-        prepararFicha(model, userToEdit, currentUser, actorAdmin, userId != null ? "Editar Usuario" : "Perfil del Usuario");
+        prepararFicha(model, userToEdit, currentUser, actorAdmin, userId != null ? "Editar Usuario" : TITULO_PERFIL);
         return "user/profile";
     }
 
@@ -211,7 +214,7 @@ public class UserController {
         boolean actorAdmin = esAdministrador(currentUser);
         User userToEdit = usuarioAEditar(userId, currentUser, actorAdmin);
         boolean propio = userToEdit.getId().equals(currentUser.getId());
-        String titulo = userId != null ? "Editar Usuario" : "Perfil del Usuario";
+        String titulo = userId != null ? "Editar Usuario" : TITULO_PERFIL;
         // P-134 fase 2c: los roles los cambia el Administrador, o quien gestiona a OTRO usuario (nunca los suyos).
         boolean rolesEditables = actorAdmin || !propio;
 
@@ -349,20 +352,20 @@ public class UserController {
         // Validar contraseña actual solo si el propio usuario cambia
         if (userToChange.getId().equals(currentUser.getId()) && !userService.authenticate(currentUsername, currentPassword)) {
             model.addAttribute("errorMessage", "Contraseña actual incorrecta");
-            prepararFicha(model, currentUser, currentUser, actorAdmin, "Perfil del Usuario");
+            prepararFicha(model, currentUser, currentUser, actorAdmin, TITULO_PERFIL);
             return "user/profile";
         }
 
         // Validar nueva contraseña
         if (newPassword == null || newPassword.length() < 6) {
             model.addAttribute("errorMessage", "La nueva contraseña debe tener al menos 6 caracteres");
-            prepararFicha(model, currentUser, currentUser, actorAdmin, "Perfil del Usuario");
+            prepararFicha(model, currentUser, currentUser, actorAdmin, TITULO_PERFIL);
             return "user/profile";
         }
 
         if (!newPassword.equals(confirmPassword)) {
             model.addAttribute("errorMessage", "La nueva contraseña y la confirmación no coinciden");
-            prepararFicha(model, currentUser, currentUser, actorAdmin, "Perfil del Usuario");
+            prepararFicha(model, currentUser, currentUser, actorAdmin, TITULO_PERFIL);
             return "user/profile";
         }
 
@@ -392,8 +395,15 @@ public class UserController {
         // Quien llega aquí con otro usuario ya ha pasado usuarioAEditar: puede gestionarlo.
         boolean puedeEditarRoles = actorAdmin || !propio;
         model.addAttribute("user", userToEdit);
-        model.addAttribute("rolesList", actorAdmin ? roleService.asignables()
-                : (puedeEditarRoles ? reglas.filtrarAsignables(roleService.asignables(), false) : List.of()));
+        List<Role> ofrecidos;
+        if (actorAdmin) {
+            ofrecidos = roleService.asignables();
+        } else if (puedeEditarRoles) {
+            ofrecidos = reglas.filtrarAsignables(roleService.asignables(), false);
+        } else {
+            ofrecidos = List.of();
+        }
+        model.addAttribute(ROLES_LIST, ofrecidos);
         model.addAttribute("titulo", titulo);
         model.addAttribute("isAdmin", actorAdmin);
         model.addAttribute("editingOwnProfile", propio);
