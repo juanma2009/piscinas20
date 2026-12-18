@@ -43,7 +43,7 @@ public class InvitacionUsuarioService {
 
     public InvitacionUsuarioService(UserRepository usuarios, ActivationTokenRepository tokens,
                                     PasswordEncoder passwords, CorreoService correo, IRoleService roleService,
-                                    @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
+                                    @Value("${app.base-url:}") String baseUrl) {
         this.usuarios = usuarios;
         this.roleService = roleService;
         this.tokens = tokens;
