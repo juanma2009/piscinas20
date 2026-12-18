@@ -10,6 +10,7 @@ import java.io.IOException;
 
 /** Restricts the two web instances to their own routes. */
 public class AccessModeFilter extends OncePerRequestFilter {
+    private static final String SUPERADMIN = "/superadmin";
     private final String mode;
 
     public AccessModeFilter(String mode) {
@@ -20,13 +21,13 @@ public class AccessModeFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if ("company".equals(mode) && (path.startsWith("/superadmin/") || path.equals("/superadmin"))) {
+        if ("company".equals(mode) && (path.startsWith(SUPERADMIN + "/") || path.equals(SUPERADMIN))) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
         if ("superadmin".equals(mode) && (path.isEmpty() || path.equals("/"))) {
             // La raíz del panel lleva al panel (antes daba 404 con la página de error en blanco).
-            response.sendRedirect(request.getContextPath() + "/superadmin");
+            response.sendRedirect(request.getContextPath() + SUPERADMIN);
             return;
         }
         if ("superadmin".equals(mode) && !isSuperadminPath(path)) {
@@ -41,7 +42,7 @@ public class AccessModeFilter extends OncePerRequestFilter {
                 || path.equals("/verify_2fa/reenviar")
                 || path.equals("/error") || path.equals("/version") || path.equals("/favicon.ico")
                 || path.equals("/style.css") || path.equals("/sw.js")
-                || path.equals("/superadmin") || path.startsWith("/superadmin/")
+                || path.equals(SUPERADMIN) || path.startsWith(SUPERADMIN + "/")
                 || path.startsWith("/css/") || path.startsWith("/js/")
                 || path.startsWith("/images/") || path.startsWith("/admin/dist/")
                 || path.startsWith("/admin/plugins/");
