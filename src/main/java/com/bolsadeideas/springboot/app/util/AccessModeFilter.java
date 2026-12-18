@@ -24,6 +24,11 @@ public class AccessModeFilter extends OncePerRequestFilter {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
+        if ("superadmin".equals(mode) && (path.isEmpty() || path.equals("/"))) {
+            // La raíz del panel lleva al panel (antes daba 404 con la página de error en blanco).
+            response.sendRedirect(request.getContextPath() + "/superadmin");
+            return;
+        }
         if ("superadmin".equals(mode) && !isSuperadminPath(path)) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
