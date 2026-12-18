@@ -69,4 +69,25 @@ class AccessModeFilterTest {
         assertEquals(404, superadmin.getStatus());
         verifyNoInteractions(otra);
     }
+
+    // La raíz de la instancia superadmin lleva a /superadmin (y de ahí al login si no hay sesión)
+    @Test
+    void superadminRaizRedirigeAlPanel() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new AccessModeFilter("superadmin").doFilter(new MockHttpServletRequest("GET", "/"), response, chain);
+        assertEquals(302, response.getStatus());
+        assertEquals("/superadmin", response.getRedirectedUrl());
+        verifyNoInteractions(chain);
+    }
+
+    // En la instancia de los talleres la raíz no cambia: sigue su camino normal
+    @Test
+    void companyRaizNoSeRedirige() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new AccessModeFilter("company").doFilter(new MockHttpServletRequest("GET", "/"), response, chain);
+        verify(chain).doFilter(any(), any());
+        assertEquals(200, response.getStatus());
+    }
 }
