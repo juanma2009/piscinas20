@@ -823,3 +823,43 @@ Motivos para no meterlo en la 2b: son 6 métodos con efectos sensibles (cambiar 
 - **Usuarios entre 2b y 2c:** si el superadministrador marca Usuarios a un rol no administrador, ese usuario podrá listar, dar de alta y dar de baja (no a Administradores), pero no editar a otros. La pantalla lo indica en la fila de Usuarios.
 - **Asignar roles a usuarios reales:** tras desplegar la 2b ya se pueden asignar Tienda y Taller. Taller sigue viendo **todos** los pedidos del taller hasta #121 (filtro «solo mis pedidos»): avisarlo a Juanma en el PR.
 - **Sin bloqueos.** P1–P5 se aplican por defecto (F2b.1) y anotarlo en el PR; cualquier respuesta distinta solo cambia condiciones de plantilla o casillas, no la estructura.
+
+---
+
+# Fase 2c — especificación (2026-12-17)
+
+Rama `daily/2026-12-17-P134c` desde `origin/master` (2a y 2b fusionadas). La escribe dev-backend-seguridad haciendo de analista porque F2b.9 solo daba la recomendación. **Manda sobre F2b.9** donde difiera. Es la última fase de #134: lo que queda (filtro «solo mis pedidos» del joyero y paso de `ROLE_USER` a Tienda o Taller) es de #121.
+
+## F2c.0 Objetivo
+Que un usuario que **no es Administrador** pero tiene la sección **Usuarios · Crear / modificar** pueda editar a los usuarios de su empresa (datos, roles y contraseña) **sin poder darse ni dar a otros más privilegios de los que tiene**, y que el botón «Editar usuario» salga según ese permiso.
+
+## F2c.1 Reglas (propuesta conservadora aplicada)
+- **R1. Quién gestiona a otros.** El Administrador, a cualquier usuario de su empresa (como hoy). Un no administrador, solo con `SECCION_USUARIOS_MODIFICAR`; con solo «Ver» o solo «Crear» no edita a nadie.
+- **R2. A quién.** Un no administrador solo gestiona a usuarios de **su empresa** que **no** tienen `ROLE_ADMIN` ni `ROLE_SUPER_ADMIN` y cuyos permisos de sección (los de sus roles activos en `permisos_rol`) están **todos incluidos** en los del actor («nadie por encima de él»). Ejemplo: una Tienda con Usuarios no edita a un «Contable» con Facturas y Configuración si ella no tiene esas secciones.
+- **R3. Qué roles asigna.** Un no administrador nunca asigna `ROLE_ADMIN` ni `ROLE_SUPER_ADMIN`, ni un rol con algún permiso de sección que él no tenga. Vale en la ficha (`/user/updateProfile`) y en el alta (`/register`, `/api/users/crear-pendiente`). Los desplegables solo ofrecen los roles que puede asignar.
+- **R4. Sus propios roles.** Un no administrador **no cambia sus propios roles** (se ignoran si los envía) ni su verificación en dos pasos; sí sus datos (usuario, email, nombre, apellidos) y su contraseña con la actual, como hoy.
+- **R5. Verificación en dos pasos de otros.** Solo la cambia el Administrador (la casilla no se muestra a un no administrador y el servidor la ignora).
+- **R6. Contraseña de otros.** Quien puede gestionar a un usuario (R1+R2) le pone contraseña nueva sin conocer la anterior (como hace hoy el Administrador). Si no puede, 403 y no cambia nada (antes, con `userId` y sin ser Administrador, la petición se aplicaba en silencio a la **propia** cuenta).
+- **R7. Enlaces de activación.** Reenviar o copiar el enlace de un usuario pendiente exige poder gestionarlo (R2): un no administrador **nunca** obtiene el enlace de un Administrador pendiente (con él podría poner su contraseña).
+- **R8. Multiempresa.** El usuario destino se busca siempre con la empresa del usuario autenticado (`TenantContext`); si es de otra empresa, 403 (ficha y contraseñas) o 404 (API de activación), también para el Administrador.
+- **R9. Dar de baja** sigue como dejó la 2a (no administrador con Usuarios da de baja a cualquiera salvo a un Administrador).
+- **R10. Permisos del actor** = los de su sesión (se recalculan al iniciar sesión, D6). No se toca `SecurityConfig` ni `ReglasAcceso`: `/user/**` sigue «siempre permitida» y la decisión está en el controlador.
+
+## F2c.2 Criterios de aceptación
+1. Una Tienda con Usuarios·Modificar abre la ficha de un usuario de su empresa que está por debajo (`/user/profile?userId=`) y ve el selector de roles con solo los roles que puede asignar (sin Administrador ni roles por encima).
+2. Esa Tienda guarda datos y roles de ese usuario y le cambia la contraseña (AJAX y formulario).
+3. Esa Tienda no abre, no guarda ni cambia la contraseña de un Administrador: 403 y nada cambia.
+4. Esa Tienda no edita a un usuario con permisos que ella no tiene: 403.
+5. Esa Tienda no asigna el rol Administrador a nadie (ficha, `/register`, `/api/users/crear-pendiente`): mensaje de error y nada se guarda.
+6. Esa Tienda no asigna un rol con permisos que ella no tiene: «No puedes asignar el rol X: tiene permisos que tú no tienes.» y nada se guarda.
+7. Esa Tienda no reenvía ni copia el enlace de activación de un Administrador pendiente (403); sí el de un usuario por debajo.
+8. Nadie (ni el Administrador) abre, guarda ni cambia la contraseña de un usuario de otra empresa: 403.
+9. Un Taller sin la sección Usuarios (y un rol con solo Usuarios·Ver) no edita a otros usuarios ni cambia sus contraseñas: 403; sigue editando su propio perfil y no puede cambiarse sus roles.
+10. El Administrador sigue editando a cualquier usuario de su empresa, sus roles, su 2FA y su contraseña.
+11. En `/users` el botón «Editar usuario» (y reenviar/copiar enlace en los pendientes) sale solo en las filas que el usuario puede editar (la suya siempre).
+12. En `/superadmin/roles/{id}/permisos` desaparece «Editar a otros usuarios sigue reservado al Administrador.»; la fila de Usuarios explica la regla R2.
+
+## F2c.3 Preguntas para Juanma (no bloquean; se aplica la propuesta)
+- **Pregunta para Juanma P2c-1.** ¿Un no administrador con Usuarios puede editar a un usuario que tiene **más** permisos que él (R2)? **Propuesta aplicada:** no (si pudiera cambiarle la contraseña, entraría con sus permisos).
+- **Pregunta para Juanma P2c-2.** ¿Puede activar o quitar la verificación en dos pasos de otros (R5)? **Propuesta aplicada:** no, solo el Administrador.
+- **Pregunta para Juanma P2c-3.** ¿Dar de baja debería seguir también R2 (no dar de baja a quien está por encima)? **Propuesta aplicada:** se deja como la 2a (solo protege a los Administradores); cambiarlo es una línea.

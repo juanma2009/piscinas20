@@ -69,7 +69,7 @@ class UserRolesAsignablesTest {
     @Test
     void altaOfreceLosAsignables() {
         ExtendedModelMap model = new ExtendedModelMap();
-        assertEquals("user/create_user_with_role", controller.createUserForm(model));
+        assertEquals("user/create_user_with_role", controller.createUserForm(model, principal));
         assertEquals(List.of(admin, tienda), model.get("rolesList"));
     }
 

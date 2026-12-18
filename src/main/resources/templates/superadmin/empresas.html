@@ -72,6 +72,11 @@
                                     <a class="btn-quick-icon text-info" th:href="@{/superadmin/empresas/{id}/editar(id=${empresa.id})}" title="Editar datos">
                                         <i class="fas fa-edit"></i>
                                     </a>
+                                    <form th:action="@{/superadmin/empresas/{id}/reenviar-acceso(id=${empresa.id})}" method="post" class="d-inline-block m-0">
+                                        <button type="submit" class="btn-quick-icon text-warning" title="Reenviar contraseña al administrador (enlace para ponerla, caduca en 24 horas)" aria-label="Reenviar contraseña al administrador">
+                                            <i class="fas fa-key"></i>
+                                        </button>
+                                    </form>
                                     <!-- Más acciones -->
                                     <form th:action="@{/superadmin/empresas/toggle-status}" method="post" class="d-inline-block m-0">
                                         <input type="hidden" name="id" th:value="${empresa.id}"/>

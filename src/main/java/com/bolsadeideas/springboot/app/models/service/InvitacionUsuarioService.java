@@ -142,6 +142,54 @@ public class InvitacionUsuarioService {
         if (usuario.getStatus() != UserStatus.PENDIENTE_ACTIVACION) {
             throw new UsuarioNoPendienteException();
         }
+        return nuevoToken(usuario, empresaId);
+    }
+
+    /**
+     * Enlace generado por el superadministrador para un administrador de empresa. {@code restablecer} es true si el
+     * administrador ya tenia la cuenta activa (el enlace sirve para poner una contraseña nueva).
+     */
+    public record AccesoAdministrador(Invitacion invitacion, boolean restablecer) {
+    }
+
+    /**
+     * Superadministrador: enlace nuevo para que un administrador de la empresa ponga su contraseña. Si esta pendiente
+     * es su enlace de activacion; si ya estaba activo sirve para poner una contraseña nueva (la actual sigue valiendo
+     * hasta que la cambie). No usa TenantContext: lo llama la instancia superadmin, que no tiene empresa.
+     *
+     * @throws UsuarioNoEncontradoException si no existe, es de otra empresa o no es administrador
+     * @throws IllegalStateException        con un texto para el superadministrador si esta desactivado o no tiene email
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public AccesoAdministrador regenerarTokenAdministrador(Long empresaId, Long userId) {
+        User usuario = usuarios.findByIdWithEmpresa(userId)
+                .filter(u -> u.getEmpresa() != null && u.getEmpresa().getId().equals(empresaId) && esAdministrador(u))
+                .orElseThrow(UsuarioNoEncontradoException::new);
+        boolean pendiente = usuario.getStatus() == UserStatus.PENDIENTE_ACTIVACION;
+        // La pagina de activacion deja el usuario activo: no se envia a quien el superadministrador ha desactivado.
+        if (!pendiente && (!usuario.isActive() || usuario.getStatus() == UserStatus.BLOQUEADO)) {
+            throw new IllegalStateException("El administrador tiene el acceso desactivado. Actívalo antes de enviarle la contraseña.");
+        }
+        String email = usuario.getEmail() == null ? "" : usuario.getEmail().trim();
+        if (!EMAIL.matcher(email).matches()) {
+            throw new IllegalStateException("El administrador no tiene un correo válido. Corrígelo en «Editar datos» y vuelve a intentarlo.");
+        }
+        return new AccesoAdministrador(nuevoToken(usuario, empresaId), !pendiente);
+    }
+
+    /** Envia el enlace de {@link #regenerarTokenAdministrador}. Llamar despues del commit. Nunca lanza. */
+    public ResultadoEnvio enviarAccesoAdministrador(AccesoAdministrador acceso) {
+        Invitacion invitacion = acceso.invitacion();
+        if (!acceso.restablecer()) {
+            return enviarActivacion(invitacion);
+        }
+        String html = ActivacionEmail.htmlRestablecer(invitacion.nombre(), enlace(invitacion.tokenPlano()));
+        return correo.enviar(TipoCorreo.RESTABLECER_CONTRASENA, invitacion.empresaId(), invitacion.email(),
+                ActivacionEmail.ASUNTO_RESTABLECER, html);
+    }
+
+    /** Genera un token nuevo para el usuario y anula el anterior, reutilizando su fila de {@code activation_tokens}. */
+    private Invitacion nuevoToken(User usuario, Long empresaId) {
         String tokenPlano = SecurityUtils.generateSecureToken();
         LocalDateTime caduca = caducidad();
         ActivationToken token = tokens.findByUserId(usuario.getId()).orElseGet(ActivationToken::new);
