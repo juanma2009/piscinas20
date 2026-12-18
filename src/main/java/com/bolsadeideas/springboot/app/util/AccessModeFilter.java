@@ -1,5 +1,8 @@
 package com.bolsadeideas.springboot.app.util;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import javax.servlet.FilterChain;
@@ -11,6 +14,7 @@ import java.io.IOException;
 /** Restricts the two web instances to their own routes. */
 public class AccessModeFilter extends OncePerRequestFilter {
     private static final String SUPERADMIN = "/superadmin";
+    private static final String MODO_SUPERADMIN = "superadmin";
     private final String mode;
 
     public AccessModeFilter(String mode) {
@@ -21,20 +25,31 @@ public class AccessModeFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+                && (path.isEmpty() || path.equals("/")) && !MODO_SUPERADMIN.equals(mode) && !haySesion()) {
+            // Quien abre la direccion de la aplicacion sin sesion va directo al login.
+            response.sendRedirect(request.getContextPath() + "/login");
+            return;
+        }
         if ("company".equals(mode) && (path.startsWith(SUPERADMIN + "/") || path.equals(SUPERADMIN))) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
-        if ("superadmin".equals(mode) && (path.isEmpty() || path.equals("/"))) {
+        if (MODO_SUPERADMIN.equals(mode) && (path.isEmpty() || path.equals("/"))) {
             // La raíz del panel lleva al panel (antes daba 404 con la página de error en blanco).
             response.sendRedirect(request.getContextPath() + SUPERADMIN);
             return;
         }
-        if ("superadmin".equals(mode) && !isSuperadminPath(path)) {
+        if (MODO_SUPERADMIN.equals(mode) && !isSuperadminPath(path)) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    private static boolean haySesion() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
     }
 
     private boolean isSuperadminPath(String path) {

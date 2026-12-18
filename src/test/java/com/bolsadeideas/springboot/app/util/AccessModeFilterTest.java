@@ -81,13 +81,21 @@ class AccessModeFilterTest {
         verifyNoInteractions(chain);
     }
 
-    // En la instancia de los talleres la raíz no cambia: sigue su camino normal
+    // En la instancia de los talleres la raíz con sesión no cambia: sigue su camino normal
+    // (sin sesión va al login, ver AccessModeFilterRaizTest)
     @Test
-    void companyRaizNoSeRedirige() throws Exception {
-        FilterChain chain = mock(FilterChain.class);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new AccessModeFilter("company").doFilter(new MockHttpServletRequest("GET", "/"), response, chain);
-        verify(chain).doFilter(any(), any());
-        assertEquals(200, response.getStatus());
+    void companyRaizConSesionNoSeRedirige() throws Exception {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("u", "p",
+                        java.util.List.of()));
+        try {
+            FilterChain chain = mock(FilterChain.class);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            new AccessModeFilter("company").doFilter(new MockHttpServletRequest("GET", "/"), response, chain);
+            verify(chain).doFilter(any(), any());
+            assertEquals(200, response.getStatus());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 }
