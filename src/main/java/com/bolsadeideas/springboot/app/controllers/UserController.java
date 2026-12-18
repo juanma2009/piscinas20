@@ -5,6 +5,7 @@ import com.bolsadeideas.springboot.app.models.entity.User;
 import com.bolsadeideas.springboot.app.models.dao.UserRepository;
 import com.bolsadeideas.springboot.app.models.service.IRoleService;
 import com.bolsadeideas.springboot.app.models.service.PermisosUsuario;
+import com.bolsadeideas.springboot.app.models.service.ReglasGestionUsuarios;
 import com.bolsadeideas.springboot.app.models.service.RoleValidacionException;
 import com.bolsadeideas.springboot.app.models.service.UserService;
 import com.bolsadeideas.springboot.app.util.paginator.PageRender;
@@ -37,6 +38,9 @@ public class UserController {
 
     Logger log = LoggerFactory.getLogger(UserController.class);
 
+    private static final String ROLES_LIST = "rolesList";
+    private static final String TITULO_PERFIL = "Perfil del Usuario";
+
     @Autowired
     private UserRepository userRepository;
 
@@ -50,17 +54,21 @@ public class UserController {
     @Autowired
     private PasswordEncoder passwordEncoder; // Define un bean en tu config de seguridad
 
+    /** P-134 fase 2c: qué usuarios puede gestionar y qué roles asignar quien no es Administrador. */
+    @Autowired
+    private ReglasGestionUsuarios reglas;
+
 
     /**
      * @param model
      * @return
      */
     @GetMapping("/users/new")
-    public String createUserForm(Model model) {
+    public String createUserForm(Model model, Principal principal) {
         User user = new User();
         model.addAttribute("titulo", "Crear Usuarios");
         model.addAttribute("user", user);
-        model.addAttribute("rolesList", roleService.asignables());
+        model.addAttribute(ROLES_LIST, rolesOfrecidos(principal));
         return "user/create_user_with_role";
     }
 
@@ -81,7 +89,7 @@ public class UserController {
         if (userService.userExists(user.getUsername())) {
             log.info("El usuario ya existe.");
             model.addAttribute("errorMessage", "El usuario ya existe.");
-            model.addAttribute("rolesList", roleService.asignables());
+            model.addAttribute(ROLES_LIST, rolesOfrecidos(principal));
             return "user/create_user_with_role";
         }
 
@@ -94,9 +102,13 @@ public class UserController {
         try {
             userRoles = roleService.validarAsignables(roles);
             roleService.comprobarCambioAdministrador(Set.of(), userRoles, esAdministrador(admin));
+            if (!esAdministrador(admin)) {
+                // P-134 fase 2c: un no administrador no da roles con permisos que él no tiene.
+                reglas.comprobarRolesAsignables(userRoles, false);
+            }
         } catch (RoleValidacionException e) {
             model.addAttribute("errorMessage", e.getMessage());
-            model.addAttribute("rolesList", roleService.asignables());
+            model.addAttribute(ROLES_LIST, rolesOfrecidos(principal));
             return "user/create_user_with_role";
         }
         user.setRoles(userRoles); 
@@ -136,14 +148,25 @@ public class UserController {
 
         PageRender<User> pageRender = new PageRender<>("/users", users);
 
-        boolean isAdmin = currentUser.getRoles().stream()
-                .anyMatch(role -> "ADMIN".equals(role.getNombre()) || "ROLE_ADMIN".equals(role.getNombre()));
+        boolean isAdmin = esAdministrador(currentUser);
+
+        // P-134 fase 2c: filas con «Editar usuario» (y acciones de activación): el propio usuario siempre; los demás
+        // según ReglasGestionUsuarios (Administrador, o Usuarios·Modificar sobre usuarios que no están por encima).
+        Set<Long> editables = new HashSet<>();
+        if (!isSuperAdmin) {
+            for (User u : users.getContent()) {
+                if (u.getId() != null && (u.getId().equals(currentUser.getId()) || reglas.puedeGestionar(u, isAdmin))) {
+                    editables.add(u.getId());
+                }
+            }
+        }
 
         model.addAttribute("users", users.getContent());
         model.addAttribute("page", pageRender);
         model.addAttribute("titulo", "Lista de Usuarios");
         model.addAttribute("isAdmin", isAdmin);
         model.addAttribute("isSuperAdmin", isSuperAdmin);
+        model.addAttribute("editables", editables);
 
         return "user/list_users";
     }
@@ -161,6 +184,10 @@ public class UserController {
         return "redirect:/users";
     }
 
+    /**
+     * Ficha de usuario. Sin {@code userId} (o con el propio) es «Mi perfil»; con el de otro usuario exige que sea de
+     * la empresa del usuario autenticado (403 si no) y que se pueda gestionar (P-134 fase 2c).
+     */
     @GetMapping("/user/profile")
     public String showProfile(@RequestParam(required = false) Long userId, Principal principal, Model model) {
         String currentUsername = principal.getName();
@@ -169,26 +196,10 @@ public class UserController {
             return "redirect:/login";
         }
 
-        User userToEdit;
-        boolean isAdmin = currentUser.getRoles().stream()
-                .anyMatch(role -> role.getNombre().toUpperCase().contains("ADMIN"));
+        boolean actorAdmin = esAdministrador(currentUser);
+        User userToEdit = usuarioAEditar(userId, currentUser, actorAdmin);
 
-        if (userId != null) {
-            if (!isAdmin) throw new org.springframework.security.access.AccessDeniedException("Solo el administrador puede editar otros usuarios");
-            userToEdit = usuarioDeEmpresa(userId);
-            if (userToEdit == null) {
-                model.addAttribute("errorMessage", "Usuario no encontrado.");
-                return "redirect:/users";
-            }
-        } else {
-            userToEdit = currentUser;
-        }
-
-        model.addAttribute("user", userToEdit);
-        model.addAttribute("rolesList", roleService.asignables());
-        model.addAttribute("titulo", userId != null ? "Editar Usuario" : "Perfil del Usuario");
-        model.addAttribute("isAdmin", isAdmin);
-        model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
+        prepararFicha(model, userToEdit, currentUser, actorAdmin, userId != null ? "Editar Usuario" : TITULO_PERFIL);
         return "user/profile";
     }
 
@@ -200,56 +211,41 @@ public class UserController {
             return "redirect:/login";
         }
 
-        boolean isAdmin = currentUser.getRoles().stream().anyMatch(role -> "ADMIN".equals(role.getNombre()) || "ROLE_ADMIN".equals(role.getNombre()));
-
-        User userToEdit;
-        if (userId != null) {
-            if (!isAdmin) throw new org.springframework.security.access.AccessDeniedException("Solo el administrador puede editar otros usuarios");
-            userToEdit = usuarioDeEmpresa(userId);
-            if (userToEdit == null) {
-                model.addAttribute("errorMessage", "Usuario no encontrado.");
-                return "redirect:/users";
-            }
-        } else {
-            userToEdit = currentUser;
-        }
+        boolean actorAdmin = esAdministrador(currentUser);
+        User userToEdit = usuarioAEditar(userId, currentUser, actorAdmin);
+        boolean propio = userToEdit.getId().equals(currentUser.getId());
+        String titulo = userId != null ? "Editar Usuario" : TITULO_PERFIL;
+        // P-134 fase 2c: los roles los cambia el Administrador, o quien gestiona a OTRO usuario (nunca los suyos).
+        boolean rolesEditables = actorAdmin || !propio;
 
         // Check if username is being changed and if it already exists (only if different user)
         if (!userToEdit.getUsername().equals(updatedUser.getUsername()) && userService.userExists(updatedUser.getUsername())) {
             model.addAttribute("errorMessage", "El username ya existe.");
-            model.addAttribute("user", userToEdit);
-            model.addAttribute("rolesList", roleService.asignables());
-            model.addAttribute("isAdmin", isAdmin);
-            model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
+            prepararFicha(model, userToEdit, currentUser, actorAdmin, titulo);
             return "user/profile";
         }
 
         // Check if email is being changed and if it already exists
         if (!userToEdit.getEmail().equals(updatedUser.getEmail()) && userRepository.existsByEmail(updatedUser.getEmail())) {
             model.addAttribute("errorMessage", "El email ya existe.");
-            model.addAttribute("user", userToEdit);
-            model.addAttribute("rolesList", roleService.asignables());
-            model.addAttribute("isAdmin", isAdmin);
-            model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
+            prepararFicha(model, userToEdit, currentUser, actorAdmin, titulo);
             return "user/profile";
         }
 
         // P-134: validar los roles antes de tocar el usuario
         Set<Role> rolesSolicitados = null;
-        if (isAdmin) {
+        if (rolesEditables) {
             try {
                 rolesSolicitados = roleService.validarAsignables(updatedUser.getRoles() == null ? Set.of()
                         : updatedUser.getRoles().stream().map(Role::getId)
                         .collect(java.util.stream.Collectors.toList()), userToEdit.getRoles());
-                roleService.comprobarCambioAdministrador(userToEdit.getRoles(), rolesSolicitados,
-                        esAdministrador(currentUser));
+                roleService.comprobarCambioAdministrador(userToEdit.getRoles(), rolesSolicitados, actorAdmin);
+                if (!actorAdmin) {
+                    reglas.comprobarRolesAsignables(rolesSolicitados, false);
+                }
             } catch (RoleValidacionException e) {
                 model.addAttribute("errorMessage", e.getMessage());
-                model.addAttribute("user", userToEdit);
-                model.addAttribute("rolesList", roleService.asignables());
-                model.addAttribute("titulo", userId != null ? "Editar Usuario" : "Perfil del Usuario");
-                model.addAttribute("isAdmin", isAdmin);
-                model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
+                prepararFicha(model, userToEdit, currentUser, actorAdmin, titulo);
                 return "user/profile";
             }
         }
@@ -259,8 +255,11 @@ public class UserController {
         userToEdit.setEmail(updatedUser.getEmail());
         userToEdit.setNombre(updatedUser.getNombre());
         userToEdit.setApellido(updatedUser.getApellido());
-        if (isAdmin) {
+        if (rolesEditables) {
             userToEdit.setRoles(rolesSolicitados);
+        }
+        if (actorAdmin) {
+            // La verificación en dos pasos de otros usuarios sigue siendo solo del Administrador (P-134 2c, C9).
             userToEdit.setTwoFactorEnabled(updatedUser.isTwoFactorEnabled());
         }
 
@@ -271,11 +270,7 @@ public class UserController {
             userRepository.save(userToEdit);
         }
 
-        model.addAttribute("user", userToEdit);
-        model.addAttribute("rolesList", roleService.asignables());
-        model.addAttribute("titulo", userId != null ? "Editar Usuario" : "Perfil del Usuario");
-        model.addAttribute("isAdmin", isAdmin);
-        model.addAttribute("editingOwnProfile", userToEdit.getId().equals(currentUser.getId()));
+        prepararFicha(model, userToEdit, currentUser, actorAdmin, titulo);
         model.addAttribute("successMessage", "Perfil actualizado correctamente");
         return "user/profile";
     }
@@ -297,19 +292,8 @@ public class UserController {
                     .body(Map.of("status", "error", "message", "Usuario no autenticado"));
         }
 
-        boolean isAdmin = currentUser.getRoles().stream()
-                .anyMatch(role -> "ADMIN".equals(role.getNombre()) || "ROLE_ADMIN".equals(role.getNombre()));
-
-        User userToChange;
-        if (userId != null && isAdmin) {
-            userToChange = usuarioDeEmpresa(userId);
-            if (userToChange == null) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("status", "error", "message", "Usuario no encontrado"));
-            }
-        } else {
-            userToChange = currentUser;
-        }
+        // P-134 fase 2c: la contraseña de otro usuario solo la cambia quien puede gestionarlo (403 si no).
+        User userToChange = usuarioAEditar(userId, currentUser, esAdministrador(currentUser));
 
         if (userToChange.getId().equals(currentUser.getId()) &&
                 (currentPassword == null || !passwordEncoder.matches(currentPassword, currentUser.getPassword()))) {
@@ -347,17 +331,6 @@ public class UserController {
         return ResponseEntity.ok(Map.of("valid", isValid));
     }
 
-    private void prepareProfileModel(Model model, User user) {
-        boolean isAdmin = user.getRoles().stream()
-                .anyMatch(r -> "ADMIN".equals(r.getNombre()) || "ROLE_ADMIN".equals(r.getNombre()));
-
-        model.addAttribute("user", user);
-        model.addAttribute("rolesList", roleService.asignables());
-        model.addAttribute("isAdmin", isAdmin);
-        model.addAttribute("editingOwnProfile", true);
-        model.addAttribute("titulo", "Perfil del Usuario");
-    }
-
     @PostMapping("/user/changePassword")
     public String changePassword(@RequestParam(required = false) String currentPassword,
                                  @RequestParam String newPassword,
@@ -372,30 +345,27 @@ public class UserController {
             return "redirect:/login";
         }
 
-        boolean isAdmin = currentUser.getRoles().stream()
-                .anyMatch(role -> "ADMIN".equals(role.getNombre()) || "ROLE_ADMIN".equals(role.getNombre()));
-
-        User userToChange = (userId != null && isAdmin) ?
-                usuarioDeEmpresa(userId) :
-                currentUser;
+        boolean actorAdmin = esAdministrador(currentUser);
+        // P-134 fase 2c: la contraseña de otro usuario solo la cambia quien puede gestionarlo (403 si no).
+        User userToChange = usuarioAEditar(userId, currentUser, actorAdmin);
 
         // Validar contraseña actual solo si el propio usuario cambia
         if (userToChange.getId().equals(currentUser.getId()) && !userService.authenticate(currentUsername, currentPassword)) {
             model.addAttribute("errorMessage", "Contraseña actual incorrecta");
-            prepareProfileModel(model, currentUser);
+            prepararFicha(model, currentUser, currentUser, actorAdmin, TITULO_PERFIL);
             return "user/profile";
         }
 
         // Validar nueva contraseña
         if (newPassword == null || newPassword.length() < 6) {
             model.addAttribute("errorMessage", "La nueva contraseña debe tener al menos 6 caracteres");
-            prepareProfileModel(model, currentUser);
+            prepararFicha(model, currentUser, currentUser, actorAdmin, TITULO_PERFIL);
             return "user/profile";
         }
 
         if (!newPassword.equals(confirmPassword)) {
             model.addAttribute("errorMessage", "La nueva contraseña y la confirmación no coinciden");
-            prepareProfileModel(model, currentUser);
+            prepararFicha(model, currentUser, currentUser, actorAdmin, TITULO_PERFIL);
             return "user/profile";
         }
 
@@ -403,6 +373,51 @@ public class UserController {
         userService.updateUser(userToChange);
 
         return "redirect:/users"; // o redirigir al perfil según prefieras
+    }
+
+    /**
+     * P-134 fase 2c: usuario sobre el que actúa la ficha. Sin {@code userId} o con el propio, el usuario autenticado;
+     * si no, el de ese id dentro de la empresa del usuario autenticado (403 si es de otra) y solo si
+     * {@link ReglasGestionUsuarios#puedeGestionar} lo permite (403 si no).
+     */
+    private User usuarioAEditar(Long userId, User currentUser, boolean actorAdmin) {
+        if (userId == null || userId.equals(currentUser.getId())) {
+            return currentUser;
+        }
+        User objetivo = usuarioDeEmpresa(userId);
+        reglas.exigirGestionar(objetivo, actorAdmin);
+        return objetivo;
+    }
+
+    /** Modelo común de la ficha de usuario (P-134 fase 2c). */
+    private void prepararFicha(Model model, User userToEdit, User currentUser, boolean actorAdmin, String titulo) {
+        boolean propio = userToEdit.getId().equals(currentUser.getId());
+        // Quien llega aquí con otro usuario ya ha pasado usuarioAEditar: puede gestionarlo.
+        boolean puedeEditarRoles = actorAdmin || !propio;
+        model.addAttribute("user", userToEdit);
+        List<Role> ofrecidos;
+        if (actorAdmin) {
+            ofrecidos = roleService.asignables();
+        } else if (puedeEditarRoles) {
+            ofrecidos = reglas.filtrarAsignables(roleService.asignables(), false);
+        } else {
+            ofrecidos = List.of();
+        }
+        model.addAttribute(ROLES_LIST, ofrecidos);
+        model.addAttribute("titulo", titulo);
+        model.addAttribute("isAdmin", actorAdmin);
+        model.addAttribute("editingOwnProfile", propio);
+        model.addAttribute("puedeEditarRoles", puedeEditarRoles);
+        model.addAttribute("puedeGestionar", !propio);
+    }
+
+    /** P-134 fase 2c: roles que se ofrecen en el alta (todos los asignables al Administrador). */
+    private List<Role> rolesOfrecidos(Principal principal) {
+        User actor = principal == null ? null : userRepository.findByUsername(principal.getName());
+        if (esAdministrador(actor)) {
+            return roleService.asignables();
+        }
+        return reglas.filtrarAsignables(roleService.asignables(), false);
     }
 
     /** P-134: Administrador activo (solo un Administrador puede dar o quitar el rol Administrador). */

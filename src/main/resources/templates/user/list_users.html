@@ -80,12 +80,12 @@
 
                                 <td>
                                     <div class="usuario-acciones">
-                                        <a class="btn btn-outline-primary btn-sm usuario-accion" th:if="${isAdmin != null and isAdmin}"
+                                        <a class="btn btn-outline-primary btn-sm usuario-accion" th:if="${editables != null and #sets.contains(editables, user.id)}"
                                            th:href="@{/user/profile(userId=${user.id})}"
                                            title="Editar usuario" aria-label="Editar usuario">
                                             <i class="fas fa-edit"></i>
                                         </a>
-                                        <th:block th:if="${pendiente and isAdmin != null and isAdmin}">
+                                        <th:block th:if="${pendiente and editables != null and #sets.contains(editables, user.id)}">
                                             <button type="button"
                                                     class="btn btn-outline-success btn-sm usuario-accion js-reenviar-activacion"
                                                     th:attr="data-user-id=${user.id},data-username=${user.username}"

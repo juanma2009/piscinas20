@@ -92,7 +92,7 @@
                                 <td class="permiso-seccion">
                                     <i class="fas" th:classappend="${seccion.icono}" aria-hidden="true"></i>
                                     <span class="font-weight-bold" th:text="${seccion.nombreVisible}">Clientes</span>
-                                    <small th:if="${codigo == 'USUARIOS'}" class="permiso-ayuda">Editar a otros usuarios sigue reservado al Administrador.</small>
+                                    <small th:if="${codigo == 'USUARIOS'}" class="permiso-ayuda">Solo podrá gestionar usuarios sin el rol Administrador y con permisos que él también tenga.</small>
                                     <input th:unless="${bloqueado}" type="hidden" form="permisosForm"
                                            th:name="${pref + '.seccion'}" th:value="${codigo}"/>
                                 </td>

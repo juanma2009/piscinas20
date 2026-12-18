@@ -90,6 +90,8 @@ class UserListTemplateTest {
         m.put("titulo", "Lista de Usuarios");
         m.put("isAdmin", isAdmin);
         m.put("isSuperAdmin", false);
+        // P-134 fase 2c: el controlador marca las filas editables (todas para el Administrador)
+        m.put("editables", isAdmin ? new java.util.HashSet<>(Arrays.asList(10L, 11L)) : new java.util.HashSet<Long>());
         m.put("page", new PageRender<>("/users",
                 new PageImpl<>(lista, PageRequest.of(0, 6), totalUsuarios)));
         return m;
@@ -138,6 +140,24 @@ class UserListTemplateTest {
         assertTrue(fila(html, 11L).contains("Pendiente de activación"));
         assertFalse(html.contains("data-user-id=\"11\""));
         assertFalse(html.contains("class=\"btn btn-outline-success btn-sm usuario-accion js-reenviar-activacion\""));
+    }
+
+    /** P-134 fase 2c: «Editar usuario» y las acciones de activación salen solo en las filas editables. */
+    @Test
+    void editarUsuarioSoloEnLasFilasEditables() {
+        Map<String, Object> m = modelo(false, 2);
+        m.put("editables", new java.util.HashSet<>(Arrays.asList(11L)));
+        String html = render(m);
+        assertFalse(fila(html, 10L).contains("title=\"Editar usuario\""));
+        assertTrue(fila(html, 11L).contains("title=\"Editar usuario\""));
+        assertTrue(fila(html, 11L).contains("/user/profile?userId=11"));
+        assertTrue(fila(html, 11L).contains("js-reenviar-activacion"));
+    }
+
+    @Test
+    void sinFilasEditablesNoHayBotonEditar() {
+        String html = render(modelo(false, 2));
+        assertFalse(html.contains("title=\"Editar usuario\""));
     }
 
     @Test

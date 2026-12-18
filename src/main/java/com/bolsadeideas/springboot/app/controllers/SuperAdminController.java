@@ -4,7 +4,10 @@ import com.bolsadeideas.springboot.app.models.dao.*;
 import com.bolsadeideas.springboot.app.models.entity.*;
 import com.bolsadeideas.springboot.app.models.dto.AltaEmpresaDTO;
 import com.bolsadeideas.springboot.app.models.service.AltaEmpresaService;
+import com.bolsadeideas.springboot.app.models.service.InvitacionUsuarioService;
+import com.bolsadeideas.springboot.app.models.service.InvitacionUsuarioService.AccesoAdministrador;
 import com.bolsadeideas.springboot.app.models.service.ResultadoEnvio;
+import com.bolsadeideas.springboot.app.models.service.UsuarioNoEncontradoException;
 import com.bolsadeideas.springboot.app.models.service.VigenciaEmpresaService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -33,6 +36,9 @@ public class SuperAdminController {
 
     @Autowired
     private AltaEmpresaService altaEmpresaService;
+
+    @Autowired
+    private InvitacionUsuarioService invitacionUsuarioService;
 
     @Autowired
     private GastoAppRepository gastoAppRepository;
@@ -146,6 +152,67 @@ public class SuperAdminController {
             flash.addFlashAttribute("success", "Acceso del administrador actualizado.");
         }
         return "redirect:/superadmin/empresas/" + empresaId;
+    }
+
+    /** Botón «Reenviar contraseña» de la fila de un administrador en la ficha de la empresa. */
+    @PostMapping("/empresas/{empresaId}/administradores/{usuarioId}/reenviar-acceso")
+    public String reenviarAccesoAdministrador(@PathVariable Long empresaId, @PathVariable Long usuarioId,
+                                              RedirectAttributes flash) {
+        reenviarAcceso(empresaId, usuarioId, flash);
+        return "redirect:/superadmin/empresas/" + empresaId;
+    }
+
+    /**
+     * Botón «Reenviar contraseña» de la fila de la empresa en la lista: si tiene un solo administrador con acceso se le
+     * envía a él; si tiene varios, se abre la ficha para elegir.
+     */
+    @PostMapping("/empresas/{id}/reenviar-acceso")
+    public String reenviarAccesoEmpresa(@PathVariable Long id, RedirectAttributes flash) {
+        if (!empresaRepository.existsById(id)) {
+            flash.addFlashAttribute("error", "Empresa no encontrada.");
+            return "redirect:/superadmin/empresas";
+        }
+        java.util.List<User> administradores = userRepository.findByEmpresaId(id).stream()
+                .filter(usuario -> usuario.getRoles().stream().anyMatch(rol -> Role.ADMIN.equals(rol.getNombre())))
+                .filter(usuario -> usuario.getStatus() == UserStatus.PENDIENTE_ACTIVACION
+                        || (usuario.isActive() && usuario.getStatus() != UserStatus.BLOQUEADO))
+                .collect(java.util.stream.Collectors.toList());
+        if (administradores.isEmpty()) {
+            flash.addFlashAttribute("error", "Esta empresa no tiene ningún administrador con acceso al que enviar la contraseña.");
+            return "redirect:/superadmin/empresas";
+        }
+        if (administradores.size() > 1) {
+            flash.addFlashAttribute("info", "Esta empresa tiene varios administradores: pulsa «Reenviar contraseña» en la fila del que corresponda.");
+            return "redirect:/superadmin/empresas/" + id;
+        }
+        reenviarAcceso(id, administradores.get(0).getId(), flash);
+        return "redirect:/superadmin/empresas";
+    }
+
+    /** Genera el enlace (y lo guarda) y después lo envía: un fallo del correo no deshace el enlace nuevo. */
+    private void reenviarAcceso(Long empresaId, Long usuarioId, RedirectAttributes flash) {
+        AccesoAdministrador acceso;
+        try {
+            acceso = invitacionUsuarioService.regenerarTokenAdministrador(empresaId, usuarioId);
+        } catch (UsuarioNoEncontradoException e) {
+            flash.addFlashAttribute("error", "Administrador no encontrado en esta empresa.");
+            return;
+        } catch (IllegalStateException e) {
+            flash.addFlashAttribute("error", e.getMessage());
+            return;
+        }
+        ResultadoEnvio envio = invitacionUsuarioService.enviarAccesoAdministrador(acceso);
+        String destino = acceso.invitacion().email();
+        if (!envio.enviado()) {
+            flash.addFlashAttribute("error", "Se ha generado un enlace nuevo, pero el correo a " + destino
+                    + " no se pudo enviar. " + envio.motivo());
+        } else if (acceso.restablecer()) {
+            flash.addFlashAttribute("success", "Enviado a " + destino + " un enlace para poner una contraseña nueva. "
+                    + "Caduca en 24 horas; su contraseña actual sigue valiendo hasta que la cambie.");
+        } else {
+            flash.addFlashAttribute("success", "Reenviado a " + destino + " el enlace de activación para poner su contraseña. "
+                    + "Caduca en 24 horas.");
+        }
     }
 
     @GetMapping("/empresas/nueva")

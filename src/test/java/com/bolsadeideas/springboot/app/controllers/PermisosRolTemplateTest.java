@@ -144,7 +144,8 @@ class PermisosRolTemplateTest {
             assertTrue(f.contains("colspan=\"2\""));
             assertTrue(f.contains("name=\"filas[" + SeccionApp.valueOf(s).ordinal() + "].modificar\""));
         }
-        assertTrue(fila(html, "USUARIOS").contains("Editar a otros usuarios sigue reservado al Administrador."));
+        assertTrue(fila(html, "USUARIOS").contains("Solo podrá gestionar usuarios sin el rol Administrador y con permisos que él también tenga."));
+        assertFalse(html.contains("sigue reservado al Administrador"));
     }
 
     @Test
