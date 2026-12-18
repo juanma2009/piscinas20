@@ -1,5 +1,8 @@
 package com.bolsadeideas.springboot.app.util;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import javax.servlet.FilterChain;
@@ -21,6 +24,12 @@ public class AccessModeFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+                && (path.isEmpty() || path.equals("/")) && !"superadmin".equals(mode) && !haySesion()) {
+            // Quien abre la direccion de la aplicacion sin sesion va directo al login.
+            response.sendRedirect(request.getContextPath() + "/login");
+            return;
+        }
         if ("company".equals(mode) && (path.startsWith(SUPERADMIN + "/") || path.equals(SUPERADMIN))) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
@@ -35,6 +44,11 @@ public class AccessModeFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    private static boolean haySesion() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
     }
 
     private boolean isSuperadminPath(String path) {
