@@ -1,5 +1,9 @@
 package com.bolsadeideas.springboot.app.models.service;
 
+import javax.servlet.http.HttpServletRequest;
+
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.util.HtmlUtils;
 
 /** P-145: asunto, enlace y cuerpo HTML del email de activacion (compartido por el alta de usuarios y de empresas). */
@@ -13,8 +17,31 @@ public final class ActivacionEmail {
 
     /** {@code <base sin barra final>/activar-cuenta?token=<token>}. */
     public static String enlace(String baseUrl, String tokenPlano) {
-        String base = baseUrl == null || baseUrl.isBlank() ? "http://localhost:8080" : baseUrl.trim().replaceAll("/+$", "");
+        String base = baseUrl == null || baseUrl.isBlank() ? baseDePeticion() : baseUrl.trim().replaceAll("/+$", "");
         return base + "/activar-cuenta?token=" + tokenPlano;
+    }
+
+    /** Sin {@code app.base-url}: dominio de la peticion en curso (p. ej. al copiar el enlace); sin peticion, localhost. */
+    static String baseDePeticion() {
+        try {
+            if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
+                HttpServletRequest rq = attrs.getRequest();
+                // Detras del router de Heroku la peticion llega por http: el esquema real viene en X-Forwarded-Proto.
+                String proto = rq.getHeader("X-Forwarded-Proto");
+                String esquema = proto == null || proto.isBlank() ? rq.getScheme() : proto.split(",")[0].trim();
+                if (!"http".equalsIgnoreCase(esquema) && !"https".equalsIgnoreCase(esquema)) {
+                    esquema = "https";
+                }
+                String host = rq.getHeader("Host");
+                if (host == null || host.isBlank()) {
+                    host = rq.getServerName() + ":" + rq.getServerPort();
+                }
+                return esquema + "://" + host + rq.getContextPath();
+            }
+        } catch (RuntimeException ignorada) {
+            // sin contexto web: se usa el valor por defecto
+        }
+        return "http://localhost:8080";
     }
 
     public static String html(String nombre, String enlace) {
