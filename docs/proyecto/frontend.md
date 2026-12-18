@@ -1,6 +1,6 @@
 # Frontend
 
-_Generado del código el 2026-12-07; actualizado el 2026-12-10 (P-145). Lo mantiene `dev-frontend`._
+_Generado del código el 2026-12-07; actualizado el 2026-12-17 (P-138 bloque 1). Lo mantiene `dev-frontend`._
 
 ## Plantillas (`src/main/resources/templates/`)
 
@@ -15,7 +15,7 @@ _Generado del código el 2026-12-07; actualizado el 2026-12-10 (P-145). Lo manti
 - `inventario/`: dashboard.html formCompra.html compras.html 
 - `metodo/`: listarMetodo.html metodoForm.html 
 - `notificaciones/`: notifications.html 
-- `pedido/`: pedidofotolistar.html pedidolistar.html pedidoform.html pedidover.html 
+- `pedido/`: pedidofotolistar.html pedidolistar.html pedidoform.html pedidover.html fragmentos.html (P-138)
 - `presupuesto/`: listar.html form.html ver.html plantilla-lineas.html fragmentos.html (P-117)
 - `produccion/`: historialLote.html formCerrarOrden.html listar.html formOrden.html 
 - `productos/`: materialForm.html listarMaterial.html 
@@ -28,7 +28,92 @@ _Generado del código el 2026-12-07; actualizado el 2026-12-10 (P-145). Lo manti
 - `workshop/`: checklist-detail.html checklist.html 
 - raíz: activar_cuenta.html form.html listar.html login.html modal_fragment.html paginator-nav.html setup-totp.html signup.html ver.html verify-totp.html verify_2fa.html 
 
+- `fragmentos/`: avisos.html (P-145) listado-plegable.html (P-136) pantalla.html (P-138)
+
 Layout de administración: `admin/admin_layout.html`.
+
+## Guía de estilo y accesos rápidos (P-138)
+
+Inventario de pantallas y bloques: `docs/proyecto/specs/P-138-mismo-aspecto.md`. Referencia visual: `factura/listarFactura.html` y, ya con las piezas comunes, `pedido/pedidolistar.html`. **Toda pantalla nueva o tocada sigue esta guía.**
+
+### Esqueleto común
+```html
+<div layout:fragment="content">
+  <div class="container-fluid px-2 px-md-3 listado-comun">      <!-- listado-comun solo en listados -->
+    <section class="content-header">
+      <div class="card">
+        <div th:replace="fragmentos/pantalla :: cabecera('fa-list', 'Listado de …')"></div>
+        <div class="toolbar …"> accesos rápidos </div>
+        <div class="card-body">
+          <div th:replace="fragmentos/avisos :: avisosFlash"></div>
+          filtros (listados) · tabla / contenido
+        </div>
+        <div class="listado-paginador d-flex justify-content-end px-3 pb-3" th:if="${page != null and page.totalPaginas > 1}">
+          <nav th:replace="paginator-nav :: paginator"></nav>
+        </div>
+      </div>
+    </section>
+    FAB (solo si la barra es data-mobile-fab="static")
+  </div>
+</div>
+```
+- **Tarjeta, cabecera, barra y FAB** ya tienen estilo global en `/css/style.css` (`.card`, `.card-header` en degradado azul y mayúsculas, `.toolbar`, `.fab-*`). **No copiarlos** en el `<style>` de la plantilla. La cabecera, con `fragmentos/pantalla :: cabecera(icono, titulo)` (sin `bg-primary`).
+- **Listados**: cargar `<link rel="stylesheet" th:href="@{/css/listados.css}"/>` y poner `listado-comun` en el contenedor: tabla con scroll horizontal, celdas `nowrap`, panel de filtros gris (`.listado-filtros-cuerpo`), paginador (`.listado-paginador`) y botones de fila (`.accion-listado`). Las reglas llevan `.listado-comun` delante porque `/css/style.css` se vuelve a cargar después de la página (`header.html`/`left_side.html`) y su `.btn` ganaría.
+- **Tablas**: `table table-striped table-bordered datatable w-100`, cabecera `thead.table-dark`, `<th scope="col">` en las nuevas. DataTables en castellano (`window.DATATABLES_ES`, ver Convenciones). **Una sola paginación, a la derecha**: o la de DataTables (lista completa en el cliente) o la del servidor con `data-dt-paging="false"` y `.listado-paginador`, nunca las dos.
+- **Columnas que nunca se ocultan**: casillas y Acciones con `class="all"` (`data-priority="1"` en HTML; `className: "all"` en columnas de JS). Las que identifican la fila (nº, cliente) con `responsivePriority` bajo.
+- **Textos de la tabla pintada con JS**: como texto (`render: $.fn.dataTable.render.text()` o escapando), nunca como HTML.
+
+### Accesos rápidos
+Solo los de la pantalla, **los mismos en escritorio y en móvil**, en este orden:
+1. **Crear** lo que se lista (listado) — verde.
+2. **Filtros** (listados con filtros).
+3. **Listado hermano** (p. ej. Pedidos ↔ Galería, Pendientes ↔ Contabilizadas).
+4. **Ficha relacionada** (volver al listado desde una ficha o formulario; ficha del cliente desde el pedido; ficha del pedido desde su formulario o checklist).
+5. **Acciones de la ficha**: editar, copiar, imprimir, enviar…
+6. Ayuda/tutorial, al final (`ml-auto`).
+
+No se ponen accesos a secciones sin relación (p. ej. «Crear material» en pedidos, «Galería» en clientes). Cada acceso condicionado con `sec:authorize` según P-134 2b (doble salvaguarda `!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_X_NIVEL'))`); el servidor decide igualmente.
+
+**Dos formas de tener el mismo acceso en móvil:**
+- **Fichas y formularios (por defecto): FAB dinámico.** Barra `<div class="toolbar">` **sin** `data-mobile-fab="static"`: `initDynamicMobileFAB` del layout oculta la barra en móvil y crea el FAB con los mismos enlaces (mismo icono y texto). Requisitos: cada acceso con icono `<i>` y texto; los `<button>` con `id` (el FAB los pulsa por id); colores del FAB según la clase (`btn-outline-success` o texto «Nuevo» → verde, `info`/«Galería» → azul claro, `warning` → amarillo, `danger` → rojo, resto azul). Ejemplos: `pedido/pedidover.html`, `pedido/pedidoform.html`, `workshop/checklist*.html`.
+- **Listados con filtros plegables: FAB propio** de `fragmentos/listado-plegable :: fab` con la barra `data-mobile-fab="static"` (si no, el layout crea otro FAB). Los accesos se declaran en un fragmento de la sección con dos versiones (barra y FAB) para no copiarlos: p. ej. `pedido/fragmentos :: accesosBarra(actual, idFiltros)` y `accesosFab(parte, actual, idFiltros)`. Ejemplos: `pedido/pedidolistar.html`, `pedido/pedidofotolistar.html`, `presupuesto/listar.html`, `tiendaonline/listado.html`.
+- **No** dejar un `<div class="fab-wrapper">` propio junto a una barra sin `static`: el layout lo borra (código muerto).
+
+### Colores de las acciones
+| Color | Uso | Ejemplos |
+|---|---|---|
+| `success` (verde) | crear, generar, enviar, activar | Nuevo pedido, Nuevo cliente, Generar factura, Enviar al gestor |
+| `primary` (azul) | ver, editar, navegar | Ver, Editar, Pedidos, Clientes, Ficha del cliente |
+| `info` (azul claro) | vista hermana o copia | Galería, Copiar |
+| `warning` (amarillo) | desactivar, pausar | Desactivar rol |
+| `danger` (rojo) | eliminar, dar de baja; orden de taller (`fa-fire`, se mantiene) | Eliminar, Abrir orden |
+| `secondary`/`dark` | menú «Más acciones», deshabilitado, checklist | ⋮, Ya facturado, Checklist |
+
+- **Barra**: `btn btn-outline-<color> btn-sm` con icono y texto (`fragmentos/pantalla :: accesoBarra`).
+- **Filas**: `btn btn-outline-<color> btn-sm accion-listado` con solo icono, `title` y `aria-label`; 45×45 px en <576 px. Los atajos que también están en «Más acciones» llevan `accion-listado-extra` y no se muestran en móvil. Sin `btn-link`.
+- **Confirmaciones y avisos**: `mostrarConfirmacion(titulo, cuerpo)` (promesa) y `mostrarMensaje(titulo, cuerpo, tipo)`; **nunca** `confirm()`/`alert()`. El cuerpo se pinta con `.html()`: escapar los datos. Para enlaces que confirman, `data-*` con los datos escapados y un manejador delegado (ejemplo: `a[data-pedido-confirmar]` en `pedido/pedidolistar.html`). Errores AJAX: si la respuesta es HTML o 401, «Sesión caducada»; si no, error genérico (nunca solo `console.error`).
+
+### Fragmentos comunes (P-138)
+- `fragmentos/pantalla :: cabecera(icono, titulo)`: `div.card-header` con `<i class="fas <icono> mr-2">` y el título escapado.
+- `fragmentos/pantalla :: accesoBarra(href, icono, texto, color, id)`: `<a class="btn btn-outline-<color> btn-sm">` con icono, texto y `title`. Para condicionarlo por permisos, envolverlo en `<th:block sec:authorize="…">` (el `th:replace` se procesa antes que `sec:authorize`/`th:if` del mismo elemento).
+- `fragmentos/pantalla :: accesoFab(href, icono, texto, color, id)`: el mismo acceso como `div.fab-item-container` (etiqueta + botón redondo `bg-<color>`), para los FAB propios.
+- `pedido/fragmentos :: accesosBarra(actual, idFiltros)` / `accesosFab(parte, actual, idFiltros)`: accesos de los dos listados de pedidos (`actual` = `'listado'` o `'galeria'`).
+- `/css/listados.css`: estilos comunes de listado (ver arriba).
+
+### Pendiente en otros bloques (no tocado en el bloque 1)
+- **Doble carga de jQuery** (aprobada por Juanma): `admin/shared/header.html` y `left_side.html` vuelven a cargar jQuery 3.5.1 después de jQuery UI; `sortable`, `autocomplete` y slick no funcionan (en Playwright salen `$(...).slick is not a function` y `$(...).sortable is not a function` en todas las páginas). Además `pedido/pedidover.html` y `pedido/pedidoform.html` cargan su propio jQuery (de `ajax.googleapis.com`, que la CSP bloquea) y jQuery UI. Se arregla en el bloque 5 (layout).
+- `/css/style.css` fuerza `overflow: visible !important` en `.card`, `.card-body` y `.dataTables_scrollBody` (para los desplegables): las tablas más anchas que la tarjeta se salen de ella en vez de hacer scroll. Revisar con la doble carga.
+
+## Pantallas con cambios recientes
+
+### P-138 bloque 1 · Pedidos y trabajos (issue #138)
+- **`pedido/pedidolistar.html`**: cabecera común; barra `static` + FAB de `listado-plegable` con `pedido/fragmentos` (Nuevo pedido · Filtros · Galería · Nuevo cliente · Clientes; se quitó «Crear material»). Filtros en `#pedidosFiltros-panel` (cerrado; tras buscar por AJAX se pliega con `ListadoPlegable.alternar`). Tabla: columnas de texto con `render.text()`, Nº pedido y Cliente con `responsivePriority` 1 y 2, Acciones `className: "all text-center"`. Acciones de fila `btn-outline-*` `accion-listado` (Ver azul, Editar azul, Generar factura verde, ya facturado gris deshabilitado, ⋮ gris); en móvil solo Ver y ⋮. «Dar de baja»/«Reactivar» con `mostrarConfirmacion` (enlace con `data-pedido-confirmar` y `data-ref`/`data-cliente`/`data-numero` escapados; manejador delegado `click.pedidos`). Errores de carga (DataTables `ajax.error`), búsqueda y tipos de pieza con `mostrarMensaje` (sesión caducada si la respuesta es HTML o 401). Sin el `<style>` copiado ni AdminLTE/Font Awesome/`table.css` de la página.
+- **`pedido/pedidofotolistar.html`** (galería): cabecera común; barra `static` + FAB con los mismos accesos (Nuevo pedido · Filtros · Pedidos · Nuevo cliente · Clientes), ahora con permisos (antes se veían sin permiso). Filtros en `#galeriaFiltros-panel`: sin resultados se abren al cargar (como antes). Se quitó el CSS de FAB/filtros copiado y el FAB propio muerto. Las tarjetas que añade el scroll infinito escapan los datos.
+- **`pedido/pedidover.html`**: cabecera común; barra (FAB dinámico): Pedidos · Ficha del cliente (`/ver/{id}`, `SECCION_CLIENTES_VER`) · Editar · Copiar · Checklist · Abrir orden (sigue `hasRole('ADMIN')`) · tutorial (`#pedidoVerBtnTutorial`). Se quitaron Galería, Clientes y Nuevo cliente.
+- **`pedido/pedidoform.html`**: cabecera común con `${titulo}`; barra: Pedidos · Ficha del pedido y Checklist (solo al editar). Se quitaron Galería, Clientes y Nuevo pedido.
+- **`workshop/checklist.html`**: Ficha del pedido · Pedidos (se quitaron Galería, Clientes, Nuevo pedido). **`workshop/checklist-detail.html`**: Volver al checklist · Ficha del pedido · Pedidos.
+- Prueba: `controllers/PedidosAspectoTemplateTest` (barra = FAB por rol en listado y galería, accesos de ficha por rol, formulario y checklist en el fuente, sin `confirm(`/`alert(`, Acciones `all`, sin `btn-link`). `ListadosPermisosTemplateTest`: el Administrador ya no tiene «Crear material» en pedidos.
+
 
 ## Pantallas con cambios recientes
 
@@ -78,7 +163,7 @@ Spec: `docs/proyecto/specs/P-145-correo.md` (criterios 6-10). Endpoints en `back
 ## JavaScript y CSS (`src/main/resources/static/`)
 
 - js: albaranlistar.js app.js bootstrap-datepicker.es-PE.min.js bootstrap-datepicker.js bootstrap-datepicker.min.js bootstrap.min.js demo.js factura-items.js google-drive-connect.js jquery-3.3.1.min.js jquery-ui.min.js jquery.slimscroll.min.js pages pedidolistar.js popper.min.js presupuesto-lineas.js presupuestos.js region.js select2.full.min.js 
-- css: `css/`, `style.css`, `stylePage.css`; `shared.js`
+- css: `css/` (`listado-plegable.css` P-136, `listados.css` P-138), `style.css`, `stylePage.css`; `shared.js`
 
 ## Convenciones
 
