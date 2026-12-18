@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <title>Fragmentos de pedidos (P-138)</title>
+</head>
+<body>
+<!--
+    Accesos rápidos de los dos listados de pedidos (P-138 bloque 1): pedido/pedidolistar ("listado") y
+    pedido/pedidofotolistar ("galeria"). Los mismos en la barra de escritorio y en el FAB de móvil, en este orden:
+        Nuevo pedido · Filtros · <listado hermano> · Nuevo cliente · Clientes
+    <listado hermano> es "Galería" en el listado y "Pedidos" en la galería.
+    Los permisos son los de P-134 2b (doble salvaguarda de ReglasAcceso.adminO); el servidor decide igualmente.
+
+    accesosBarra(actual, idFiltros): dentro de <div class="toolbar d-none d-md-flex" data-mobile-fab="static">.
+    accesosFab(parte, actual, idFiltros): partes 'antes' y 'despues' de fragmentos/listado-plegable :: fab.
+    idFiltros es el id del fragmento listado-plegable ('pedidosFiltros' o 'galeriaFiltros'); de él salen los ids
+    de los accesos: <idFiltros>-nuevo, -hermano, -nuevo-cliente, -clientes y, en el FAB, -fab-nuevo, etc.
+-->
+
+<th:block th:fragment="accesosBarra(actual, idFiltros)">
+    <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))">
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/form}, 'fa-plus', 'Nuevo pedido', 'success', ${idFiltros + '-nuevo'})"></th:block>
+    </th:block>
+    <button th:replace="fragmentos/listado-plegable :: botonFiltros(${idFiltros}, 0)"></button>
+    <th:block th:if="${actual == 'listado'}">
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarFotosPedidos}, 'fa-images', 'Galería', 'info', ${idFiltros + '-hermano'})"></th:block>
+    </th:block>
+    <th:block th:if="${actual == 'galeria'}">
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', ${idFiltros + '-hermano'})"></th:block>
+    </th:block>
+    <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))">
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/form}, 'fa-user-plus', 'Nuevo cliente', 'success', ${idFiltros + '-nuevo-cliente'})"></th:block>
+    </th:block>
+    <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))">
+        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/listar}, 'fa-user', 'Clientes', 'primary', ${idFiltros + '-clientes'})"></th:block>
+    </th:block>
+</th:block>
+
+<th:block th:fragment="accesosFab(parte, actual, idFiltros)">
+    <th:block th:if="${parte == 'antes'}" sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))">
+        <div th:replace="fragmentos/pantalla :: accesoFab(@{/pedidos/form}, 'fa-plus', 'Nuevo pedido', 'success', ${idFiltros + '-fab-nuevo'})"></div>
+    </th:block>
+    <th:block th:if="${parte == 'despues'}">
+        <th:block th:if="${actual == 'listado'}">
+            <div th:replace="fragmentos/pantalla :: accesoFab(@{/pedidos/listarFotosPedidos}, 'fa-images', 'Galería', 'info', ${idFiltros + '-fab-hermano'})"></div>
+        </th:block>
+        <th:block th:if="${actual == 'galeria'}">
+            <div th:replace="fragmentos/pantalla :: accesoFab(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', ${idFiltros + '-fab-hermano'})"></div>
+        </th:block>
+        <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_CREAR'))">
+            <div th:replace="fragmentos/pantalla :: accesoFab(@{/form}, 'fa-user-plus', 'Nuevo cliente', 'success', ${idFiltros + '-fab-nuevo-cliente'})"></div>
+        </th:block>
+        <th:block sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))">
+            <div th:replace="fragmentos/pantalla :: accesoFab(@{/listar}, 'fa-user', 'Clientes', 'primary', ${idFiltros + '-fab-clientes'})"></div>
+        </th:block>
+    </th:block>
+</th:block>
+
+</body>
+</html>

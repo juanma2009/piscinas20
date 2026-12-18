@@ -9,7 +9,8 @@ public enum TipoCorreo {
     ALTA_EMPRESA("Alta de empresa"),
     CITA("Confirmación de cita"),
     GESTOR("Documentación al gestor"),
-    CODIGO_2FA("Código de verificación");
+    CODIGO_2FA("Código de verificación"),
+    RESTABLECER_CONTRASENA("Nueva contraseña");
 
     private final String etiqueta;
 

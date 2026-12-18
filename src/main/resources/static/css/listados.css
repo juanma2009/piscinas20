@@ -1,0 +1,61 @@
+/*
+ * Aspecto común de los listados (P-138). Guía: docs/proyecto/frontend.md, "Guía de estilo y accesos rápidos".
+ * La tarjeta, la cabecera, la barra (.toolbar) y el FAB ya están en /css/style.css; aquí va lo que cada
+ * listado copiaba en su <style>. Se carga en el <head> de la pantalla:
+ *     <link rel="stylesheet" th:href="@{/css/listados.css}"/>
+ * Todo cuelga de .listado-comun (en el contenedor de la pantalla) salvo las clases propias (.accion-listado…).
+ */
+
+/* Tabla: dentro de la tarjeta y con scroll horizontal si hace falta; sin partir las celdas. */
+.listado-comun .table-responsive,
+.listado-comun .dataTables_wrapper {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.listado-comun table.dataTable { width: 100% !important; }
+.listado-comun .table td,
+.listado-comun .table th {
+    white-space: nowrap;
+    font-size: 14px;
+    padding: 8px;
+    vertical-align: middle;
+}
+
+/* Cuerpo del panel de filtros (dentro de .listado-filtros de fragmentos/listado-plegable). */
+.listado-filtros-cuerpo {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    padding: .75rem 1rem .25rem;
+    margin: .75rem 0 1rem;
+}
+
+/* Paginación del servidor: una sola, a la derecha (<div class="listado-paginador d-flex justify-content-end">). */
+.listado-paginador .pagination { flex-wrap: wrap; margin-bottom: 0; }
+
+/* Botones de acción de cada fila: btn btn-outline-<color> btn-sm accion-listado (icono, title y aria-label).
+   .accion-listado-extra: atajo que también está en el menú "Más acciones"; en móvil se oculta para dejar
+   sitio a las columnas que identifican la fila (la acción sigue en el menú).
+   Con .listado-comun delante: /css/style.css (.btn) se vuelve a cargar después de la página. */
+.listado-comun .accion-listado { margin: 0 1px; padding: .2rem .4rem; font-size: .8rem; line-height: 1.2; }
+.listado-comun .accion-listado.disabled { pointer-events: auto; cursor: not-allowed; }
+
+@media (max-width: 575.98px) {
+    /* 45×45 px en móvil: zona táctil cómoda. */
+    .listado-comun .accion-listado {
+        min-width: 45px;
+        min-height: 45px;
+        padding: 8px !important;
+        font-size: 1.25rem !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .listado-comun .accion-listado.accion-listado-extra { display: none; }
+}
+
+@media (max-width: 1024px) {
+    /* Menú "Más acciones" de las filas: opciones altas para el dedo. */
+    .listado-comun .table .dropdown-menu .dropdown-item { padding: .75rem 1.25rem; }
+}

@@ -243,27 +243,16 @@
 
         <section class="content-header">
             <div class="card">
-                <div class="card-header">
-                    <i class="fas fa-edit mr-2"></i> <span th:text="${titulo}"></span>
-                </div>
+                <div th:replace="fragmentos/pantalla :: cabecera('fa-edit', ${titulo})"></div>
 
+                <!-- Accesos rápidos (P-138): volver al listado y, al editar, la ficha y el checklist del pedido.
+                     En móvil, el FAB dinámico del layout copia estos mismos. -->
                 <div class="toolbar">
-                    <a th:href="@{/pedidos/listarPedidos}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-list mr-1"></i> Listado
-                    </a>
-                    <a th:href="@{/pedidos/listarFotosPedidos}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-images mr-1"></i> Galería
-                    </a>
-                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_CLIENTES_VER'))" th:href="@{/listar}" class="btn btn-outline-primary btn-sm">
-                        <i class="fas fa-user mr-1"></i> Clientes
-                    </a>
-                    <a sec:authorize="!hasRole('SUPER_ADMIN') and (hasRole('ADMIN') or hasAuthority('SECCION_TRABAJOS_CREAR'))" th:href="@{/pedidos/form}" class="btn btn-success btn-sm">
-                        <i class="fas fa-plus mr-1"></i> Nuevo Pedido
-                    </a>
-                    <a th:if="${pedido.npedido != null}" th:href="@{/workshop/checklist/{id}(id=${pedido.npedido})}"
-                        class="btn btn-outline-success btn-sm">
-                        <i class="fas fa-clipboard-check mr-1"></i> Checklist
-                    </a>
+                    <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/listarPedidos}, 'fa-list', 'Pedidos', 'primary', 'pedidoFormBtnPedidos')"></th:block>
+                    <th:block th:if="${pedido.npedido != null}">
+                        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/pedidos/ver/{id}(id=${pedido.npedido})}, 'fa-eye', 'Ficha del pedido', 'primary', 'pedidoFormBtnFicha')"></th:block>
+                        <th:block th:replace="fragmentos/pantalla :: accesoBarra(@{/workshop/checklist/{id}(id=${pedido.npedido})}, 'fa-clipboard-check', 'Checklist', 'dark', 'pedidoFormBtnChecklist')"></th:block>
+                    </th:block>
                 </div>
 
                 <div class="container-fluid mt-3 px-3">
