@@ -17,8 +17,16 @@ public final class ActivacionEmail {
 
     /** {@code <base sin barra final>/activar-cuenta?token=<token>}. */
     public static String enlace(String baseUrl, String tokenPlano) {
-        String base = baseUrl == null || baseUrl.isBlank() ? baseDePeticion() : baseUrl.trim().replaceAll("/+$", "");
+        String base = baseUrl == null || baseUrl.isBlank() ? baseDePeticion() : sinBarraFinal(baseUrl.trim());
         return base + "/activar-cuenta?token=" + tokenPlano;
+    }
+
+    private static String sinBarraFinal(String url) {
+        int fin = url.length();
+        while (fin > 0 && url.charAt(fin - 1) == '/') {
+            fin--;
+        }
+        return url.substring(0, fin);
     }
 
     /** Sin {@code app.base-url}: dominio de la peticion en curso (p. ej. al copiar el enlace); sin peticion, localhost. */
