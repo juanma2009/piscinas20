@@ -5,7 +5,7 @@ Las tareas T-xxx son propuestas: el equipo solo las ejecuta cuando Juanma las en
 Espejo en Trello: tablero "Taller Joyería (piscinas20)".
 
 ## Peticiones de Juanma
-_Actualizado: 2026-12-17 (daily). Hoy: P-134 fase 2c En revisión (PR #196); P-138 bloque 1 En revisión (PR #197); P-195 (verificar PR y corregir Trello) Hecho. 2026-12-16: P-134 fase 2b en revisión (PR #191, depende de #187); P-140 hecho (#186, desplegado `f170f10`). 2026-12-15: P-134 fase 2a (PR #187) y P-140 (PR #186) en revisión; P-178, P-180 y P-182 hechos (#181, #183, #185). Anterior (2026-12-10): Orden de Juanma: #145 (correo, por delante) → #134 → #139 → #136 / #138 → #140 → #118 → el resto por número. #146 fases 1 y 2 después de #134._
+_Actualizado: 2026-12-18 (daily). Hoy: specs de P-121 y P-128 escritas (preguntas en sus issues); propuesto arreglo urgente de comentarios sin aislar por empresa. 2026-12-17: P-134 fase 2c En revisión (PR #196); P-138 bloque 1 En revisión (PR #197); P-195 (verificar PR y corregir Trello) Hecho. 2026-12-16: P-134 fase 2b en revisión (PR #191, depende de #187); P-140 hecho (#186, desplegado `f170f10`). 2026-12-15: P-134 fase 2a (PR #187) y P-140 (PR #186) en revisión; P-178, P-180 y P-182 hechos (#181, #183, #185). Anterior (2026-12-10): Orden de Juanma: #145 (correo, por delante) → #134 → #139 → #136 / #138 → #140 → #118 → el resto por número. #146 fases 1 y 2 después de #134._
 Tamaño: S (1 PR) · M (2–3 PR) · L (3–4 PR) · XL (4 o más PR).
 La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga Juanma: si no indica otra cosa, se trabaja en este orden.
 
@@ -24,8 +24,8 @@ La columna "Orden" es la **propuesta del jefe de proyecto**. Manda la que diga J
 | 2 | P-146 | Fotos: Google Picker (`drive.file`) para todas las empresas y carpetas por empresa en Cloudinary | L (3 fases) | Pendiente — después de #134 | P-118 | — |
 | 2 | P-126 | Activar/desactivar el SMS de pedido terminado y texto editable desde Configuración | S–M | Fase 1 En revisión (PR) — spec `specs/P-126-sms-pedido-terminado.md`; fase 2 (editor de texto, casilla por cliente) pendiente | Base de plantillas de mensajes para P-117 y P-122 | #131 |
 | 3 | P-130 | Informe (PDF/Excel) de la página de Inventario | S | Esperando a Juanma — preguntas en el issue (2026-12-08) | Si es Excel, misma librería que P-119 (Apache POI) | — |
-| 4 | P-121 | Roles Administrador, Tienda y Taller con permisos por sección | M | Pendiente | Responde en parte a P-115; afecta a menús y seguridad | — |
-| 5 | P-128 | Listas desplegables configurables desde administración | M | Pendiente | Afecta a formularios de pedidos (metales, piezas, tipos…) | — |
+| 4 | P-121 | Roles Administrador, Tienda y Taller con permisos por sección | M | Spec escrita (2026-12-18, `specs/P-121-roles-tienda-taller.md`, 2 fases, 7 preguntas a Juanma). F1 empieza cuando entre #196 | Responde en parte a P-115; afecta a menús y seguridad | — |
+| 5 | P-128 | Listas desplegables configurables desde administración | M | Spec escrita (2026-12-18, `specs/P-128-listas-configurables.md`, 5 fases, 9 preguntas a Juanma). F1 se puede empezar; F4 depende de #197 | Afecta a formularios de pedidos (metales, piezas, tipos…) | — |
 | 6 | P-117 | Presupuestos: crear, imprimir (PDF) y enviar por email/WhatsApp | L (3 fases) | Pendiente | Plantillas de P-126 para WhatsApp | — |
 | 7 | P-120 | Log de auditoría: accesos, navegación y acciones | L | Pendiente | Mejor después de P-121; reutilizable por P-119 | — |
 | 8 | P-125 | Pedidos automáticos al proveedor por stock mínimo | M | Pendiente | Inventario y proveedores | — |
