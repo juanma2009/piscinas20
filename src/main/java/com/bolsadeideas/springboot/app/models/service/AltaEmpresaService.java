@@ -45,7 +45,7 @@ public class AltaEmpresaService {
 
     public AltaEmpresaService(EmpresaRepository empresas, UserRepository usuarios, RoleRepository roles,
                              ActivationTokenRepository tokens, PasswordEncoder passwords, CorreoService correo,
-                             @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
+                             @Value("${app.base-url:}") String baseUrl) {
         this.empresas = empresas;
         this.usuarios = usuarios;
         this.roles = roles;
